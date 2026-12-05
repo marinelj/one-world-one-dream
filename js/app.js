@@ -155,7 +155,7 @@
     Globe.setArcs(sim.map(x => [d, x.d, '#3fd5c8', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#ffcf5a', 1]).filter(a => a[0] && a[1])));
     $('#v-dream').innerHTML = `
       <button class="back" id="back">← Back</button>
-      ${Toons.stage(d)}
+      ${Toons.film(d, s.text)}
       <div class="meta" style="margin-top:10px"><span class="who">${Toons.avatar(d.author, 26)}<b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b></span>${profLine(d) ? ` · ${esc(profLine(d))}` : ''} ${kindBadge(d.kind)} · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
       <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
       ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
@@ -220,7 +220,7 @@
       <p class="lead"><b class="big">${res.length}</b><br>dreamers in <b>${regionsHit}</b> countries had a dream like this. The threads on the globe connect you.</p>
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
       ${whoStats(res)}
-      <div class="card" style="border-color:rgba(255,207,90,.5)">${Toons.stage(d)}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
+      <div class="card" style="border-color:rgba(255,207,90,.5)">${Toons.film(d, shown(d).text)}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
       ${top.map(x => item(x.d, x.sc)).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>'}`;
   }
 
@@ -239,7 +239,9 @@
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
-  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; $('#cStage').innerHTML = Toons.stage({ kind: comp.kind, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', color: comp.color }); }
+  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; $('#cStage').innerHTML = Toons.film({ kind: comp.kind, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', color: comp.color }, $('#cText').value); }
+  let capTimer = 0;
+  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(renderStage, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
     if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'kind') comp.kind = id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'kind') chips('#cKind', KINDS, 'kind', x => x.name + ' · ' + x.hint, true); else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }

@@ -112,6 +112,13 @@ details[open] summary::after{content:" −"}
 .tn-flick{animation:flick .5s ease-in-out infinite alternate;transform-origin:center bottom;transform-box:fill-box}
 @keyframes flick{to{transform:scale(1.08,.94)}}
 .stage{display:block;width:100%;height:auto;aspect-ratio:36/22;border-radius:16px;border:1px solid var(--line);background:#0c1240}
+.film{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0c1240;aspect-ratio:36/22}
+.film svg{display:block;width:100%;height:100%}
+.film .cap{position:absolute;left:10px;right:44px;bottom:8px;color:#fff;font-size:13px;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.8);background:rgba(10,12,40,.45);border-radius:10px;padding:4px 8px;opacity:0}
+.film .cap:empty{display:none}
+.film .cap.in{animation:capin .5s forwards}
+@keyframes capin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.filmbtn{position:absolute;right:8px;bottom:8px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:#2a2350;font-size:11px;cursor:pointer}
 .host{display:flex;gap:10px;align-items:flex-end;margin:4px 0 12px}
 .bubble{position:relative;background:#fff6dc;color:#2a2350;border-radius:16px;padding:10px 12px;font-size:14px;line-height:1.4}
 .bubble::before{content:"";position:absolute;left:-7px;bottom:14px;border:7px solid transparent;border-right-color:#fff6dc;border-left:0}
@@ -212,6 +219,7 @@ details[open] summary::after{content:" −"}
 <script src="js/kb.js"></script>
 <script src="js/phrases.js"></script>
 <script src="js/toons.js"></script>
+<script src="js/film.js"></script>
 <script src="js/store.js"></script>
 <script src="js/match.js"></script>
 <script src="js/globe.js"></script>

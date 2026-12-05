@@ -106,10 +106,13 @@
 
   // ---- Snoozy the Moon: the host ----
   function snoozy(size, mood) {
-    return `<svg class="tn tn-bob" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true"><defs><radialGradient id="mz" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff6c8"/><stop offset="1" stop-color="#ffcf5a"/></radialGradient></defs>
+    return `<svg class="tn tn-bob" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${snoozyBody(mood)}</svg>`;
+  }
+  function snoozyBody(mood) {
+    return `<defs><radialGradient id="mz" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff6c8"/><stop offset="1" stop-color="#ffcf5a"/></radialGradient></defs>
       <path d="M62 8 A42 42 0 1 0 92 66 A34 34 0 1 1 62 8Z" fill="url(#mz)" stroke="#c99a2e" stroke-width="2.5"/>
       <path d="M8 40 q6 -26 34 -30 q-8 8 -6 14 q-18 2 -28 16z" fill="#7a6cff" stroke="#3d2f9e" stroke-width="2"/><circle cx="8" cy="42" r="6" fill="#fff"/>
-      ${face(38, 56, .85, mood || 'sleepy', '#6b4a10')}</svg>`;
+      ${face(38, 56, .85, mood || 'sleepy', '#6b4a10')}`;
   }
 
   // ---- Stage: an animated cartoon diorama of a dream ----
@@ -211,5 +214,5 @@
     });
   }
 
-  window.Toons = { DREAMLINGS, SYMCOLOR, dreamling, avatar, snoozy, stage, toImage, body };
+  window.Toons = { DREAMLINGS, SYMCOLOR, dreamling, avatar, snoozy, snoozyBody, stage, toImage, body, person, OBJ };
 })();
