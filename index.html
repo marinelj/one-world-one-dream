@@ -44,6 +44,12 @@ textarea{min-height:110px;resize:vertical}
 .chip{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;min-height:32px}
 .chip[aria-pressed=true]{background:rgba(255,207,90,.18);border-color:var(--gold);color:var(--gold)}
 .chip.sym{border-color:rgba(63,213,200,.45)}
+.dreambox{border:1px solid var(--line);border-radius:14px;background:rgba(5,8,26,.7);overflow:hidden}
+.dreambox:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.dreambox textarea{border:0;border-radius:0;background:transparent;min-height:120px;outline:none}
+.dbar{padding:8px;border-top:1px solid var(--line);background:rgba(255,255,255,.02)}
+.kind{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;letter-spacing:.02em}
+.k-nightmare{background:rgba(255,90,90,.18);color:#ff9a9a}.k-lucid{background:rgba(63,213,200,.18);color:#6ff0e2}.k-vivid{background:rgba(255,207,90,.18);color:var(--gold)}.k-regular{background:rgba(170,185,255,.12);color:var(--dim)}
 .chip.health{border-color:rgba(255,126,182,.5);color:var(--rose)}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .sw{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:0 0 14px var(--c)}
@@ -155,22 +161,26 @@ details[open] summary::after{content:" −"}
     </div>
     <div class="row" style="margin-top:8px">
       <select id="fLang" aria-label="Language"><option value="">All languages</option></select>
+      <select id="fKind" aria-label="Dream type"><option value="">All dream types</option></select>
       <label class="row" style="font-size:13px;color:var(--dim)"><input type="checkbox" id="fRec"> Recurring only</label>
     </div>
+    <details style="margin-top:10px"><summary class="meta" style="font-size:13px">More filters: age, gender, job</summary>
+      <div class="row" style="margin-top:8px"><select id="fAge" aria-label="Age range"></select><select id="fGender" aria-label="Gender"></select></div>
+      <div class="row" style="margin-top:8px"><select id="fJob" aria-label="Occupation"></select></div>
+    </details>
     <div id="discoverOut"></div>
   </section>
 
   <section class="view" id="v-share">
     <h2>Share last night's dream</h2>
     <p class="lead">Real dreams only, the ones you have while sleeping. You stay anonymous and your place is shown at city level only.</p>
-    <div class="card" style="border-color:rgba(255,207,90,.45)">
-      <label class="f" style="margin-top:0" for="oneLine"><b style="color:var(--gold)">One sentence, one dream.</b> Type one line and we write the whole dream and fill the composer for you.</label>
-      <div class="row"><input type="text" id="oneLine" maxlength="200" placeholder="My teeth fell out at my wedding" style="flex:1 1 200px"><button class="btn sm" id="oneGo">Dream it</button></div>
-      <div class="meta" id="oneMsg" style="margin-top:6px"></div>
+    <label class="f" for="cText">What did you see? <span style="color:var(--gold)">One sentence is enough</span>, or tell the whole story.</label>
+    <div class="dreambox">
+      <textarea id="cText" maxlength="1200" placeholder="My teeth fell out at my wedding…"></textarea>
+      <div class="row dbar"><button class="btn sm" id="oneGo" title="Turn one line into a full dream and fill everything below">Dream it</button><button class="btn ghost sm" id="autoTag">Find symbols</button><button class="btn ghost sm" id="aiTag" hidden>Ask Claude to tag</button></div>
     </div>
-    <label class="f" for="cText">What did you see?</label>
-    <textarea id="cText" maxlength="1200" placeholder="I was in my grandmother's house, but the rooms kept changing…"></textarea>
-    <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="autoTag">Find symbols in my text</button><button class="btn ghost sm" id="aiTag" hidden>Ask Claude to tag it</button><span id="tagMsg" class="meta"></span></div>
+    <div class="meta" id="tagMsg" style="margin-top:6px">Only one line? Press "Dream it" and we write the full dream and fill the composer for you.</div>
+    <label class="f">Dream type</label><div class="chips" id="cKind"></div>
     <label class="f">Your dream, as a cartoon (changes as you pick)</label><div id="cStage"></div>
     <label class="f">Symbols</label><div class="chips" id="cSym"></div>
     <label class="f">Main colour of the dream</label><div class="swatches" id="cColor"></div>
@@ -183,6 +193,7 @@ details[open] summary::after{content:" −"}
     <input type="number" id="cCount" min="1" max="999" value="1" style="max-width:120px">
     <label class="f" for="cCity">Nearest big city</label>
     <select id="cCity"></select>
+    <p class="note" id="asWho"></p>
     <label class="f" for="cLink">Connect to one of your earlier dreams (optional)</label>
     <select id="cLink"><option value="">No connection</option></select>
     <div class="row" style="margin-top:18px"><button class="btn" id="post">Release my dream</button></div>

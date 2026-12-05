@@ -184,6 +184,9 @@
     if (d.weather === 'golden light' || d.weather === 'clear') fx += `<circle cx="300" cy="44" r="22" fill="#fff3b0" opacity=".9"/><circle cx="300" cy="44" r="34" fill="#fff3b0" opacity=".25"/>`;
     if (d.weather === 'fog') fx += `<rect class="tn-fog" x="-40" y="120" width="460" height="40" rx="20" fill="#fff" opacity=".35"/><rect class="tn-fog" style="animation-delay:-3s" x="-40" y="150" width="460" height="30" rx="15" fill="#fff" opacity=".3"/>`;
     if (d.weather === 'night' || !d.weather) fx += `<g transform="translate(286 14)">${snoozy(46).replace('<svg', '<svg x="0" y="0"')}</g>`;
+    if (d.kind === 'nightmare') fx += `<rect width="${W}" height="${Hh}" fill="#3a0a2a" opacity=".45"/><g class="tn-twinkle"><ellipse cx="34" cy="40" rx="5" ry="3" fill="#ff5a5a"/><ellipse cx="50" cy="40" rx="5" ry="3" fill="#ff5a5a"/></g><g class="tn-twinkle" style="animation-delay:1.3s"><ellipse cx="236" cy="28" rx="4" ry="2.5" fill="#ffcf5a"/><ellipse cx="249" cy="28" rx="4" ry="2.5" fill="#ffcf5a"/></g>`;
+    if (d.kind === 'vivid') fx += [['#ff5a7a', 0], ['#ffcf5a', 8], ['#7ee081', 16], ['#4f8dff', 24], ['#b48cff', 32]].map(([c, k]) => `<path d="M${30 + k} 200 A${150 - k} ${150 - k} 0 0 1 ${330 - k} 200" stroke="${c}" stroke-width="7" fill="none" opacity=".55"/>`).join('');
+    if (d.kind === 'lucid') { for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; fx += `<path class="tn-twinkle" style="animation-delay:${(i * .3).toFixed(1)}s" transform="translate(${180 + Math.cos(a) * 78} ${118 + Math.sin(a) * 60})" d="M0 -6 L1.5 -1.5 L6 0 L1.5 1.5 L0 6 L-1.5 1.5 L-6 0 L-1.5 -1.5Z" fill="#fff6c2"/>`; } }
     const figs = (d.figures || []).slice(0, 4);
     const objs = (d.objects || []).filter(o => OBJ[o]).slice(0, 4);
     const figX = [70, 290, 115, 245];
@@ -196,7 +199,7 @@
       <radialGradient id="${id}g" cx="50%" cy="60%" r="60%"><stop offset="0" stop-color="${accent}" stop-opacity=".55"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs>
       <rect width="${W}" height="${Hh}" fill="url(#${id})"/><rect width="${W}" height="${Hh}" fill="url(#${id}g)"/>${fx}
       <path d="M0 186 Q90 166 180 180 T360 178 V220 H0Z" fill="${shade(accent, -0.45)}"/><path d="M0 196 Q120 182 220 194 T360 192 V220 H0Z" fill="${shade(accent, -0.6)}"/>
-      ${things}${hero}${people}</svg>`;
+      ${things}${hero}${people}${d.kind === 'lucid' ? '<g transform="translate(214 58)"><rect x="0" y="-16" width="116" height="24" rx="12" fill="#fff6dc"/><path d="M8 6 l-6 10 l14 -8z" fill="#fff6dc"/><text x="58" y="0" text-anchor="middle" font-size="10.5" font-family="sans-serif" fill="#2a2350">I know I&#39;m dreaming!</text></g>' : ''}</svg>`;
   }
 
   // Render an SVG string to a canvas texture source (for the 3D globe).

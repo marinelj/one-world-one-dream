@@ -14,7 +14,10 @@
     const figures = FIGURES.filter(f => has(f) || (f === 'mother' && /\b(mom|mum|mama)\b|妈|madre|mère|mãe|أمي|माँ|мама/.test(t)) || (f === 'father' && /\b(dad|papa)\b|爸|padre|père|pai|أبي|पिता|папа/.test(t)) || (f === 'deceased relative' && symbols.includes('deceased')));
     const objects = OBJECTS.filter(o => has(o));
     const feelings = FEELINGS.filter(f => has(f) || (f === 'fear' && /\b(scared|afraid|terrified|panic)\b|害怕|怕|miedo|peur|medo|خوف|डर|страх/.test(t)) || (f === 'joy' && /\b(happy|free)\b|开心|feliz|heureux/.test(t)) || (f === 'calm' && /\b(peaceful|quiet)\b|平静|tranquil|calme/.test(t)));
-    return { symbols, figures, objects, feelings };
+    const kind = /lucid|knew (that )?i was dreaming|reali[sz]ed (that )?i was dreaming|清醒梦|知道自己在做梦|sabía que estaba soñando|je savais que je rêvais|sabia que estava sonhando|明晰夢|夢だと気づ|осознанн|знал, что сплю/.test(t) ? 'lucid'
+      : /nightmare|噩梦|恶梦|pesadilla|cauchemar|pesadelo|كابوس|दुःस्वप्न|बुरा सपना|悪夢|кошмар|ndoto mbaya|terrif|screaming/.test(t) ? 'nightmare'
+      : /vivid|so real|felt real|很真实|特别真实|muy real|si réel|tão real|リアル|как наяву/.test(t) ? 'vivid' : '';
+    return { symbols, figures, objects, feelings, kind };
   }
 
   // Word tokens for text similarity; CJK uses character pairs.
@@ -40,7 +43,7 @@
     const A = features(a), B = features(b);
     const sym = jac(A.sym, B.sym);
     const s = 0.55 * sym + 0.12 * jac(A.feel, B.feel) + 0.08 * jac(A.obj, B.obj) + 0.07 * jac(A.fig, B.fig) + 0.06 * jac(A.sig, B.sig) + 0.12 * Math.min(1, jac(A.tok, B.tok) * 3);
-    return Math.min(1, s * (a.weather && a.weather === b.weather ? 1.04 : 1));
+    return Math.min(1, s * (a.weather && a.weather === b.weather ? 1.04 : 1) * (a.kind && a.kind === b.kind ? 1.05 : 1));
   }
 
   function rank(query, list, opts = {}) {

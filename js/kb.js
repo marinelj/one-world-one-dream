@@ -31,6 +31,16 @@
   ];
 
   // Symbol keywords across languages, used for auto-tagging free text.
+  const KINDS = [
+    { id: 'regular', name: 'Regular', hint: 'an everyday dream' },
+    { id: 'vivid', name: 'Vivid', hint: 'very real, bright, detailed' },
+    { id: 'lucid', name: 'Lucid', hint: 'I knew I was dreaming' },
+    { id: 'nightmare', name: 'Nightmare', hint: 'scary, woke me up' }
+  ];
+  const AGES = ['Under 18', '18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
+  const GENDERS = ['Woman', 'Man', 'Non-binary', 'Prefer not to say'];
+  const JOBS = ['Student', 'Office worker', 'Healthcare', 'Teacher or education', 'Tech', 'Arts and creative', 'Service and retail', 'Trades and manual work', 'Farmer', 'Homemaker or carer', 'Business owner', 'Retired', 'Looking for work', 'Other'];
+
   const SYMBOLS = [
     { id: 'falling', name: 'Falling', kw: ['fall', 'falling', 'fell', 'drop', 'cliff', '掉', '坠', '摔', 'caer', 'caía', 'caí', 'tomber', 'tombais', 'cair', 'caindo', '落ち', 'سقط', 'أسقط', 'गिर', 'падал', 'пада', 'fallen', 'nikianguka', '떨어'],
       interp: {
@@ -240,6 +250,6 @@
       act: 'Do not stop a medicine on your own. Ask the doctor or pharmacist who prescribed it.' }
   ];
 
-  root.KB = { COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH };
+  root.KB = { KINDS, AGES, GENDERS, JOBS, COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH };
   if (typeof module !== 'undefined') module.exports = root.KB;
 })(typeof window !== 'undefined' ? window : globalThis);

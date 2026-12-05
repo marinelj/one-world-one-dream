@@ -4,6 +4,7 @@ import fs from 'fs';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { SCENES, OPEN, END, assemble } = require('../js/phrases.js');
+const { AGES, GENDERS, JOBS } = require('../js/kb.js');
 
 let seed = 20261205;
 const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -70,6 +71,16 @@ const NOUN = ['Heron', 'Moth', 'Lantern', 'Fox', 'Comet', 'Willow', 'Owl', 'Pebb
 
 const now = Date.UTC(2026, 11, 5, 6);
 const dreams = [];
+const profiles = new Map();
+function profileFor(aid) {
+  if (!profiles.has(aid)) profiles.set(aid, {
+    name: pick(ADJ) + ' ' + pick(NOUN) + ' ' + (10 + Math.floor(rnd() * 90)),
+    age: chance(0.85) ? pick(['Under 18', '18-24', '18-24', '25-34', '25-34', '25-34', '35-44', '35-44', '45-54', '55-64', '65+']) : '',
+    gender: chance(0.85) ? pick(['Woman', 'Woman', 'Man', 'Man', 'Non-binary', 'Prefer not to say']) : '',
+    job: chance(0.75) ? pick(JOBS) : ''
+  });
+  return profiles.get(aid);
+}
 for (let i = 0; i < 1000; i++) {
   const c = pick(CITIES);
   const lang = chance(0.8) ? c[5][0] : pick(c[5]);
@@ -99,15 +110,24 @@ for (let i = 0; i < 1000; i++) {
   const objects = [...new Set([...sc1.obj, ...(sc2 ? sc2.obj : [])])];
   // Jitter inside ~30 km so dots don't stack but stay city-level.
   const lat = +(c[3] + (rnd() - 0.5) * 0.5).toFixed(2), lon = +(c[4] + (rnd() - 0.5) * 0.5).toFixed(2);
+  // Dream type: nightmares from fear dreams, lucid from flying and some others, vivid sometimes.
+  let kind = 'regular';
+  if ((main === 'fear' || main === 'anxiety') && chance(0.55)) kind = 'nightmare';
+  else if (s1 === 'flying' && chance(0.5)) kind = 'lucid';
+  else if (chance(0.06)) kind = 'lucid';
+  else if (chance(0.25)) kind = 'vivid';
+  if (uniqSignals.includes('paralysis') || uniqSignals.includes('breath')) kind = 'nightmare';
+  const authorId = 'mock-' + Math.floor(rnd() * 700);
+  const prof = profileFor(authorId);
   dreams.push({
     id: 'm' + String(i + 1).padStart(4, '0'),
-    author: pick(ADJ) + ' ' + pick(NOUN) + ' ' + (10 + Math.floor(rnd() * 90)),
-    authorId: 'mock-' + Math.floor(rnd() * 700), // some authors post several dreams
+    author: prof.name,
+    authorId, // some authors post several dreams
     text, lang, city: c[0], country: c[1], region: c[2], lat, lon,
     color: pick(COLORS_BY_FEEL[main] || ['indigo']),
     symbols: [s1, s2].filter(Boolean), figures, objects, feelings,
     weather: pick(WEATHER_BY_FEEL[main] || ['night']),
-    signals: uniqSignals, count, ts, p,
+    signals: uniqSignals, count, ts, p, kind, age: prof.age, gender: prof.gender, job: prof.job,
     likes: Math.floor(rnd() ** 3 * 60), mock: true
   });
 }
