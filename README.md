@@ -1,0 +1,44 @@
+# One World, One Dream
+
+A browser game where people share their real night dreams on a 3D globe and find who, anywhere in the world, had the same dream.
+
+## What is in the MVP
+
+- **3D night globe** (Three.js): dotted continents, atmosphere glow, star field, one glowing orb per dream at city level. Orbs twinkle, fade over a month, and grow with how often a dream repeats. Drag, scroll or pinch to explore; click a light to read it.
+- **Dream composer**: free text, symbols, main colour, who was there, objects, feelings, weather, body signals, a "how many times" counter, nearest big city, and an optional connection to one of your earlier dreams.
+- **One sentence, one dream**: type one line and Claude writes the whole dream and fills the composer. Without Claude, a simple local version is used.
+- **Who has the same dream as me?**: the default view after posting. Matching uses shared symbols, feelings, objects, people and words, so a dream in Chinese can match one in Spanish. Matches light up and light threads connect them on the globe.
+- **Automatic translation**: dreams show in the reader's language (choose in "Me"), with the original one tap away. The 1,000 sample dreams are rebuilt exactly from parallel hand-written phrases; user dreams are translated by Claude when available, otherwise a Translate link is shown.
+- **Meanings**: 17 symbol cards with readings from 周公解梦, Islamic (Ibn Sirin), Jungian, Freudian, folk and Indigenous traditions, and sleep science. Framed as cultural perspectives, not predictions.
+- **Health notes**: 10 dream patterns that can be linked to health (acting out dreams, choking dreams, sleep paralysis, recurring trauma nightmares, night sweats, and more). General information only, with a clear "not medical advice" notice. Dreams that match a pattern get a health note chip.
+- **People**: likes, comments, messages to the dreamer (inbox in "Me"), "Connect" to link any dream to one of yours, "dreamt N times" counter with "I had it again +1", and a list of similar dreamers on every dream.
+- **1,000 sample dreams** in 10 languages (English, 中文, Español, Français, Português, العربية, हिन्दी, 日本語, Русский, Kiswahili) from 120 cities, in 5 writing styles.
+- **Privacy**: anonymous dream names, city-level places only, no exact location. Emails, phone numbers and links are blocked in posts.
+
+## Run it
+
+It is a static site. Serve the folder and open it:
+
+```
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+Opened like this, your dreams, likes and comments are saved in your browser only. Published as a Claude artifact, the page uses the artifact's shared database, so every visitor sees the same dreams, likes, comments, messages and connections, and Claude powers "One sentence, one dream", tagging and translation.
+
+## Files
+
+- `index.html`: layout and styles
+- `js/globe.js`: the 3D globe, orbs, threads and camera
+- `js/app.js`: the interface
+- `js/store.js`: shared database with a local fallback
+- `js/match.js`: auto-tagging, similarity and health-note matching
+- `js/kb.js`: symbols, cultural meanings, composer vocabulary, health notes
+- `js/phrases.js`: the 10-language dream phrases used for the sample dreams and their translations
+- `scripts/generate-dreams.mjs`: makes `data/dreams.json` (run `node scripts/generate-dreams.mjs`)
+- `data/land.json`: land dots made from Natural Earth (world-atlas 110m)
+- `js/three.min.js`: Three.js r149
+
+## Next ideas
+
+Dream diorama ("dive into" a dream as a small 3D scene), a time slider to replay the world's dreams, moderation queue and reports, and sign-in for dreams across devices.

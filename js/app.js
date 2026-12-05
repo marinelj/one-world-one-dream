@@ -1,0 +1,373 @@
+// One World, One Dream: UI wiring.
+{
+  const { COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH } = KB;
+  const P = window.PHRASES;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const colorHex = id => (COLORS.find(c => c.id === id) || COLORS[0]).hex;
+  const symName = id => (SYMBOLS.find(s => s.id === id) || { name: id }).name;
+  const ago = ts => { const m = (Date.now() - Date.parse(ts)) / 6e4; if (m < 60) return Math.max(1, Math.round(m)) + ' min ago'; if (m < 1440) return Math.round(m / 60) + ' h ago'; return Math.round(m / 1440) + ' d ago'; };
+  const ICON = {
+    heart: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3.2 4.5 6.8 4.5c2 0 3.6 1.1 4.2 2.6.6-1.5 2.2-2.6 4.2-2.6 3.6 0 5.9 3.7 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg>',
+    link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.6 10.7l6.8-3.4M8.6 13.3l6.8 3.4"/></svg>',
+    msg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    same: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="12" r="5"/><circle cx="16" cy="12" r="5"/></svg>'
+  };
+
+  // ---------- Language preference ----------
+  const LS_LANG = 'owod.lang';
+  let readLang = (() => { try { const s = localStorage.getItem(LS_LANG); if (s) return s; } catch (e) {} const n = (navigator.language || 'en').slice(0, 2); return P.LANGS.includes(n) ? n : 'en'; })();
+  const trCache = new Map();
+  let sample = null;
+  function shown(d) {
+    if (readLang === 'orig' || d.lang === readLang) return { text: d.text, tr: false };
+    if (d.p) { const t = P.assemble(d.p, readLang); if (t) return { text: t, tr: true }; }
+    const c = trCache.get(d.id + '|' + readLang); if (c) return { text: c, tr: true };
+    return { text: d.text, tr: false, need: true };
+  }
+  async function translate(d) {
+    if (!sample) return null;
+    const key = d.id + '|' + readLang; if (trCache.has(key)) return trCache.get(key);
+    const out = await sample('Translate this dream description into ' + P.LANG_NAMES[readLang] + '. Keep the meaning and tone. Reply with the translation only, nothing else.\n\n<dream>\n' + d.text + '\n</dream>', { modelTier: 'quick' });
+    const t = (out && out.text || '').trim(); if (t) trCache.set(key, t); return t;
+  }
+
+  // ---------- Data ----------
+  let mock = [], all = [], byId = new Map(), lastQuery = null, current = null;
+  const S = Store.state;
+  const likeCount = d => (d.likes || 0) + S.likes.filter(l => l.dreamId === d.id).length;
+  const iLiked = d => S.likes.some(l => l.dreamId === d.id && l.uid === S.uid);
+  const mine = d => d.authorId === S.uid;
+  const myDreams = () => S.dreams.filter(mine).sort((a, b) => b.ts.localeCompare(a.ts));
+  const linksOf = d => S.links.filter(l => l.from === d.id || l.to === d.id);
+
+  function rebuild() {
+    const user = S.dreams.filter(d => d && d.text && isFinite(d.lat) && isFinite(d.lon)).map(d => Object.assign({}, d, { mine: mine(d) }));
+    all = mock.concat(user);
+    byId = new Map(all.map(d => [d.id, d]));
+    Globe.setDreams(all, d => colorHex(d.color));
+    refreshPulse();
+  }
+
+  // ---------- Tabs ----------
+  const views = ['discover', 'share', 'same', 'kb', 'health', 'me', 'dream'];
+  let prevView = 'discover';
+  function show(v) {
+    if (v !== 'dream') prevView = v;
+    for (const x of views) $('#v-' + x).classList.toggle('on', x === v);
+    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
+    $('#v-' + v).scrollTop = 0;
+    if (v === 'me') renderMe();
+    if (v === 'kb' && !$('#v-kb').innerHTML) renderKB();
+    if (v === 'health' && !$('#v-health').innerHTML) renderHealth();
+    if (v === 'discover') runDiscover();
+    if (v !== 'dream' && v !== 'same') { Globe.mark(null); if (v !== 'discover') { Globe.setArcs([]); Globe.focus(null); } }
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+
+  // ---------- Dream list item ----------
+  function item(d, score) {
+    const s = shown(d);
+    const hs = Match.health(d);
+    return `<div class="card click" data-open="${esc(d.id)}" tabindex="0" role="button">
+      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''}</div>
+      <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
+      <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
+    </div>`;
+  }
+  document.addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) openDream(byId.get(o.dataset.open)); const k = e.target.closest('[data-kb]'); if (k) openKB(k.dataset.kb); const h = e.target.closest('[data-health]'); if (h) openHealth(h.dataset.health); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-open]')) openDream(byId.get(e.target.dataset.open)); });
+
+  // ---------- Discover / search ----------
+  const regions = [...new Set()];
+  function fillFilters() {
+    const rs = [...new Set(mock.map(d => d.region))].sort();
+    $('#fRegion').innerHTML = '<option value="">All regions</option>' + rs.map(r => `<option>${esc(r)}</option>`).join('');
+    $('#fFeel').innerHTML = '<option value="">Any feeling</option>' + FEELINGS.map(f => `<option>${esc(f)}</option>`).join('');
+    $('#fLang').innerHTML = '<option value="">All languages</option>' + P.LANGS.map(l => `<option value="${l}">${esc(P.LANG_NAMES[l])}</option>`).join('');
+  }
+  let qTimer = 0;
+  ['#q', '#fRegion', '#fFeel', '#fLang', '#fRec'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
+  function filtered() {
+    const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked;
+    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1));
+  }
+  function runDiscover() {
+    const q = $('#q').value.trim(); const pool = filtered(); const out = $('#discoverOut');
+    let res, head;
+    if (q) {
+      const t = Match.tag(q); const qd = Object.assign({ id: '_q', text: q }, t);
+      res = Match.rank(qd, pool, { min: t.symbols.length ? 0.2 : 0.05, limit: 60 });
+      head = `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
+      Globe.focus(new Map(res.map(x => [x.d.id, Math.min(1, x.sc * 1.4)])), true);
+      Globe.setArcs([]);
+      out.innerHTML = head + (res.length ? res.slice(0, 40).map(x => item(x.d, x.sc)).join('') : '<p class="lead">No match yet. Be the first to share this dream.</p>');
+      if (res[0]) Globe.flyTo(res[0].d.lat, res[0].d.lon, 3.6);
+    } else {
+      const recent = pool.slice().sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 30);
+      Globe.focus(pool.length === all.length ? null : new Map(pool.map(d => [d.id, 0.2])), true);
+      out.innerHTML = `<h3 style="margin:16px 0 4px">This week on Earth</h3>${weekStats()}<h3 style="margin:16px 0 4px">Latest dreams</h3>` + recent.map(d => item(d)).join('');
+    }
+  }
+  function weekStats() {
+    const wk = all.filter(d => Date.now() - Date.parse(d.ts) < 7 * 864e5);
+    const c = {}; wk.forEach(d => (d.symbols || []).forEach(s => c[s] = (c[s] || 0) + 1));
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const max = top[0] ? top[0][1] : 1;
+    return top.map(([s, n]) => `<div data-kb="${esc(s)}" style="cursor:pointer;margin:6px 0"><div class="meta" style="justify-content:space-between"><span>${n} people dreamt of <b style="color:var(--ink)">${esc(symName(s).toLowerCase())}</b></span></div><div style="height:6px;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--gold));width:${(n / max * 100).toFixed(0)}%;opacity:.8"></div></div>`).join('');
+  }
+  function refreshPulse() {
+    const day = all.filter(d => Date.now() - Date.parse(d.ts) < 864e5).length;
+    const countries = new Set(all.map(d => d.country)).size;
+    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a light to read a dream.`;
+  }
+
+  // ---------- Dream detail ----------
+  async function openDream(d) {
+    if (!d) return; current = d; show('dream');
+    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 3.3);
+    renderDream();
+  }
+  function renderDream() {
+    const d = current; if (!d) return;
+    const s = shown(d); const hs = Match.health(d);
+    const sim = Match.rank(d, all, { min: 0.3, limit: 6 });
+    const links = linksOf(d);
+    const cm = S.comments.filter(c => c.dreamId === d.id).sort((a, b) => a.ts.localeCompare(b.ts));
+    const mineList = myDreams().filter(x => x.id !== d.id);
+    Globe.focus(new Map([[d.id, 1], ...sim.map(x => [x.d.id, 0.5])]), false);
+    Globe.setArcs(sim.map(x => [d, x.d, '#3fd5c8', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#ffcf5a', 1]).filter(a => a[0] && a[1])));
+    $('#v-dream').innerHTML = `
+      <button class="back" id="back">← Back</button>
+      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span><b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b> · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
+      <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
+      ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
+      ${s.need && readLang !== 'orig' ? `<p class="note" id="trLine">${sample ? 'Translating…' : `Written in ${esc(P.LANG_NAMES[d.lang] || d.lang)}. <a style="color:var(--teal)" href="https://translate.google.com/?sl=auto&tl=${esc(readLang)}&text=${encodeURIComponent(d.text.slice(0, 1500))}&op=translate">Translate</a>`}</p>` : ''}
+      <div class="row" style="margin:10px 0">
+        <button class="iconbtn" id="like" aria-pressed="${iLiked(d)}">${ICON.heart} <span>${likeCount(d)}</span></button>
+        <button class="iconbtn" id="sameBtn">${ICON.same} Same dream</button>
+        <button class="iconbtn" id="connBtn" title="Connect to one of your dreams">${ICON.link} Connect</button>
+        ${!mine(d) ? `<button class="iconbtn" id="msgBtn">${ICON.msg} Message</button>` : ''}
+      </div>
+      <div id="connBox" hidden class="card"><label class="f" style="margin-top:0" for="connSel">Connect this dream to one of your dreams</label>
+        ${mineList.length ? `<select id="connSel">${mineList.map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 60))}… (${esc(ago(x.ts))})</option>`).join('')}</select><div class="row" style="margin-top:8px"><button class="btn sm" id="connGo">Connect</button></div>` : '<p class="lead">You have not shared a dream yet. Share one first, then connect it here.</p>'}</div>
+      <div id="msgBox" hidden class="card"><label class="f" style="margin-top:0" for="msgTxt">Message to ${esc(d.author || 'the dreamer')}</label><textarea id="msgTxt" maxlength="500" style="min-height:70px" placeholder="I had this dream too…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="msgGo">Send</button></div><p class="note">Messages appear in the dreamer's "Me" tab. Be kind; do not share contact details.</p></div>
+      <div class="counter" title="How many times the dreamer has had this dream">Dreamt <b>${esc(d.count || 1)}</b> time${(d.count || 1) > 1 ? 's' : ''}${mine(d) ? ' <button class="btn sm ghost" id="again">I had it again +1</button>' : ''}</div>
+      <h3 style="margin:16px 0 6px">Dream stage</h3>
+      <div class="chips">${(d.symbols || []).map(x => `<button class="chip sym" data-kb="${esc(x)}">${esc(symName(x))}</button>`).join('')}${(d.figures || []).map(x => `<span class="chip">${esc(x)}</span>`).join('')}${(d.objects || []).map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>
+      <div class="meta" style="margin-top:6px">Feeling: ${esc((d.feelings || []).join(', ') || 'not set')} · Weather: ${esc(d.weather || 'not set')}</div>
+      ${hs.length ? `<div class="warn"><b>Health notes</b> (general information, not medical advice)<div class="chips" style="margin-top:6px">${hs.map(h => `<button class="chip health" data-health="${esc(h.id)}">${esc(h.title)}</button>`).join('')}</div></div>` : ''}
+      ${links.length ? `<h3 style="margin:16px 0 6px">Connected dreams</h3>${links.map(l => { const o = byId.get(l.from === d.id ? l.to : l.from); return o ? item(o) : ''; }).join('')}` : ''}
+      <h3 style="margin:16px 0 6px">Dreamers with a similar dream</h3>
+      ${sim.length ? sim.map(x => item(x.d, x.sc)).join('') : '<p class="lead">No close match yet.</p>'}
+      <h3 style="margin:16px 0 6px">Comments (${cm.length})</h3>
+      ${cm.map(c => `<div class="cmt"><div class="meta"><b style="color:var(--ink)">${esc(c.author)}</b> · ${esc(ago(c.ts))}</div>${esc(c.text)}</div>`).join('') || '<p class="lead">No comments yet.</p>'}
+      ${S.canWrite ? `<textarea id="cmTxt" maxlength="400" style="min-height:60px;margin-top:8px" placeholder="Say something kind…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="cmGo">Comment as ${esc(S.nick)}</button></div>` : '<p class="note">You can read here, but your access does not allow posting.</p>'}
+      <div id="dErr" class="err" role="alert"></div>`;
+    const err = m => { $('#dErr').textContent = m; };
+    const guard = fn => async () => { try { await fn(); } catch (e) { err(e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : 'That did not save. Please try again.'); } };
+    $('#back').onclick = () => { current = null; show(prevView); };
+    $('#like').onclick = guard(async () => { await Store.toggleLike(d.id); });
+    $('#sameBtn').onclick = () => showSame(d);
+    $('#connBtn').onclick = () => { $('#connBox').hidden = !$('#connBox').hidden; };
+    if ($('#connGo')) $('#connGo').onclick = guard(async () => { const to = $('#connSel').value; if (to && !S.links.some(l => (l.from === to && l.to === d.id) || (l.to === to && l.from === d.id))) await Store.connectDreams(to, d.id); });
+    if ($('#msgBtn')) $('#msgBtn').onclick = () => { $('#msgBox').hidden = !$('#msgBox').hidden; };
+    if ($('#msgGo')) $('#msgGo').onclick = guard(async () => { const t = $('#msgTxt').value.trim(); const bad = check(t); if (bad) return err(bad); if (t) { await Store.message(d, t); $('#msgBox').innerHTML = '<p class="lead">Message sent.</p>'; } });
+    if ($('#again')) $('#again').onclick = guard(async () => { await Store.bumpCount(S.dreams.find(x => x.id === d.id)); });
+    if ($('#cmGo')) $('#cmGo').onclick = guard(async () => { const t = $('#cmTxt').value.trim(); const bad = check(t); if (bad) return err(bad); if (t) await Store.comment(d.id, t); });
+    if (s.need && sample && readLang !== 'orig') translate(d).then(t => { if (current === d && t) renderDream(); }).catch(() => { const l = $('#trLine'); if (l) l.textContent = 'Translation is not available right now.'; });
+  }
+
+  // ---------- Same dream ----------
+  function showSame(d) {
+    lastQuery = d; current = null;
+    const res = Match.rank(d, all, { min: 0.25 });
+    const regionsHit = new Set(res.map(x => x.d.country)).size;
+    const top = res.slice(0, 40);
+    show('same');
+    Globe.focus(new Map([[d.id, 1], ...res.map(x => [x.d.id, Math.min(1, x.sc)])]), true);
+    Globe.setArcs(res.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#ffcf5a' : '#3fd5c8', x.sc]));
+    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6);
+    const sym = (d.symbols || [])[0];
+    const symCount = sym ? all.filter(x => (x.symbols || []).includes(sym) && Date.now() - Date.parse(x.ts) < 7 * 864e5).length : 0;
+    $('#sameOut').innerHTML = `<h2>Who has the same dream as you</h2>
+      <p class="lead"><b class="big">${res.length}</b><br>dreamers in <b>${regionsHit}</b> countries had a dream like this. The threads on the globe connect you.</p>
+      ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
+      <div class="card" style="border-color:rgba(255,207,90,.5)"><div class="meta">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
+      ${top.map(x => item(x.d, x.sc)).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>'}`;
+  }
+
+  // ---------- Composer ----------
+  const comp = { symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
+  function chips(el, items, key, labelOf, single) {
+    $(el).innerHTML = items.map(x => { const id = typeof x === 'string' ? x : x.id; const on = single ? comp[key] === id : comp[key].has(id); return `<button type="button" class="chip${key === 'symbols' ? ' sym' : ''}" aria-pressed="${on}" data-k="${key}" data-id="${esc(id)}">${esc(labelOf ? labelOf(x) : x)}</button>`; }).join('');
+  }
+  function renderComposer() {
+    chips('#cSym', SYMBOLS, 'symbols', s => s.name);
+    chips('#cFig', FIGURES, 'figures'); chips('#cObj', OBJECTS, 'objects'); chips('#cFeel', FEELINGS, 'feelings');
+    chips('#cWeather', WEATHER, 'weather', null, true); chips('#cSig', SIGNALS, 'signals', s => s.label);
+    $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
+    $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
+  }
+  $('#v-share').addEventListener('click', e => {
+    const c = e.target.closest('[data-k]');
+    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); }
+    const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); }
+  });
+  function applyTags(t) {
+    for (const k of ['symbols', 'figures', 'objects', 'feelings']) (t[k] || []).forEach(x => comp[k].add(x));
+    if (t.weather && WEATHER.includes(t.weather)) comp.weather = t.weather;
+    if (t.color && COLORS.some(c => c.id === t.color)) comp.color = t.color;
+    if (!t.color && comp.feelings.size) { const f = [...comp.feelings][0]; comp.color = { fear: 'crimson', calm: 'teal', joy: 'gold', awe: 'violet', love: 'rose', sadness: 'indigo', anxiety: 'orange' }[f] || comp.color; }
+    renderComposer();
+  }
+  $('#autoTag').onclick = () => { const t = Match.tag($('#cText').value); applyTags(t); const n = t.symbols.length + t.figures.length + t.objects.length + t.feelings.length; $('#tagMsg').textContent = n ? `Found ${n} things. Check and adjust below.` : 'Nothing found. Pick them by hand below.'; };
+  $('#aiTag').onclick = async () => {
+    const text = $('#cText').value.trim(); if (!text || !sample) return;
+    $('#tagMsg').textContent = 'Claude is reading your dream…';
+    try {
+      const prompt = `Read this dream description and fill in a dream composer. Use only these exact values.\nsymbols: ${SYMBOLS.map(s => s.id).join(', ')}\nfigures: ${FIGURES.join(', ')}\nobjects: ${OBJECTS.join(', ')}\nfeelings: ${FEELINGS.join(', ')}\nweather: ${WEATHER.join(', ')}\ncolor: ${COLORS.map(c => c.id).join(', ')}\nReply with JSON only: {"symbols":[],"figures":[],"objects":[],"feelings":[],"weather":"","color":""}\n\n<dream>\n${text}\n</dream>`;
+      const r = await sample.json(prompt, { modelTier: 'quick' });
+      const clean = { symbols: (r.symbols || []).filter(x => SYMBOLS.some(s => s.id === x)), figures: (r.figures || []).filter(x => FIGURES.includes(x)), objects: (r.objects || []).filter(x => OBJECTS.includes(x)), feelings: (r.feelings || []).filter(x => FEELINGS.includes(x)), weather: r.weather, color: r.color };
+      applyTags(clean); $('#tagMsg').textContent = 'Done. Check and adjust below.';
+    } catch (e) { $('#tagMsg').textContent = e && e.code === 'not_granted' ? 'Claude tagging is not allowed here.' : 'Claude could not tag it now. Try "Find symbols".'; }
+  };
+  // One sentence, one dream: Claude expands one line into a full dream and fills the composer.
+  // Without Claude, a local version builds the dream from the matching hand-written scenes.
+  $('#oneGo').onclick = async () => {
+    const line = $('#oneLine').value.trim(); const msg = $('#oneMsg');
+    if (line.length < 4) { msg.textContent = 'Write one short sentence first.'; return; }
+    const bad = check(line); if (bad) { msg.textContent = bad; return; }
+    $('#oneGo').disabled = true;
+    try {
+      if (sample) {
+        msg.textContent = 'Claude is dreaming it…';
+        const prompt = `Someone summarised their real night dream in one sentence. Expand it into a vivid first-person dream description of 4 to 6 sentences, in the same language as the sentence. Stay true to the sentence: add sensory details (colours, light, sounds, who was there, how it felt) but no new major events, and no interpretation. Then fill in a dream composer using only these exact values.\nsymbols: ${SYMBOLS.map(s => s.id).join(', ')}\nfigures: ${FIGURES.join(', ')}\nobjects: ${OBJECTS.join(', ')}\nfeelings: ${FEELINGS.join(', ')}\nweather: ${WEATHER.join(', ')}\ncolor: ${COLORS.map(c => c.id).join(', ')}\nReply with JSON only: {"text":"","symbols":[],"figures":[],"objects":[],"feelings":[],"weather":"","color":""}\n\n<sentence>${line}</sentence>`;
+        const r = await sample.json(prompt, { modelTier: 'default' });
+        if (!r || !r.text) throw new Error('empty');
+        $('#cText').value = String(r.text).slice(0, 1200);
+        for (const k of ['symbols', 'figures', 'objects', 'feelings']) comp[k].clear();
+        applyTags({ symbols: (r.symbols || []).filter(x => SYMBOLS.some(s => s.id === x)), figures: (r.figures || []).filter(x => FIGURES.includes(x)), objects: (r.objects || []).filter(x => OBJECTS.includes(x)), feelings: (r.feelings || []).filter(x => FEELINGS.includes(x)), weather: r.weather, color: r.color });
+        msg.textContent = 'Here is your dream. Change anything that is not right, then release it.';
+      } else {
+        const t = Match.tag(line);
+        const lang = /[\u3040-\u30ff]/.test(line) ? 'ja' : /[\u4e00-\u9fff]/.test(line) ? 'zh' : /[\u0600-\u06ff]/.test(line) ? 'ar' : /[\u0900-\u097f]/.test(line) ? 'hi' : /[\u0400-\u04ff]/.test(line) ? 'ru' : (P.LANGS.includes(readLang) ? readLang : 'en');
+        const syms = t.symbols.filter(x => P.SCENES[x]).slice(0, 2);
+        const feel = t.feelings[0] || (syms[0] ? P.SCENES[syms[0]].feel[0] : 'confusion');
+        const body = syms.length ? P.assemble({ style: 'story', open: 0, s: syms, sig: [], end: P.END[feel] ? feel : null, recur: null }, lang) : '';
+        $('#cText').value = line + (body ? (lang === 'zh' || lang === 'ja' ? '' : ' ') + body.split(/(?<=[.。!?])\s*/).slice(1).join(lang === 'zh' || lang === 'ja' ? '' : ' ') : '');
+        for (const k of ['symbols', 'figures', 'objects', 'feelings']) comp[k].clear();
+        applyTags(Object.assign({}, t, { figures: [...new Set(t.figures.concat(...syms.map(x => P.SCENES[x].fig)))], objects: [...new Set(t.objects.concat(...syms.map(x => P.SCENES[x].obj)))], feelings: t.feelings.length ? t.feelings : [feel] }));
+        msg.textContent = syms.length ? 'Simple version (Claude is not available here). Edit the text to make it yours.' : 'Claude is not available here, so we could only fill a little. Add details below.';
+      }
+    } catch (e) { msg.textContent = 'Could not write it now. Try again, or write the dream below.'; }
+    $('#oneGo').disabled = false;
+  };
+  function check(t) {
+    if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(t) || /(\+?\d[\d\s().-]{7,}\d)/.test(t) || /https?:\/\//i.test(t)) return 'Please remove emails, phone numbers and links. Dreams here are anonymous.';
+    return '';
+  }
+  const CITIES = [];
+  function fillCities() {
+    const seen = new Map(); mock.forEach(d => { if (!seen.has(d.city)) seen.set(d.city, d); });
+    CITIES.push(...[...seen.values()].map(d => ({ city: d.city, country: d.country, region: d.region, lat: +d.lat.toFixed(1), lon: +d.lon.toFixed(1) })).sort((a, b) => a.city.localeCompare(b.city)));
+    const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/').pop().replace(/_/g, ' ');
+    $('#cCity').innerHTML = CITIES.map((c, i) => `<option value="${i}"${c.city === tz ? ' selected' : ''}>${esc(c.city)}, ${esc(c.country)}</option>`).join('');
+  }
+  $('#post').onclick = async () => {
+    const text = $('#cText').value.trim(); const er = $('#postErr'); er.textContent = '';
+    if (text.length < 15) return er.textContent = 'Please describe your dream in a few more words.';
+    const bad = check(text); if (bad) return er.textContent = bad;
+    if (!comp.symbols.size) { const t = Match.tag(text); applyTags(t); }
+    const c = CITIES[+$('#cCity').value] || CITIES[0];
+    const count = Math.max(1, Math.min(999, parseInt($('#cCount').value, 10) || 1));
+    const signals = [...comp.signals]; if (count > 1 && !signals.includes('recurring')) signals.push('recurring');
+    const langGuess = /[぀-ヿ]/.test(text) ? 'ja' : /[一-鿿]/.test(text) ? 'zh' : /[؀-ۿ]/.test(text) ? 'ar' : /[ऀ-ॿ]/.test(text) ? 'hi' : /[Ѐ-ӿ]/.test(text) ? 'ru' : (navigator.language || 'en').slice(0, 2);
+    const d = { text, lang: langGuess, city: c.city, country: c.country, region: c.region, lat: +(c.lat + (Math.random() - .5) * .3).toFixed(2), lon: +(c.lon + (Math.random() - .5) * .3).toFixed(2),
+      color: comp.color, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', signals, count, likes: 0 };
+    $('#post').disabled = true;
+    try {
+      const id = await Store.addDream(d);
+      const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
+      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; renderComposer();
+      const wait = Date.now();
+      const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
+      go();
+    } catch (e) { er.textContent = e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : S.canWrite ? 'Your dream did not save. Please try again.' : 'Your access to this page is read-only, so you cannot post.'; }
+    $('#post').disabled = false;
+  };
+
+  // ---------- Knowledge base ----------
+  function renderKB() {
+    const counts = {}; all.forEach(d => (d.symbols || []).forEach(s => counts[s] = (counts[s] || 0) + 1));
+    $('#v-kb').innerHTML = `<h2>What dreams mean, around the world</h2><p class="lead">These are cultural perspectives, not predictions. The same dream can mean opposite things in different places, and that is the fun of it.</p>
+      <div class="grid">${SYMBOLS.map(s => `<div class="kbtile" data-kb="${s.id}" role="button" tabindex="0"><b>${esc(s.name)}</b><small>${counts[s.id] || 0} dreams</small></div>`).join('')}</div>`;
+  }
+  function openKB(id) {
+    const s = SYMBOLS.find(x => x.id === id); if (!s) return;
+    show('kb');
+    const ds = all.filter(d => (d.symbols || []).includes(id));
+    Globe.focus(new Map(ds.map(d => [d.id, 0.5])), true); Globe.setArcs([]);
+    $('#v-kb').innerHTML = `<button class="back" id="kbBack">← All symbols</button><h2>${esc(s.name)}</h2><p class="lead">${ds.length} dreams on the globe share this symbol (now lit up).</p>
+      ${TRADITIONS.map(t => `<div class="trad card"><b>${esc(t.name)}</b>${esc(s.interp[t.id])}</div>`).join('')}
+      <p class="note">Short summaries of common readings in each tradition. Traditions vary inside themselves, and "Folk and Indigenous" covers many different peoples.</p>
+      <h3 style="margin:14px 0 6px">Recent dreams with ${esc(s.name.toLowerCase())}</h3>${ds.slice().sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 8).map(d => item(d)).join('')}`;
+    $('#kbBack').onclick = () => { renderKB(); Globe.focus(null); };
+  }
+
+  // ---------- Health ----------
+  function renderHealth(openId) {
+    $('#v-health').innerHTML = `<h2>Dreams and your health</h2>
+      <div class="warn"><b>Not medical advice.</b> Some dream patterns are linked to sleep or health problems. These notes are general information to help you decide whether to talk to a doctor. They cannot diagnose anything. In an emergency, call your local emergency number.</div>
+      ${HEALTH.map(h => { const n = all.filter(d => Match.health(d).some(x => x.id === h.id)).length; return `<details class="card" id="h-${h.id}"${openId === h.id ? ' open' : ''}><summary>${esc(h.title)} <span class="meta" style="display:inline">· ${n} dreams</span></summary><p><b>What it is.</b> ${esc(h.what)}</p><p><b>Why it matters.</b> ${esc(h.why)}</p><p><b>What to do.</b> ${esc(h.act)}</p></details>`; }).join('')}`;
+  }
+  function openHealth(id) { show('health'); renderHealth(id); const el = document.getElementById('h-' + id); if (el) el.scrollIntoView({ block: 'start' }); }
+
+  // ---------- Me ----------
+  function renderMe() {
+    const my = myDreams();
+    const inbox = S.messages.filter(m => m.toAuthorId === S.uid).sort((a, b) => b.ts.localeCompare(a.ts));
+    const myLinks = S.links.filter(l => l.authorId === S.uid);
+    $('#v-me').innerHTML = `<h2>${esc(S.nick)}</h2><p class="lead">Your anonymous dream name. ${S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
+      <label class="f" for="langSel">Show dreams in</label>
+      <select id="langSel">${P.LANGS.map(l => `<option value="${l}"${l === readLang ? ' selected' : ''}>${esc(P.LANG_NAMES[l])}</option>`).join('')}<option value="orig"${readLang === 'orig' ? ' selected' : ''}>Original language only</option></select>
+      <p class="note">Dreams are translated into your language automatically. The original is always one tap away.</p>
+      <h3 style="margin:16px 0 6px">Messages to you (${inbox.length})</h3>
+      ${inbox.map(m => { const d = byId.get(m.toDreamId); return `<div class="cmt"><div class="meta"><b style="color:var(--ink)">${esc(m.author)}</b> · ${esc(ago(m.ts))}${d ? ` · <a href="#" data-open="${esc(d.id)}" style="color:var(--teal)">on your dream</a>` : ''}</div>${esc(m.text)}</div>`; }).join('') || '<p class="lead">No messages yet.</p>'}
+      <h3 style="margin:16px 0 6px">Your dreams (${my.length})</h3>
+      ${my.map(d => item(byId.get(d.id) || d)).join('') || '<p class="lead">You have not shared a dream yet.</p><button class="btn" id="goShare">Share a dream</button>'}
+      <h3 style="margin:16px 0 6px">Your connections (${myLinks.length})</h3>
+      ${myLinks.map(l => { const a = byId.get(l.from), b = byId.get(l.to); return a && b ? `<div class="card"><div class="meta">${esc(shown(a).text.slice(0, 50))}… ↔ ${esc(shown(b).text.slice(0, 50))}…</div><div class="row" style="margin-top:6px"><button class="btn sm ghost" data-open="${esc(b.id)}">Open</button><button class="btn sm ghost" data-unlink="${esc(l.id)}">Remove</button></div></div>` : ''; }).join('') || '<p class="lead">Use the Connect icon on any dream to link it to one of yours.</p>'}`;
+    $('#langSel').onchange = e => { readLang = e.target.value; try { localStorage.setItem(LS_LANG, readLang); } catch (x) {} renderMe(); };
+    if ($('#goShare')) $('#goShare').onclick = () => show('share');
+    document.querySelectorAll('[data-unlink]').forEach(b => b.onclick = () => Store.unlink(b.dataset.unlink).catch(() => {}));
+  }
+
+  // ---------- Globe events ----------
+  const tip = $('#tip');
+  Globe.onHover = (d, x, y) => { if (!d) { tip.style.display = 'none'; return; } tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 270, x + 14) + 'px'; tip.style.top = (y + 14) + 'px'; tip.textContent = d.city + ': ' + shown(d).text.slice(0, 90) + '…'; };
+  Globe.onPick = d => { if (d) openDream(d); };
+
+  // ---------- Start ----------
+  async function start() {
+    const [land, dreams] = await Promise.all([fetch('data/land.json').then(r => r.json()), fetch('data/dreams.json').then(r => r.json())]);
+    Globe.setLand(land);
+    mock = dreams;
+    fillFilters(); fillCities(); renderComposer();
+    rebuild(); runDiscover();
+    let lastSig = '';
+    Store.on(() => {
+      const sig = S.dreams.length + '|' + S.dreams.map(d => d.id + (d.count || 1)).join(',');
+      if (sig !== lastSig) { lastSig = sig; rebuild(); }
+      if ($('#v-dream').classList.contains('on') && current) { current = byId.get(current.id) || current; renderDream(); }
+      if ($('#v-me').classList.contains('on')) renderMe();
+    });
+    Store.connect((st, code) => {
+      $('#status').textContent = st === 'shared' ? 'Shared mode: everyone who opens this page sees the same dreams, likes and comments.' : st === 'slow' ? 'The shared dream space is slow to answer; showing what we have.' : 'Shared space unavailable right now; showing saved dreams.';
+    });
+    if (window.claude && window.claude.use) {
+      window.claude.use('sample').then(s => { if (s) { sample = s; $('#aiTag').hidden = false; if (current) renderDream(); } }).catch(() => {});
+    }
+  }
+  start().catch(e => { $('#pulse').textContent = 'Could not load the dream data. Please reload.'; console.error(e); });
+}

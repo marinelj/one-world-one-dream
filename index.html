@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One World, One Dream</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&family=Noto+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: hushed, tender, curious; a night-time place to whisper what you saw.
+IDEA: a planetarium at 3 a.m.: the Earth seen from orbit, each dream a lantern.
+PICTURE: a dotted night globe, glowing dream orbs, light threads between people who dreamt the same thing.
+COLOUR and TYPE: deep indigo night (both themes), moonlight ink, gold accent for "you"; Outfit + Noto Sans (many scripts).
+LAYOUT: globe fills the screen; a glass side panel with tabs; bottom sheet under 760px.
+*/
+:root{color-scheme:dark;--bg:#060a1f;--bg2:#0d1433;--glass:rgba(14,20,52,.78);--line:rgba(170,185,255,.16);--ink:#e9ecff;--dim:#9aa3d4;--gold:#ffcf5a;--rose:#ff7eb6;--teal:#3fd5c8;--red:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 30% 20%,#141d4a 0%,var(--bg) 60%);color:var(--ink);font:15px/1.5 "Noto Sans",system-ui,sans-serif;overflow:hidden}
+#globe{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#globe:active{cursor:grabbing}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;font-weight:500;margin:0;line-height:1.1}
+.brand{position:fixed;left:24px;top:20px;pointer-events:none;z-index:2}
+.brand h1{font-size:clamp(26px,3.4vw,40px);font-weight:300;letter-spacing:.01em}
+.brand h1 b{font-weight:700;color:var(--gold)}
+.brand p{margin:6px 0 0;color:var(--dim);font-size:14px;max-width:34ch}
+.pulse{position:fixed;left:24px;bottom:22px;z-index:2;color:var(--dim);font-size:13px;max-width:44ch;pointer-events:none}
+.pulse b{color:var(--ink);font-weight:600}
+#tip{position:fixed;z-index:5;pointer-events:none;background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;max-width:260px;display:none;backdrop-filter:blur(8px)}
+.panel{position:fixed;right:16px;top:16px;bottom:16px;width:min(430px,calc(100vw - 32px));z-index:3;background:var(--glass);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(14px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.tabs{display:flex;gap:2px;padding:8px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.tabs button{flex:none;background:none;border:0;color:var(--dim);font:500 14px Outfit,sans-serif;padding:10px 12px;border-radius:10px;cursor:pointer;min-height:40px}
+.tabs button[aria-selected=true]{background:rgba(255,207,90,.14);color:var(--gold)}
+.tabs button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.view{flex:1;overflow-y:auto;padding:18px 18px 28px;display:none}
+.view.on{display:block}
+.view h2{font-size:22px;margin-bottom:6px}
+.lead{color:var(--dim);margin:0 0 14px;font-size:14px}
+label.f{display:block;font-size:13px;color:var(--dim);margin:14px 0 6px}
+textarea,input[type=text],input[type=search],input[type=number],select{width:100%;background:rgba(5,8,26,.7);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:16px "Noto Sans",sans-serif}
+textarea{min-height:110px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;min-height:32px}
+.chip[aria-pressed=true]{background:rgba(255,207,90,.18);border-color:var(--gold);color:var(--gold)}
+.chip.sym{border-color:rgba(63,213,200,.45)}
+.chip.health{border-color:rgba(255,126,182,.5);color:var(--rose)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:0 0 14px var(--c)}
+.sw[aria-pressed=true]{border-color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row select{flex:1 1 140px;width:auto}
+.btn{background:var(--gold);color:#1a1300;border:0;border-radius:12px;padding:11px 18px;font:600 15px Outfit,sans-serif;cursor:pointer;min-height:44px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:6px 12px;min-height:34px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;background:rgba(255,255,255,.025)}
+.card.click{cursor:pointer}
+.card.click:hover{border-color:rgba(255,207,90,.5)}
+.meta{font-size:12px;color:var(--dim);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;box-shadow:0 0 8px currentColor}
+.txt{margin:6px 0 8px;white-space:pre-wrap}
+.score{font:600 13px Outfit,sans-serif;color:var(--teal)}
+.big{font:300 40px/1 Outfit,sans-serif;color:var(--gold)}
+.note{font-size:12px;color:var(--dim);border-left:2px solid var(--line);padding-left:10px;margin:10px 0}
+.warn{border:1px solid rgba(255,126,182,.4);background:rgba(255,126,182,.07);border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}
+.err{color:var(--red);font-size:13px;margin-top:8px}
+details summary{cursor:pointer;font-weight:600;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:" +";color:var(--dim)}
+details[open] summary::after{content:" −"}
+.trad{margin:8px 0}.trad b{display:block;font-size:12px;color:var(--teal);font-weight:600}
+.iconbtn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;cursor:pointer;font-size:14px;display:inline-flex;gap:6px;align-items:center}
+.iconbtn[aria-pressed=true]{color:var(--rose);border-color:var(--rose)}
+.iconbtn svg{width:16px;height:16px}
+.cmt{font-size:14px;padding:8px 0;border-top:1px solid var(--line)}
+.cmt .meta{margin-bottom:2px}
+.back{background:none;border:0;color:var(--dim);cursor:pointer;padding:4px 0;font-size:14px;min-height:36px}
+.status{font-size:12px;color:var(--dim);padding:6px 16px;border-top:1px solid var(--line);flex:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kbtile{padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:rgba(255,255,255,.02)}
+.kbtile:hover{border-color:var(--teal)}
+.kbtile small{display:block;color:var(--dim)}
+.counter{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 10px}
+.counter b{font:600 18px Outfit,sans-serif;color:var(--gold)}
+@media(max-width:760px){
+  .panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:58vh;border-radius:18px}
+  .brand{left:16px;top:12px}.brand p{display:none}
+  .pulse{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="globe" aria-label="3D globe of shared dreams. Drag to turn, scroll to zoom, click a light to read a dream."></canvas>
+<div class="brand"><h1>One World, <b>One Dream</b></h1><p>Every light is a dream someone had. Share yours and find who dreamt the same.</p></div>
+<div class="pulse" id="pulse">Loading the world's dreams…</div>
+<div id="tip"></div>
+
+<aside class="panel" aria-label="Dream panel">
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-v="discover" aria-selected="true">Discover</button>
+    <button role="tab" data-v="share">Share</button>
+    <button role="tab" data-v="same">Same dream</button>
+    <button role="tab" data-v="kb">Meanings</button>
+    <button role="tab" data-v="health">Health</button>
+    <button role="tab" data-v="me">Me</button>
+  </nav>
+
+  <section class="view on" id="v-discover">
+    <h2>Who has the same dream as me?</h2>
+    <p class="lead">Describe a dream in any language. We match by symbols, feelings and words, so a dream in Chinese can find one in Spanish.</p>
+    <input type="search" id="q" placeholder="e.g. my teeth were falling out">
+    <div class="row" style="margin-top:8px">
+      <select id="fRegion" aria-label="Region"><option value="">All regions</option></select>
+      <select id="fFeel" aria-label="Feeling"><option value="">Any feeling</option></select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <select id="fLang" aria-label="Language"><option value="">All languages</option></select>
+      <label class="row" style="font-size:13px;color:var(--dim)"><input type="checkbox" id="fRec"> Recurring only</label>
+    </div>
+    <div id="discoverOut"></div>
+  </section>
+
+  <section class="view" id="v-share">
+    <h2>Share last night's dream</h2>
+    <p class="lead">Real dreams only, the ones you have while sleeping. You stay anonymous and your place is shown at city level only.</p>
+    <div class="card" style="border-color:rgba(255,207,90,.45)">
+      <label class="f" style="margin-top:0" for="oneLine"><b style="color:var(--gold)">One sentence, one dream.</b> Type one line and we write the whole dream and fill the composer for you.</label>
+      <div class="row"><input type="text" id="oneLine" maxlength="200" placeholder="My teeth fell out at my wedding" style="flex:1 1 200px"><button class="btn sm" id="oneGo">Dream it</button></div>
+      <div class="meta" id="oneMsg" style="margin-top:6px"></div>
+    </div>
+    <label class="f" for="cText">What did you see?</label>
+    <textarea id="cText" maxlength="1200" placeholder="I was in my grandmother's house, but the rooms kept changing…"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="autoTag">Find symbols in my text</button><button class="btn ghost sm" id="aiTag" hidden>Ask Claude to tag it</button><span id="tagMsg" class="meta"></span></div>
+    <label class="f">Symbols</label><div class="chips" id="cSym"></div>
+    <label class="f">Main colour of the dream</label><div class="swatches" id="cColor"></div>
+    <label class="f">Who was there?</label><div class="chips" id="cFig"></div>
+    <label class="f">What objects or places?</label><div class="chips" id="cObj"></div>
+    <label class="f">How did it feel?</label><div class="chips" id="cFeel"></div>
+    <label class="f">Weather or light</label><div class="chips" id="cWeather"></div>
+    <label class="f">Your body (optional, helps the health notes)</label><div class="chips" id="cSig"></div>
+    <label class="f" for="cCount">How many times have you had this dream?</label>
+    <input type="number" id="cCount" min="1" max="999" value="1" style="max-width:120px">
+    <label class="f" for="cCity">Nearest big city</label>
+    <select id="cCity"></select>
+    <label class="f" for="cLink">Connect to one of your earlier dreams (optional)</label>
+    <select id="cLink"><option value="">No connection</option></select>
+    <div class="row" style="margin-top:18px"><button class="btn" id="post">Release my dream</button></div>
+    <div id="postErr" class="err" role="alert"></div>
+  </section>
+
+  <section class="view" id="v-same"><div id="sameOut"><h2>Same dream</h2><p class="lead">Share a dream, or open any dream and press "Same dream", to light up everyone who dreamt it.</p></div></section>
+  <section class="view" id="v-dream"></section>
+  <section class="view" id="v-kb"></section>
+  <section class="view" id="v-health"></section>
+  <section class="view" id="v-me"></section>
+  <div class="status" id="status">Offline mode: your posts stay in this browser.</div>
+</aside>
+
+<script src="js/three.min.js"></script>
+<script src="js/kb.js"></script>
+<script src="js/phrases.js"></script>
+<script src="js/store.js"></script>
+<script src="js/match.js"></script>
+<script src="js/globe.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
