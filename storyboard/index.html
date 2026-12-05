@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dream films storyboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&family=Noto+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: an animation studio's review packet: calm, clear, honest about what changes.
+IDEA: a storyboard sheet pinned on a night-blue wall: numbered panels, timing and camera notes under each.
+PICTURE: the panels themselves, drawn in the new "paper lantern night" style.
+COLOUR and TYPE: night indigo ground, moonlight cream text, lantern gold accent; Outfit + Noto Sans.
+LAYOUT: one column of sections; panel strips in a grid that wraps to one column on phones.
+*/
+:root{color-scheme:dark;--bg:#0b0d2e;--bg2:#151a45;--card:#12164000;--line:rgba(255,241,208,.14);--ink:#fff1d0;--dim:#b9b6d9;--gold:#ffc857;--rose:#f49ac1;--mint:#7fe3c9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;font-weight:500;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:300}
+h1 b{font-weight:700;color:var(--gold)}
+h2{font-size:30px;margin-bottom:8px}
+h3{font-size:20px;margin:22px 0 8px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.lead{color:var(--dim);max-width:70ch;margin:8px 0 0}
+.hero{background:radial-gradient(ellipse at 70% 0%,#2a2f78 0%,var(--bg) 70%)}
+.hero .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center}
+.pnl{position:relative;border-radius:12px;overflow:hidden;background:#151a45;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.pnl svg{display:block;width:100%;height:auto}
+.pnl::after{content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;opacity:.5;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .35 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+.num{position:absolute;left:8px;top:8px;background:rgba(11,13,46,.75);color:var(--gold);font:600 12px Outfit,sans-serif;border-radius:999px;padding:2px 9px;z-index:1}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;margin-top:14px}
+.cell p{margin:8px 0 0;font-size:14px;color:var(--dim)}
+.cell b{color:var(--ink);font-weight:600}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--dim)}
+.tag.t{border-color:rgba(255,200,87,.5);color:var(--gold)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
+.sw div{border-radius:12px;padding:56px 10px 10px;font-size:13px;color:#231c4a;font-weight:600}
+.sw small{display:block;font-weight:400;opacity:.8}
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:14px}
+.rule{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.rule h3{margin:0 0 6px;font-size:17px;color:var(--gold)}
+.rule p{margin:0;font-size:14px;color:var(--dim)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--gold);font-weight:600}
+.scroll{overflow-x:auto}
+.nav{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px;font-size:14px}
+.nav a{color:var(--mint);text-decoration:none;border-bottom:1px solid rgba(127,227,201,.4)}
+.ask{border:1px solid rgba(255,200,87,.45);background:rgba(255,200,87,.06);border-radius:16px;padding:18px 20px}
+.ask ol{margin:8px 0 0;padding-left:20px}
+.ask li{margin:6px 0}
+footer{color:var(--dim);font-size:13px}
+@media(max-width:800px){.hero .grid,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--gold)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band hero"><div class="wrap grid">
+  <div>
+    <h1>Dream films, <b>storyboard v1</b></h1>
+    <p class="lead">Before rebuilding the animation, here is the plan: one art style, one set of characters, and three short films drawn panel by panel. Nothing in the game changes until you approve this.</p>
+    <p class="lead">Each dream becomes a 10 to 14 second film in five beats: <b>set the scene, the dream starts, the peak, the turn, a light on the globe</b>.</p>
+    <nav class="nav"><a href="#style">Art direction</a><a href="#cast">Characters</a><a href="#chase">Film A: Being chased</a><a href="#teeth">Film B: Teeth falling out</a><a href="#fly">Film C: Flying (lucid)</a><a href="#system">How every dream gets a film</a><a href="#review">Your decisions</a></nav>
+  </div>
+  <div class="pnl" id="heroPanel"></div>
+</div></header>
+
+<section class="band" id="style"><div class="wrap">
+  <h2>Art direction: "paper lantern night"</h2>
+  <p class="lead">The old cartoons mixed styles: thick black outlines, glossy eyes, emoji-like shapes and flat stickers. The new style is one consistent look, like layered paper cut-outs lit by a lantern.</p>
+  <div class="sw" id="swatches"></div>
+  <div class="rules">
+    <div class="rule"><h3>Shapes</h3><p>Round, soft silhouettes made from circles and pears. Every character reads clearly as a dark or light shape at 40 pixels.</p></div>
+    <div class="rule"><h3>No outlines</h3><p>Shapes are separated by colour and value, not black lines. Each character gets one soft rim light on the side facing the moon.</p></div>
+    <div class="rule"><h3>Faces</h3><p>Small dot eyes, a tiny mouth, soft cheeks. Expressions come from eyebrows, eye shape and body pose, not from huge glossy eyes.</p></div>
+    <div class="rule"><h3>Light</h3><p>Night scenes with one warm light source (moon, lantern or window). Warm gold means safety and wonder; violet means the dream world.</p></div>
+    <div class="rule"><h3>Depth</h3><p>Three layers per scene: far (sky, city), middle (the room or street), near (characters). The camera moves the layers at different speeds.</p></div>
+    <div class="rule"><h3>Motion</h3><p>Classic animation rules: anticipation before big moves, squash and stretch on jumps and landings, slow in and slow out, and a short hold on every key pose.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="cast" style="background:var(--bg2)"><div class="wrap">
+  <h2>Characters</h2>
+  <p class="lead">One main character, <b>the Dreamer</b>, is always "you" in the dream. Dream symbols appear as small spirits. Scary things stay soft and round, and are never gory.</p>
+  <h3>The Dreamer: poses</h3>
+  <div class="pnl" id="poses"></div>
+  <h3>The Dreamer: expressions and skin tones</h3>
+  <div class="pnl" id="faces"></div>
+  <div class="two">
+    <div><h3>Shade, the chaser</h3><div class="pnl" id="shade"></div><p class="lead" style="font-size:14px">Tall, wobbly, two lantern eyes, long reaching arms. When the Dreamer turns to face it, it shrinks into a small shadow kitten. This follows a folk idea: face the chaser and the dream ends.</p></div>
+    <div><h3>Dreamling spirits (first six)</h3><div class="pnl" id="spirits"></div><p class="lead" style="font-size:14px">Chomp the tooth, Puff the cloud, Drip the water drop, Glow the lantern (a visit from someone who passed away), Noodle the snake and Snoozy the moon (the host). The other eleven follow the same rules.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="chase"><div class="wrap">
+  <h2>Film A: Being chased</h2>
+  <div class="tags"><span class="tag t">Nightmare</span><span class="tag">Symbols: chase, door</span><span class="tag">12 seconds</span><span class="tag">Most common dream on Earth</span></div>
+  <div class="strip" id="stripA"></div>
+</div></section>
+
+<section class="band" id="teeth" style="background:var(--bg2)"><div class="wrap">
+  <h2>Film B: Teeth falling out</h2>
+  <div class="tags"><span class="tag t">Regular</span><span class="tag">Symbols: teeth, mirror</span><span class="tag">11 seconds</span></div>
+  <div class="strip" id="stripB"></div>
+</div></section>
+
+<section class="band" id="fly"><div class="wrap">
+  <h2>Film C: Flying over the city</h2>
+  <div class="tags"><span class="tag t">Lucid</span><span class="tag">Symbols: flying, sky</span><span class="tag">14 seconds</span></div>
+  <div class="strip" id="stripC"></div>
+</div></section>
+
+<section class="band" id="system" style="background:var(--bg2)"><div class="wrap">
+  <h2>How every dream gets a film</h2>
+  <p class="lead">We cannot hand-draw a film for every dream, so each film is built from parts that follow the same five beats. The dream's main symbol picks the action, the place picks the set, the tag picks the mood.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Beat</th><th>Time</th><th>What happens</th><th>Chosen by</th></tr></thead>
+    <tbody>
+      <tr><td>1. Set the scene</td><td>0 to 2 s</td><td>Wide shot of the place, the Dreamer idle. Slow push in.</td><td>Objects and places (house, school, sea, city, forest…), weather</td></tr>
+      <tr><td>2. The dream starts</td><td>2 to 4 s</td><td>The symbol's spirit or threat appears. The Dreamer reacts (anticipation pose).</td><td>Main symbol, people in the dream</td></tr>
+      <tr><td>3. The peak</td><td>4 to 8 s</td><td>The big action: run, fall, fly, teeth drop, wave rises. Camera follows.</td><td>Main symbol (17 action sets)</td></tr>
+      <tr><td>4. The turn</td><td>8 to 11 s</td><td>A soft resolution: face the chaser, land gently, wake up. Never ends on a scare.</td><td>Feeling and tag (nightmare, lucid, vivid, regular)</td></tr>
+      <tr><td>5. A light on the globe</td><td>11 to 13 s</td><td>Pull back to the night Earth; your dream becomes a light and threads reach people with the same dream.</td><td>Always the same: it ties the film to the game</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Tag looks</h3>
+  <div class="strip" id="looks"></div>
+</div></section>
+
+<section class="band" id="review"><div class="wrap">
+  <div class="ask">
+    <h2 style="font-size:24px">Your decisions before I rebuild</h2>
+    <ol>
+      <li><b>Style:</b> do you like "paper lantern night" (soft paper shapes, no outlines, small dot eyes)? Or should it be more colourful and bouncy, or more realistic?</li>
+      <li><b>The Dreamer:</b> one pajama character for everyone, or should players pick skin tone, hair and pajama colour?</li>
+      <li><b>Scary dreams:</b> is "face the chaser and it becomes a kitten" the right tone, or should nightmares stay a bit scarier?</li>
+      <li><b>Length:</b> are 10 to 14 seconds per film right?</li>
+    </ol>
+    <p class="lead" style="margin-top:10px">Reply with changes, or say "approved" and I will rebuild the game's animation in this style, starting with these three films and then the other 14 symbols.</p>
+  </div>
+  <footer style="margin-top:20px">Panels are drawn in the browser from code, so the final animation uses the exact same characters.</footer>
+</div></section>
+
+<script src="art.js"></script>
+<script>
+{
+  const A = Art, P = A.PAL;
+  const put = (sel, svg) => { document.querySelector(sel).innerHTML = svg; };
+  const panel = (n, svg, title, notes, tags) => `<div class="cell"><div class="pnl"><span class="num">${n}</span>${svg}</div><p><b>${title}</b><br>${notes}</p><div class="tags">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div></div>`;
+
+  // Hero
+  put('#heroPanel', A.frame(A.city() + A.speed(118, 84, 4, 26) + A.dreamer({ x: 170, y: 110, s: 1.5, pose: 'fly', face: 'amazed', shadow: 0, glowHands: true }) + A.spirit('cloud', { x: 262, y: 84, s: 1.2 }) + A.spirit('moon', { x: 60, y: 70, s: .9 }), 'The Dreamer flying over a city at night with Puff the cloud'));
+
+  // Swatches
+  const sw = [['Night', P.night, 'sky, walls'], ['Dusk', P.dusk, 'dream world'], ['Moonlight', P.moon, 'light, text'], ['Lantern gold', P.gold, 'safety, you'], ['Rose', P.rose, 'cheeks, love'], ['Mint', P.mint, 'the Dreamer'], ['Violet', P.violet, 'night cap, magic'], ['Shade', '#3a2b7a', 'fear, the chaser']];
+  document.getElementById('swatches').innerHTML = sw.map(([n, c, u]) => `<div style="background:${c};color:${['Night', 'Dusk', 'Shade'].includes(n) ? '#fff1d0' : '#231c4a'}">${n}<small>${c} · ${u}</small></div>`).join('');
+
+  // Cast
+  const lab = (x, y, t) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="9" font-family="Noto Sans,sans-serif" fill="${P.cream}" opacity=".8">${t}</text>`;
+  put('#poses', A.frame(A.sky('#1b2056', '#2a2f78') + `<rect y="150" width="320" height="30" fill="#141845"/>` +
+    [['stand', 'stand', 'calm'], ['walk', 'walk', 'happy'], ['run', 'run', 'scared'], ['crouch', 'crouch', 'determined'], ['leap', 'leap', 'amazed'], ['catch', 'catch', 'scared'], ['lookup', 'look up', 'amazed']].map(([p, n, f], i) => A.dreamer({ x: 26 + i * 45, y: 148, s: 1.05, pose: p, face: f }) + lab(26 + i * 45, 170, n)).join(''), 'The Dreamer in seven poses', '0 70 320 108'));
+  put('#faces', A.frame(A.sky('#1b2056', '#2a2f78') + [['calm', '#f2c3a1'], ['happy', '#d9a27c'], ['scared', '#8d5a3b'], ['amazed', '#f6d7bf'], ['sad', '#b8784f'], ['determined', '#5e3a26']].map(([f, sk], i) => A.dreamer({ x: 30 + i * 52, y: 162, s: 1.55, face: f, skin: sk, pj: [P.mint, P.rose, P.mint, '#8fb8ff', P.rose, P.gold][i] }) + lab(30 + i * 52, 176, f)).join(''), 'Six expressions with six skin tones', '0 70 320 110'));
+  put('#shade', A.frame(A.hall() + A.shade({ x: 110, y: 168, s: 1.35, reach: 12 }) + A.arrow(150, 120, 196, 150, -.2, P.gold) + A.shade({ x: 236, y: 165, s: 1.4, kitten: true }), 'Shade, tall, then shrinking into a kitten'));
+  put('#spirits', A.frame(A.sky('#1b2056', '#2a2f78') + `<rect y="150" width="320" height="30" fill="#141845"/>` + [['tooth', 'Chomp'], ['cloud', 'Puff'], ['drop', 'Drip'], ['lantern', 'Glow'], ['snake', 'Noodle'], ['moon', 'Snoozy']].map(([k, n], i) => A.spirit(k, { x: 30 + i * 52, y: 148, s: 1.4, face: k === 'lantern' ? 'calm' : 'happy' }) + lab(30 + i * 52 - (k === 'moon' ? 4 : 0), 170, n)).join(''), 'Six Dreamling spirits', '0 96 320 84'));
+
+  // Film A: chase
+  const A1 = A.hall() + A.dreamer({ x: 160, y: 168, s: 1.1, pose: 'walk', face: 'calm' }) + A.arrow(160, 60, 160, 92, 0, P.cream);
+  const A2 = A.hall({ vx: 200 }) + A.shade({ x: 236, y: 112, s: .55, h: 1 }) + A.dreamer({ x: 92, y: 200, s: 2.6, pose: 'turn', face: 'scared', look: 3 });
+  const A3 = A.hall({ vx: 80 }) + A.speed(150, 120, 5, 36) + A.dreamer({ x: 200, y: 170, s: 1.25, pose: 'run', face: 'scared' }) + A.shade({ x: 92, y: 172, s: 1.25, reach: 18 }) + A.arrow(240, 150, 300, 150, 0, P.cream);
+  const A4 = A.hall() + `<rect x="170" y="52" width="72" height="118" rx="36" fill="#4a3f9c"/><rect x="180" y="62" width="52" height="108" rx="26" fill="#3a2f7a"/><circle cx="226" cy="118" r="4" fill="${P.gold}"/><path d="M222 128 v8" stroke="${P.gold}" stroke-width="3"/>` + A.dreamer({ x: 168, y: 170, s: 1.2, pose: 'turn', face: 'determined', flip: true }) + A.shade({ x: 66, y: 176, s: 1.7, reach: 4 });
+  const A5 = A.hall() + `<circle cx="150" cy="150" r="60" fill="${P.gold}" opacity=".12"/>` + A.shade({ x: 120, y: 168, s: 1.2, kitten: true }) + A.dreamer({ x: 182, y: 168, s: 1.2, pose: 'catch', face: 'happy', flip: true }) + `<path d="M150 118 c-3 -5 -10 -2 -6 4 l6 5 l6 -5 c4 -6 -3 -9 -6 -4z" fill="${P.rose}"/>`;
+  const A6 = A.globeLight();
+  document.getElementById('stripA').innerHTML = [
+    panel(1, A.frame(A1), 'Set the scene: an endless hallway of doors', 'Wide shot, lanterns flicker. The Dreamer walks slowly toward us. Slow push in.', ['0 to 2 s', 'Wide', 'Push in']),
+    panel(2, A.frame(A2), 'Something is in a doorway', 'Close-up on the Dreamer. Far behind, in a doorway, Shade\'s eyes light up. The Dreamer freezes, eyes widen (hold 0.5 s).', ['2 to 4 s', 'Close-up', 'Hold']),
+    panel(3, A.frame(A3), 'The chase', 'Side tracking shot. Doors stream past (parallax). Shade stretches its arms; the Dreamer runs with a strong lean. Squash on each step.', ['4 to 8 s', 'Tracking', 'Fast']),
+    panel(4, A.frame(A4), 'A locked door: the Dreamer turns around', 'Low angle. Anticipation: the Dreamer stops, breathes, then turns to face Shade. Shade looms, biggest in the film.', ['8 to 9.5 s', 'Low angle', 'Anticipation']),
+    panel(5, A.frame(A5), 'Shade shrinks into a kitten', 'Shade squashes down with a soft "pop" into a small shadow kitten. Warm light fills the hall. A heart pops up.', ['9.5 to 11 s', 'Medium', 'Squash']),
+    panel(6, A.frame(A6), 'A light on the globe', 'Pull back to the night Earth. Your dream becomes a gold light; threads reach others who were chased too.', ['11 to 12 s', 'Pull out', 'Ties to game'])
+  ].join('');
+
+  // Film B: teeth
+  const tooth = (x, y, s, r = 0) => `<g transform="rotate(${r} ${x} ${y})">${A.spirit('tooth', { x, y, s, face: 'happy' })}</g>`;
+  const B1 = A.bathroom() + A.dreamer({ x: 160, y: 196, s: 1.7, pose: 'stand', face: 'calm' });
+  const B2 = A.bathroom() + `<rect width="320" height="180" fill="#000" opacity=".15"/>` + A.dreamer({ x: 160, y: 320, s: 5, pose: 'stand', face: 'happy' }) + tooth(158, 152, .45, -12) + A.arrow(176, 120, 186, 136, .3, P.cream);
+  const B3 = A.bathroom() + A.dreamer({ x: 160, y: 196, s: 1.7, pose: 'catch', face: 'scared' }) + tooth(130, 128, .7, -20) + tooth(194, 116, .7, 18) + tooth(160, 104, .7, 0) + tooth(214, 140, .7, 30) + A.arrow(128, 100, 112, 124, -.3, P.cream) + A.arrow(196, 92, 226, 120, .3, P.cream);
+  const B4 = A.bathroom() + `<g opacity=".9">${A.dreamer({ x: 160, y: 104, s: .9, pose: 'stand', face: 'happy' })}</g>` + A.dreamer({ x: 112, y: 200, s: 1.8, pose: 'touch', face: 'amazed', flip: true }) + `<path d="M196 38 l3 6 6 1 -4 4 1 6 -6 -3 -6 3 1 -6 -4 -4 6 -1z" fill="${P.gold}"/>`;
+  const B5 = A.bedroom({ lamp: 1 }) + `<circle cx="74" cy="104" r="13" fill="#f2c3a1"/><path d="M60 102 C60 90 82 86 88 98 C94 96 98 102 98 108 L94 106 C90 100 86 100 84 100Z" fill="${P.violet}"/>` + `<g>${A.face(74, 104, 'amazed', .9)}</g>` + `<path d="M60 112 h150 v14 h-150z" fill="${P.rose}"/>` + A.spirit('tooth', { x: 120, y: 112, s: .7, face: 'happy' });
+  document.getElementById('stripB').innerHTML = [
+    panel(1, A.frame(B1), 'Set the scene: the bathroom mirror', 'Medium shot from behind the sink. The Dreamer smiles into the mirror. Soft blue light, steam drifts.', ['0 to 2 s', 'Medium', 'Steam drift']),
+    panel(2, A.frame(B2), 'One tooth wobbles', 'Extreme close-up on the smile. One tooth wiggles, then blinks: it is Chomp. A tiny "tick" sound.', ['2 to 4 s', 'Extreme close-up', 'Wiggle']),
+    panel(3, A.frame(B3), 'Teeth hop out like pebbles', 'Back to medium. Teeth pop out one by one and bounce in arcs; the Dreamer tries to catch them all. Squash on each bounce.', ['4 to 8 s', 'Medium', 'Arcs, bounces']),
+    panel(4, A.frame(B4), 'The mirror shows a whole smile', 'The Dreamer touches their face; the reflection smiles back with every tooth in place. A gold sparkle.', ['8 to 10 s', 'Two-shot', 'Hold']),
+    panel(5, A.frame(B5), 'Wake up', 'Cut to bed, eyes pop open. Chomp waves goodbye from the blanket. Then the globe light (same as A6).', ['10 to 11 s', 'Wide', 'Cut'])
+  ].join('');
+
+  // Film C: lucid flying
+  const C1 = A.city({ low: true }) + `<rect x="0" y="146" width="320" height="34" fill="#1b1850"/><rect x="0" y="142" width="320" height="6" fill="#2c2770"/>` + A.dreamer({ x: 150, y: 146, s: 1.5, pose: 'catch', face: 'amazed', glowHands: true }) + `<g transform="translate(176 66)"><rect x="0" y="-14" width="104" height="22" rx="11" fill="${P.cream}"/><path d="M8 6 l-6 9 l13 -7z" fill="${P.cream}"/><text x="52" y="1" text-anchor="middle" font-size="10" font-family="Noto Sans,sans-serif" fill="#231c4a">Wait… I'm dreaming!</text></g>`;
+  const C2 = A.city({ low: true }) + `<rect x="0" y="146" width="320" height="34" fill="#1b1850"/><rect x="0" y="142" width="320" height="6" fill="#2c2770"/>` + A.dreamer({ x: 150, y: 146, s: 1.5, pose: 'crouch', face: 'determined' }) + A.arrow(150, 70, 150, 40, 0, P.gold);
+  const C3 = A.city({ low: true, off: 10 }) + `<rect x="0" y="160" width="320" height="20" fill="#1b1850"/>` + A.dreamer({ x: 160, y: 104, s: 1.5, pose: 'leap', face: 'amazed', shadow: 0 }) + A.speed(160, 128, 4, 18) + `<ellipse cx="156" cy="160" rx="18" ry="3" fill="#000" opacity=".2"/>`;
+  const C4 = A.city({ off: 60 }) + A.speed(124, 82, 5, 40) + A.dreamer({ x: 170, y: 106, s: 1.4, pose: 'fly', face: 'happy', shadow: 0 }) + A.spirit('cloud', { x: 240, y: 96, s: 1.1 }) + A.arrow(60, 140, 290, 120, -.15, P.cream);
+  const C5 = A.globeLight() + A.dreamer({ x: 152, y: 76, s: .45, pose: 'fly', face: 'happy', shadow: 0 });
+  document.getElementById('stripC').innerHTML = [
+    panel(1, A.frame(C1), 'On a rooftop, hands glowing', 'Medium shot. The Dreamer looks at glowing hands and realises it is a dream. The lucid bubble appears.', ['0 to 3 s', 'Medium', 'Glow pulse']),
+    panel(2, A.frame(C2), 'Crouch: anticipation', 'Hold the crouch for 0.4 s; the body squashes, the cap tip lifts.', ['3 to 4 s', 'Medium', 'Squash']),
+    panel(3, A.frame(C3), 'Leap', 'Stretch on take-off, the cap trails behind, the roof drops away fast (camera tilts up).', ['4 to 6 s', 'Tilt up', 'Stretch']),
+    panel(4, A.frame(C4), 'Glide over the city with Puff', 'Side tracking shot. Three city layers slide at different speeds. Puff flies alongside, then loops around.', ['6 to 11 s', 'Tracking', 'Parallax']),
+    panel(5, A.frame(C5), 'Fly up into the globe', 'The camera rises above the clouds to the night Earth; the Dreamer becomes the gold light.', ['11 to 14 s', 'Crane up', 'Ties to game'])
+  ].join('');
+
+  // Tag looks
+  const base = (extra, f) => A.city({ low: true }) + `<rect x="0" y="146" width="320" height="34" fill="#1b1850"/>` + extra + A.dreamer({ x: 160, y: 150, s: 1.4, pose: 'stand', face: f });
+  document.getElementById('looks').innerHTML = [
+    panel('R', A.frame(base('', 'calm')), 'Regular', 'The normal palette. Gentle camera, normal speed.', ['Default']),
+    panel('V', A.frame(base(`<rect width="320" height="180" fill="${P.rose}" opacity=".18"/>` + [['#ff8a6b', 0], ['#ffc857', 8], ['#7fe3c9', 16], ['#8fb8ff', 24], ['#7b6cf6', 32]].map(([c, k]) => `<path d="M${40 + k} 150 A${120 - k} ${110 - k} 0 0 1 ${280 - k} 150" stroke="${c}" stroke-width="7" fill="none" opacity=".45"/>`).join(''), 'happy')), 'Vivid', 'Richer colours and more light; small details sparkle.', ['Brighter']),
+    panel('L', A.frame(base(Array.from({ length: 9 }, (_, i) => `<path transform="translate(${160 + Math.cos(i / 9 * 6.28) * 70} ${100 + Math.sin(i / 9 * 6.28) * 50})" d="M0 -5 L1.3 -1.3 L5 0 L1.3 1.3 L0 5 L-1.3 1.3 L-5 0 L-1.3 -1.3Z" fill="${P.gold}"/>`).join(''), 'amazed')), 'Lucid', 'Gold sparkles around the Dreamer, glowing hands; the Dreamer can wave at the camera.', ['Aware']),
+    panel('N', A.frame(base(`<rect width="320" height="180" fill="#2a0a3a" opacity=".45"/><ellipse cx="40" cy="60" rx="4" ry="3" fill="${P.gold}"/><ellipse cx="52" cy="60" rx="4" ry="3" fill="${P.gold}"/><ellipse cx="270" cy="40" rx="3" ry="2" fill="${P.gold}"/><ellipse cx="280" cy="40" rx="3" ry="2" fill="${P.gold}"/>`, 'scared')), 'Nightmare', 'Darker violet, eyes in the dark, faster cuts. Still ends with a soft turn, never on a scare.', ['Darker'])
+  ].join('');
+}
+</script>
+</body>
+</html>
