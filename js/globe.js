@@ -154,6 +154,53 @@
     return best;
   }
 
+
+  // Cartoon characters in 3D: Snoozy the Moon and Puff orbit the Earth; Dreamlings pop up above chosen dreams.
+  const texCache = new Map();
+  function tex(key, svg) {
+    if (texCache.has(key)) return texCache.get(key);
+    const t = new T.Texture(); texCache.set(key, t);
+    Toons.toImage(svg, 256).then(img => { if (img) { t.image = img; t.needsUpdate = true; } });
+    return t;
+  }
+  function sprite(t, size) { const m = new T.SpriteMaterial({ map: t, transparent: true, depthWrite: false }); const sp = new T.Sprite(m); sp.scale.set(size, size, 1); return sp; }
+  const orbiters = [];
+  function initToons() {
+    if (!window.Toons || orbiters.length) return;
+    const moon = sprite(tex('snoozy', Toons.snoozy(100)), 0.4); scene.add(moon); orbiters.push({ sp: moon, r: 1.75, sp0: 0.12, ph: 0.6, tilt: 0.35, base: 0.4 });
+    const puff = sprite(tex('puff', Toons.dreamling('flying', 100)), 0.32); scene.add(puff); orbiters.push({ sp: puff, r: 1.45, sp0: -0.22, ph: 2.4, tilt: -0.25, base: 0.32 });
+    const noodle = sprite(tex('noodle', Toons.dreamling('snake', 100)), 0.26); scene.add(noodle); orbiters.push({ sp: noodle, r: 1.6, sp0: 0.17, ph: 4.2, tilt: 0.6, base: 0.26 });
+  }
+  const pops = new T.Group(); globe.add(pops);
+  function popToons(ds) {
+    pops.children.forEach(c => c.material.dispose()); pops.clear();
+    if (!window.Toons) return;
+    ds.slice(0, 7).forEach((d, i) => {
+      const sym = (d.symbols || [])[0]; if (!sym) return;
+      const sp = sprite(tex('dl-' + sym, Toons.dreamling(sym, 100)), 0.001);
+      const n = ll(d.lat, d.lon, 1).normalize();
+      sp.userData = { n, born: uni.t.value + i * 0.12, size: i ? 0.13 : 0.2, ph: Math.random() * 6 };
+      sp.position.copy(n).multiplyScalar(1.05); sp.material.depthTest = true;
+      pops.add(sp);
+    });
+  }
+  function animToons(t) {
+    for (const o of orbiters) {
+      const a = t * o.sp0 + o.ph;
+      o.sp.position.set(Math.cos(a) * o.r, Math.sin(a * 1.3) * 0.25 + Math.sin(a) * o.tilt, Math.sin(a) * o.r);
+      const behind = o.sp.position.z < -0.2 && Math.hypot(o.sp.position.x, o.sp.position.y) < 1.05;
+      const near = o.sp.position.distanceTo(camera.position);
+      o.sp.material.opacity = behind ? 0 : Math.max(0, Math.min(1, (near - 1.2) / 0.8));
+      const k = 1 + Math.sin(t * 2 + o.ph) * 0.04; o.sp.scale.set(o.base * k, o.base * k, 1);
+    }
+    for (const sp of pops.children) {
+      const u = sp.userData, age = Math.max(0, t - u.born);
+      const pop = age < 0.6 ? Math.sin(age / 0.6 * Math.PI / 2) * (1 + 0.25 * Math.sin(age / 0.6 * Math.PI)) : 1;
+      const sz = u.size * pop; sp.scale.set(sz, sz, 1);
+      sp.position.copy(u.n).multiplyScalar(1.03 + u.size * 0.55 + Math.sin(t * 2.2 + u.ph) * 0.012);
+    }
+  }
+
   function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); uni.px.value = renderer.getPixelRatio(); }
   window.addEventListener('resize', resize); resize();
 
@@ -167,12 +214,13 @@
     // Shift the globe left on wide screens so the panel does not cover it.
     const shift = canvas.clientWidth > 760 ? -0.55 * (dist / 4.2) : 0;
     camera.position.set(-shift, canvas.clientWidth > 760 ? 0 : -0.75 * (dist / 4.2), dist); camera.lookAt(-shift, canvas.clientWidth > 760 ? 0 : -0.75 * (dist / 4.2), 0);
+    animToons(uni.t.value);
     if (ring.visible) { ringT += dt; const s = 1 + (ringT % 1.6) * 2.2; ring.scale.set(s, s, s); ring.material.opacity = Math.max(0, 1 - (ringT % 1.6) / 1.6); }
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  const api = { setLand, setDreams, focus, setArcs, mark, flyTo, onPick: null, onHover: null };
+  const api = { setLand, setDreams, focus, setArcs, mark, flyTo, initToons, popToons, onPick: null, onHover: null };
   window.Globe = api;
 })();

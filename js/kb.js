@@ -59,7 +59,7 @@
         folk: 'In much of Latin America and Southern Europe, folk belief says a teeth dream announces a death or illness in the family.',
         science: 'A 2018 study (Rozen and Soffer) found teeth dreams were linked to dental irritation such as teeth grinding, more than to psychological distress.'
       } },
-    { id: 'water', name: 'Water', kw: ['water', 'river', 'lake', 'flood', 'rain', '水', '河', '洪', 'agua', 'río', 'eau', 'rivière', 'água', 'rio', '水が', 'ماء', 'نهر', 'पानी', 'नदी', 'вода', 'реку', 'wasser', 'maji', '물'],
+    { id: 'water', name: 'Water', kw: ['water', 'river', 'lake', 'flood', '水', '河', '洪', 'agua', 'río', 'eau', 'rivière', 'água', 'rio', '水が', 'ماء', 'نهر', 'पानी', 'नदी', 'вода', 'реку', 'wasser', 'maji', '물'],
       interp: {
         zhougong: '周公 books say clear water brings luck and money, while dirty or flooding water warns of trouble.',
         islamic: 'Ibn Sirin read clear water as a good life, knowledge and purity; turbid water as hardship.',

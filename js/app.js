@@ -61,7 +61,7 @@
     if (v === 'kb' && !$('#v-kb').innerHTML) renderKB();
     if (v === 'health' && !$('#v-health').innerHTML) renderHealth();
     if (v === 'discover') runDiscover();
-    if (v !== 'dream' && v !== 'same') { Globe.mark(null); if (v !== 'discover') { Globe.setArcs([]); Globe.focus(null); } }
+    if (v !== 'dream' && v !== 'same') { Globe.mark(null); Globe.popToons([]); if (v !== 'discover') { Globe.setArcs([]); Globe.focus(null); } }
   }
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
@@ -69,11 +69,12 @@
   function item(d, score) {
     const s = shown(d);
     const hs = Match.health(d);
-    return `<div class="card click" data-open="${esc(d.id)}" tabindex="0" role="button">
+    const sym0 = (d.symbols || [])[0];
+    return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
       <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
       <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
-    </div>`;
+    </div></div>`;
   }
   document.addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) openDream(byId.get(o.dataset.open)); const k = e.target.closest('[data-kb]'); if (k) openKB(k.dataset.kb); const h = e.target.closest('[data-health]'); if (h) openHealth(h.dataset.health); });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-open]')) openDream(byId.get(e.target.dataset.open)); });
@@ -92,6 +93,10 @@
     const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked;
     return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1));
   }
+  const TIPS = ['Hi, I\'m Snoozy! Every light on the Earth is a dream. Click one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the light threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
+  let tipI = 0;
+  function renderHost() { $('#host').innerHTML = Toons.snoozy(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
+  setInterval(() => { tipI++; if ($('#v-discover').classList.contains('on')) renderHost(); }, 9000);
   function runDiscover() {
     const q = $('#q').value.trim(); const pool = filtered(); const out = $('#discoverOut');
     let res, head;
@@ -114,7 +119,7 @@
     const c = {}; wk.forEach(d => (d.symbols || []).forEach(s => c[s] = (c[s] || 0) + 1));
     const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const max = top[0] ? top[0][1] : 1;
-    return top.map(([s, n]) => `<div data-kb="${esc(s)}" style="cursor:pointer;margin:6px 0"><div class="meta" style="justify-content:space-between"><span>${n} people dreamt of <b style="color:var(--ink)">${esc(symName(s).toLowerCase())}</b></span></div><div style="height:6px;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--gold));width:${(n / max * 100).toFixed(0)}%;opacity:.8"></div></div>`).join('');
+    return top.map(([s, n]) => `<div data-kb="${esc(s)}" style="cursor:pointer;margin:6px 0;display:flex;gap:8px;align-items:center">${Toons.dreamling(s, 34, { still: true })}<div style="flex:1"><div class="meta" style="justify-content:space-between"><span>${n} people dreamt of <b style="color:var(--ink)">${esc(symName(s).toLowerCase())}</b></span></div><div style="height:6px;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--gold));width:${(n / max * 100).toFixed(0)}%;opacity:.8"></div></div></div>`).join('');
   }
   function refreshPulse() {
     const day = all.filter(d => Date.now() - Date.parse(d.ts) < 864e5).length;
@@ -125,7 +130,7 @@
   // ---------- Dream detail ----------
   async function openDream(d) {
     if (!d) return; current = d; show('dream');
-    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 3.3);
+    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 3.3); Globe.popToons([d]);
     renderDream();
   }
   function renderDream() {
@@ -139,7 +144,8 @@
     Globe.setArcs(sim.map(x => [d, x.d, '#3fd5c8', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#ffcf5a', 1]).filter(a => a[0] && a[1])));
     $('#v-dream').innerHTML = `
       <button class="back" id="back">← Back</button>
-      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span><b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b> · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
+      ${Toons.stage(d)}
+      <div class="meta" style="margin-top:10px"><span class="who">${Toons.avatar(d.author, 26)}<b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b></span> · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
       <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
       ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
       ${s.need && readLang !== 'orig' ? `<p class="note" id="trLine">${sample ? 'Translating…' : `Written in ${esc(P.LANG_NAMES[d.lang] || d.lang)}. <a style="color:var(--teal)" href="https://translate.google.com/?sl=auto&tl=${esc(readLang)}&text=${encodeURIComponent(d.text.slice(0, 1500))}&op=translate">Translate</a>`}</p>` : ''}
@@ -153,6 +159,7 @@
         ${mineList.length ? `<select id="connSel">${mineList.map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 60))}… (${esc(ago(x.ts))})</option>`).join('')}</select><div class="row" style="margin-top:8px"><button class="btn sm" id="connGo">Connect</button></div>` : '<p class="lead">You have not shared a dream yet. Share one first, then connect it here.</p>'}</div>
       <div id="msgBox" hidden class="card"><label class="f" style="margin-top:0" for="msgTxt">Message to ${esc(d.author || 'the dreamer')}</label><textarea id="msgTxt" maxlength="500" style="min-height:70px" placeholder="I had this dream too…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="msgGo">Send</button></div><p class="note">Messages appear in the dreamer's "Me" tab. Be kind; do not share contact details.</p></div>
       <div class="counter" title="How many times the dreamer has had this dream">Dreamt <b>${esc(d.count || 1)}</b> time${(d.count || 1) > 1 ? 's' : ''}${mine(d) ? ' <button class="btn sm ghost" id="again">I had it again +1</button>' : ''}</div>
+      ${(d.symbols || [])[0] && Toons.DREAMLINGS[d.symbols[0]] ? `<div class="meet">${Toons.dreamling(d.symbols[0], 56)}<div>This dream's Dreamling is <b>${esc(Toons.DREAMLINGS[d.symbols[0]].name)}</b>, ${esc(Toons.DREAMLINGS[d.symbols[0]].line)}.<br><a href="#" data-kb="${esc(d.symbols[0])}" style="color:var(--teal)">What ${esc(symName(d.symbols[0]).toLowerCase())} means around the world</a></div></div>` : ''}
       <h3 style="margin:16px 0 6px">Dream stage</h3>
       <div class="chips">${(d.symbols || []).map(x => `<button class="chip sym" data-kb="${esc(x)}">${esc(symName(x))}</button>`).join('')}${(d.figures || []).map(x => `<span class="chip">${esc(x)}</span>`).join('')}${(d.objects || []).map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>
       <div class="meta" style="margin-top:6px">Feeling: ${esc((d.feelings || []).join(', ') || 'not set')} · Weather: ${esc(d.weather || 'not set')}</div>
@@ -161,7 +168,7 @@
       <h3 style="margin:16px 0 6px">Dreamers with a similar dream</h3>
       ${sim.length ? sim.map(x => item(x.d, x.sc)).join('') : '<p class="lead">No close match yet.</p>'}
       <h3 style="margin:16px 0 6px">Comments (${cm.length})</h3>
-      ${cm.map(c => `<div class="cmt"><div class="meta"><b style="color:var(--ink)">${esc(c.author)}</b> · ${esc(ago(c.ts))}</div>${esc(c.text)}</div>`).join('') || '<p class="lead">No comments yet.</p>'}
+      ${cm.map(c => `<div class="cmt"><div class="meta"><span class="who">${Toons.avatar(c.author, 22)}<b style="color:var(--ink)">${esc(c.author)}</b></span> · ${esc(ago(c.ts))}</div>${esc(c.text)}</div>`).join('') || '<p class="lead">No comments yet.</p>'}
       ${S.canWrite ? `<textarea id="cmTxt" maxlength="400" style="min-height:60px;margin-top:8px" placeholder="Say something kind…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="cmGo">Comment as ${esc(S.nick)}</button></div>` : '<p class="note">You can read here, but your access does not allow posting.</p>'}
       <div id="dErr" class="err" role="alert"></div>`;
     const err = m => { $('#dErr').textContent = m; };
@@ -187,13 +194,14 @@
     show('same');
     Globe.focus(new Map([[d.id, 1], ...res.map(x => [x.d.id, Math.min(1, x.sc)])]), true);
     Globe.setArcs(res.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#ffcf5a' : '#3fd5c8', x.sc]));
-    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6);
+    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6); Globe.popToons([d].concat(res.slice(0, 6).map(x => x.d)));
     const sym = (d.symbols || [])[0];
     const symCount = sym ? all.filter(x => (x.symbols || []).includes(sym) && Date.now() - Date.parse(x.ts) < 7 * 864e5).length : 0;
-    $('#sameOut').innerHTML = `<h2>Who has the same dream as you</h2>
+    const cheer = res.length > 20 ? 'Wow! You are not alone at all.' : res.length ? 'Look, someone out there saw it too!' : 'A brand-new dream! You are the first light of its kind.';
+    $('#sameOut').innerHTML = `<div class="host">${Toons.snoozy(60, 'happy')}<div class="bubble">${esc(cheer)}</div></div><h2>Who has the same dream as you</h2>
       <p class="lead"><b class="big">${res.length}</b><br>dreamers in <b>${regionsHit}</b> countries had a dream like this. The threads on the globe connect you.</p>
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
-      <div class="card" style="border-color:rgba(255,207,90,.5)"><div class="meta">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
+      <div class="card" style="border-color:rgba(255,207,90,.5)">${Toons.stage(d)}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
       ${top.map(x => item(x.d, x.sc)).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>'}`;
   }
 
@@ -204,15 +212,18 @@
   }
   function renderComposer() {
     chips('#cSym', SYMBOLS, 'symbols', s => s.name);
+    document.querySelectorAll('#cSym .chip').forEach(b => b.insertAdjacentHTML('afterbegin', Toons.dreamling(b.dataset.id, 22, { still: true })));
+    renderStage();
     chips('#cFig', FIGURES, 'figures'); chips('#cObj', OBJECTS, 'objects'); chips('#cFeel', FEELINGS, 'feelings');
     chips('#cWeather', WEATHER, 'weather', null, true); chips('#cSig', SIGNALS, 'signals', s => s.label);
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
+  function renderStage() { $('#cStage').innerHTML = Toons.stage({ symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', color: comp.color }); }
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
-    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); }
-    const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); }
+    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
+    const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); renderStage(); }
   });
   function applyTags(t) {
     for (const k of ['symbols', 'figures', 'objects', 'feelings']) (t[k] || []).forEach(x => comp[k].add(x));
@@ -255,7 +266,7 @@
         const syms = t.symbols.filter(x => P.SCENES[x]).slice(0, 2);
         const feel = t.feelings[0] || (syms[0] ? P.SCENES[syms[0]].feel[0] : 'confusion');
         const body = syms.length ? P.assemble({ style: 'story', open: 0, s: syms, sig: [], end: P.END[feel] ? feel : null, recur: null }, lang) : '';
-        $('#cText').value = line + (body ? (lang === 'zh' || lang === 'ja' ? '' : ' ') + body.split(/(?<=[.。!?])\s*/).slice(1).join(lang === 'zh' || lang === 'ja' ? '' : ' ') : '');
+        $('#cText').value = (/[.!?。！？]$/.test(line) ? line : line + (lang === 'zh' || lang === 'ja' ? '。' : '.')) + (body ? (lang === 'zh' || lang === 'ja' ? '' : ' ') + body.split(/(?<=[.。!?])\s*/).slice(1).join(lang === 'zh' || lang === 'ja' ? '' : ' ') : '');
         for (const k of ['symbols', 'figures', 'objects', 'feelings']) comp[k].clear();
         applyTags(Object.assign({}, t, { figures: [...new Set(t.figures.concat(...syms.map(x => P.SCENES[x].fig)))], objects: [...new Set(t.objects.concat(...syms.map(x => P.SCENES[x].obj)))], feelings: t.feelings.length ? t.feelings : [feel] }));
         msg.textContent = syms.length ? 'Simple version (Claude is not available here). Edit the text to make it yours.' : 'Claude is not available here, so we could only fill a little. Add details below.';
@@ -263,6 +274,12 @@
     } catch (e) { msg.textContent = 'Could not write it now. Try again, or write the dream below.'; }
     $('#oneGo').disabled = false;
   };
+  function latinLang(t) {
+    const w = ' ' + t.toLowerCase().replace(/[^a-zà-ÿ\s]/g, ' ').replace(/\s+/g, '  ') + ' ';
+    const score = { en: / (the|was|and|my|i|of|it) /g, es: / (el|la|que|y|mi|estaba|una|los) /g, fr: / (le|la|et|je|mon|ma|était|une|les) /g, pt: / (o|a|que|e|meu|minha|estava|uma|não) /g, sw: / (na|ya|wa|kwa|nilikuwa|ni) /g };
+    let best = 'en', n = 0; for (const [l, re] of Object.entries(score)) { const c = (w.match(re) || []).length; if (c > n) { n = c; best = l; } }
+    return best;
+  }
   function check(t) {
     if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(t) || /(\+?\d[\d\s().-]{7,}\d)/.test(t) || /https?:\/\//i.test(t)) return 'Please remove emails, phone numbers and links. Dreams here are anonymous.';
     return '';
@@ -272,7 +289,10 @@
     const seen = new Map(); mock.forEach(d => { if (!seen.has(d.city)) seen.set(d.city, d); });
     CITIES.push(...[...seen.values()].map(d => ({ city: d.city, country: d.country, region: d.region, lat: +d.lat.toFixed(1), lon: +d.lon.toFixed(1) })).sort((a, b) => a.city.localeCompare(b.city)));
     const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/').pop().replace(/_/g, ' ');
-    $('#cCity').innerHTML = CITIES.map((c, i) => `<option value="${i}"${c.city === tz ? ' selected' : ''}>${esc(c.city)}, ${esc(c.country)}</option>`).join('');
+    const zone = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/')[0];
+    const fallback = { Europe: 'London', America: 'New York', Asia: 'Tokyo', Africa: 'Nairobi', Australia: 'Sydney', Pacific: 'Auckland' }[zone] || 'London';
+    const pickCity = CITIES.some(c => c.city === tz) ? tz : fallback;
+    $('#cCity').innerHTML = CITIES.map((c, i) => `<option value="${i}"${c.city === pickCity ? ' selected' : ''}>${esc(c.city)}, ${esc(c.country)}</option>`).join('');
   }
   $('#post').onclick = async () => {
     const text = $('#cText').value.trim(); const er = $('#postErr'); er.textContent = '';
@@ -282,7 +302,7 @@
     const c = CITIES[+$('#cCity').value] || CITIES[0];
     const count = Math.max(1, Math.min(999, parseInt($('#cCount').value, 10) || 1));
     const signals = [...comp.signals]; if (count > 1 && !signals.includes('recurring')) signals.push('recurring');
-    const langGuess = /[぀-ヿ]/.test(text) ? 'ja' : /[一-鿿]/.test(text) ? 'zh' : /[؀-ۿ]/.test(text) ? 'ar' : /[ऀ-ॿ]/.test(text) ? 'hi' : /[Ѐ-ӿ]/.test(text) ? 'ru' : (navigator.language || 'en').slice(0, 2);
+    const langGuess = /[぀-ヿ]/.test(text) ? 'ja' : /[一-鿿]/.test(text) ? 'zh' : /[؀-ۿ]/.test(text) ? 'ar' : /[ऀ-ॿ]/.test(text) ? 'hi' : /[Ѐ-ӿ]/.test(text) ? 'ru' : latinLang(text);
     const d = { text, lang: langGuess, city: c.city, country: c.country, region: c.region, lat: +(c.lat + (Math.random() - .5) * .3).toFixed(2), lon: +(c.lon + (Math.random() - .5) * .3).toFixed(2),
       color: comp.color, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', signals, count, likes: 0 };
     $('#post').disabled = true;
@@ -301,14 +321,14 @@
   function renderKB() {
     const counts = {}; all.forEach(d => (d.symbols || []).forEach(s => counts[s] = (counts[s] || 0) + 1));
     $('#v-kb').innerHTML = `<h2>What dreams mean, around the world</h2><p class="lead">These are cultural perspectives, not predictions. The same dream can mean opposite things in different places, and that is the fun of it.</p>
-      <div class="grid">${SYMBOLS.map(s => `<div class="kbtile" data-kb="${s.id}" role="button" tabindex="0"><b>${esc(s.name)}</b><small>${counts[s.id] || 0} dreams</small></div>`).join('')}</div>`;
+      <div class="grid">${SYMBOLS.map(s => `<div class="kbtile" data-kb="${s.id}" role="button" tabindex="0">${Toons.dreamling(s.id, 64)}<span class="nm">${esc(Toons.DREAMLINGS[s.id].name)}</span><b>${esc(s.name)}</b><small>${counts[s.id] || 0} dreams</small></div>`).join('')}</div>`;
   }
   function openKB(id) {
     const s = SYMBOLS.find(x => x.id === id); if (!s) return;
     show('kb');
     const ds = all.filter(d => (d.symbols || []).includes(id));
     Globe.focus(new Map(ds.map(d => [d.id, 0.5])), true); Globe.setArcs([]);
-    $('#v-kb').innerHTML = `<button class="back" id="kbBack">← All symbols</button><h2>${esc(s.name)}</h2><p class="lead">${ds.length} dreams on the globe share this symbol (now lit up).</p>
+    $('#v-kb').innerHTML = `<button class="back" id="kbBack">← All symbols</button><div class="meet">${Toons.dreamling(id, 84)}<div><h2>${esc(s.name)}</h2><span class="meta">Dreamling: <b style="color:var(--gold)">${esc(Toons.DREAMLINGS[id].name)}</b>, ${esc(Toons.DREAMLINGS[id].line)}</span></div></div><p class="lead">${ds.length} dreams on the globe share this symbol (now lit up).</p>
       ${TRADITIONS.map(t => `<div class="trad card"><b>${esc(t.name)}</b>${esc(s.interp[t.id])}</div>`).join('')}
       <p class="note">Short summaries of common readings in each tradition. Traditions vary inside themselves, and "Folk and Indigenous" covers many different peoples.</p>
       <h3 style="margin:14px 0 6px">Recent dreams with ${esc(s.name.toLowerCase())}</h3>${ds.slice().sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 8).map(d => item(d)).join('')}`;
@@ -317,7 +337,7 @@
 
   // ---------- Health ----------
   function renderHealth(openId) {
-    $('#v-health').innerHTML = `<h2>Dreams and your health</h2>
+    $('#v-health').innerHTML = `<div class="host">${Toons.snoozy(56, 'calm')}<div class="bubble">Your body talks while you sleep. If a note below sounds like you, a doctor is the best person to ask.</div></div><h2>Dreams and your health</h2>
       <div class="warn"><b>Not medical advice.</b> Some dream patterns are linked to sleep or health problems. These notes are general information to help you decide whether to talk to a doctor. They cannot diagnose anything. In an emergency, call your local emergency number.</div>
       ${HEALTH.map(h => { const n = all.filter(d => Match.health(d).some(x => x.id === h.id)).length; return `<details class="card" id="h-${h.id}"${openId === h.id ? ' open' : ''}><summary>${esc(h.title)} <span class="meta" style="display:inline">· ${n} dreams</span></summary><p><b>What it is.</b> ${esc(h.what)}</p><p><b>Why it matters.</b> ${esc(h.why)}</p><p><b>What to do.</b> ${esc(h.act)}</p></details>`; }).join('')}`;
   }
@@ -328,12 +348,12 @@
     const my = myDreams();
     const inbox = S.messages.filter(m => m.toAuthorId === S.uid).sort((a, b) => b.ts.localeCompare(a.ts));
     const myLinks = S.links.filter(l => l.authorId === S.uid);
-    $('#v-me').innerHTML = `<h2>${esc(S.nick)}</h2><p class="lead">Your anonymous dream name. ${S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
+    $('#v-me').innerHTML = `<div class="meet">${Toons.avatar(S.nick, 72)}<h2>${esc(S.nick)}</h2></div><p class="lead">Your anonymous dream name. ${S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
       <label class="f" for="langSel">Show dreams in</label>
       <select id="langSel">${P.LANGS.map(l => `<option value="${l}"${l === readLang ? ' selected' : ''}>${esc(P.LANG_NAMES[l])}</option>`).join('')}<option value="orig"${readLang === 'orig' ? ' selected' : ''}>Original language only</option></select>
       <p class="note">Dreams are translated into your language automatically. The original is always one tap away.</p>
       <h3 style="margin:16px 0 6px">Messages to you (${inbox.length})</h3>
-      ${inbox.map(m => { const d = byId.get(m.toDreamId); return `<div class="cmt"><div class="meta"><b style="color:var(--ink)">${esc(m.author)}</b> · ${esc(ago(m.ts))}${d ? ` · <a href="#" data-open="${esc(d.id)}" style="color:var(--teal)">on your dream</a>` : ''}</div>${esc(m.text)}</div>`; }).join('') || '<p class="lead">No messages yet.</p>'}
+      ${inbox.map(m => { const d = byId.get(m.toDreamId); return `<div class="cmt"><div class="meta"><span class="who">${Toons.avatar(m.author, 22)}<b style="color:var(--ink)">${esc(m.author)}</b></span> · ${esc(ago(m.ts))}${d ? ` · <a href="#" data-open="${esc(d.id)}" style="color:var(--teal)">on your dream</a>` : ''}</div>${esc(m.text)}</div>`; }).join('') || '<p class="lead">No messages yet.</p>'}
       <h3 style="margin:16px 0 6px">Your dreams (${my.length})</h3>
       ${my.map(d => item(byId.get(d.id) || d)).join('') || '<p class="lead">You have not shared a dream yet.</p><button class="btn" id="goShare">Share a dream</button>'}
       <h3 style="margin:16px 0 6px">Your connections (${myLinks.length})</h3>
@@ -354,7 +374,7 @@
     Globe.setLand(land);
     mock = dreams;
     fillFilters(); fillCities(); renderComposer();
-    rebuild(); runDiscover();
+    rebuild(); renderHost(); runDiscover(); Globe.initToons();
     let lastSig = '';
     Store.on(() => {
       const sig = S.dreams.length + '|' + S.dreams.map(d => d.id + (d.count || 1)).join(',');

@@ -6,7 +6,11 @@
   function tag(text) {
     const t = ' ' + text.toLowerCase().replace(/\b(falling|fell|fall|fallen) out\b/g, 'loose') + ' ';
     const has = w => /[a-z]/.test(w) ? new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')).test(t) : t.includes(w);
-    const symbols = SYMBOLS.filter(s => s.kw.some(has)).map(s => s.id);
+    const pos = w => { if (/[a-z]/.test(w)) { const m = new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')).exec(t); return m ? m.index : -1; } return t.indexOf(w); };
+    const symbolsAt = SYMBOLS.map(s => ({ id: s.id, at: Math.min(...s.kw.map(pos).map(i => i < 0 ? 1e9 : i)) })).filter(x => x.at < 1e9).sort((a, b) => a.at - b.at);
+    // "My teeth fell out" is a teeth dream, not a falling dream.
+    const th = symbolsAt.find(x => x.id === 'teeth'), fa = symbolsAt.find(x => x.id === 'falling');
+    const symbols = symbolsAt.filter(x => !(x.id === 'falling' && th && Math.abs(th.at - fa.at) < 25)).map(x => x.id);
     const figures = FIGURES.filter(f => has(f) || (f === 'mother' && /\b(mom|mum|mama)\b|妈|madre|mère|mãe|أمي|माँ|мама/.test(t)) || (f === 'father' && /\b(dad|papa)\b|爸|padre|père|pai|أبي|पिता|папа/.test(t)) || (f === 'deceased relative' && symbols.includes('deceased')));
     const objects = OBJECTS.filter(o => has(o));
     const feelings = FEELINGS.filter(f => has(f) || (f === 'fear' && /\b(scared|afraid|terrified|panic)\b|害怕|怕|miedo|peur|medo|خوف|डर|страх/.test(t)) || (f === 'joy' && /\b(happy|free)\b|开心|feliz|heureux/.test(t)) || (f === 'calm' && /\b(peaceful|quiet)\b|平静|tranquil|calme/.test(t)));

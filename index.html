@@ -30,7 +30,7 @@ h1,h2,h3{font-family:Outfit,system-ui,sans-serif;font-weight:500;margin:0;line-h
 #tip{position:fixed;z-index:5;pointer-events:none;background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;max-width:260px;display:none;backdrop-filter:blur(8px)}
 .panel{position:fixed;right:16px;top:16px;bottom:16px;width:min(430px,calc(100vw - 32px));z-index:3;background:var(--glass);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(14px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}
 .tabs{display:flex;gap:2px;padding:8px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
-.tabs button{flex:none;background:none;border:0;color:var(--dim);font:500 14px Outfit,sans-serif;padding:10px 12px;border-radius:10px;cursor:pointer;min-height:40px}
+.tabs button{flex:none;background:none;border:0;color:var(--dim);font:500 14px Outfit,sans-serif;padding:10px 9px;border-radius:10px;cursor:pointer;min-height:40px}
 .tabs button[aria-selected=true]{background:rgba(255,207,90,.14);color:var(--gold)}
 .tabs button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .view{flex:1;overflow-y:auto;padding:18px 18px 28px;display:none}
@@ -82,6 +82,44 @@ details[open] summary::after{content:" −"}
 .kbtile small{display:block;color:var(--dim)}
 .counter{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 10px}
 .counter b{font:600 18px Outfit,sans-serif;color:var(--gold)}
+
+/* Toons */
+.tn{display:inline-block;vertical-align:middle;overflow:visible}
+.tn-bob{animation:bob 3.2s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6%)}}
+.tn-blink{animation:blink 4.5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.tn-float{animation:floaty 5s ease-in-out infinite}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.tn-rain{animation:rain .9s linear infinite}
+@keyframes rain{from{transform:translateY(-20px)}to{transform:translateY(120px)}}
+.tn-snow{animation:snow 4s linear infinite}
+@keyframes snow{from{transform:translate(0,-20px)}to{transform:translate(12px,140px)}}
+.tn-twinkle{animation:tw 2.6s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.25}50%{opacity:1}}
+.tn-fog{animation:fog 9s ease-in-out infinite alternate}
+@keyframes fog{to{transform:translateX(40px)}}
+.tn-bolt{animation:bolt 3.4s infinite}
+@keyframes bolt{0%,88%,100%{opacity:0}90%,94%{opacity:1}}
+.tn-flap{animation:flap 1.2s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes flap{50%{transform:scaleY(.8) translateY(3px)}}
+.tn-flick{animation:flick .5s ease-in-out infinite alternate;transform-origin:center bottom;transform-box:fill-box}
+@keyframes flick{to{transform:scale(1.08,.94)}}
+.stage{display:block;width:100%;height:auto;aspect-ratio:36/22;border-radius:16px;border:1px solid var(--line);background:#0c1240}
+.host{display:flex;gap:10px;align-items:flex-end;margin:4px 0 12px}
+.bubble{position:relative;background:#fff6dc;color:#2a2350;border-radius:16px;padding:10px 12px;font-size:14px;line-height:1.4}
+.bubble::before{content:"";position:absolute;left:-7px;bottom:14px;border:7px solid transparent;border-right-color:#fff6dc;border-left:0}
+.li{display:flex;gap:10px;align-items:flex-start}.li>.tn{flex:none}
+.li .body{flex:1}
+.who{display:inline-flex;align-items:center;gap:6px}
+.kbtile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.kbtile .nm{font:600 13px Outfit,sans-serif;color:var(--gold)}
+.chip .tn{margin:-4px 2px -4px -4px}
+.meet{display:flex;gap:10px;align-items:center;margin:10px 0}
+.meet b{font-family:Outfit,sans-serif;color:var(--gold)}
+@media(prefers-reduced-motion:reduce){.tn-bob,.tn-blink,.tn-float,.tn-rain,.tn-snow,.tn-twinkle,.tn-fog,.tn-bolt,.tn-flap{animation:flap 1.2s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes flap{50%{transform:scaleY(.8) translateY(3px)}}
+.tn-flick{animation:none}}
 @media(max-width:760px){
   .panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:58vh;border-radius:18px}
   .brand{left:16px;top:12px}.brand p{display:none}
@@ -107,6 +145,7 @@ details[open] summary::after{content:" −"}
   </nav>
 
   <section class="view on" id="v-discover">
+    <div class="host" id="host"></div>
     <h2>Who has the same dream as me?</h2>
     <p class="lead">Describe a dream in any language. We match by symbols, feelings and words, so a dream in Chinese can find one in Spanish.</p>
     <input type="search" id="q" placeholder="e.g. my teeth were falling out">
@@ -132,6 +171,7 @@ details[open] summary::after{content:" −"}
     <label class="f" for="cText">What did you see?</label>
     <textarea id="cText" maxlength="1200" placeholder="I was in my grandmother's house, but the rooms kept changing…"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="autoTag">Find symbols in my text</button><button class="btn ghost sm" id="aiTag" hidden>Ask Claude to tag it</button><span id="tagMsg" class="meta"></span></div>
+    <label class="f">Your dream, as a cartoon (changes as you pick)</label><div id="cStage"></div>
     <label class="f">Symbols</label><div class="chips" id="cSym"></div>
     <label class="f">Main colour of the dream</label><div class="swatches" id="cColor"></div>
     <label class="f">Who was there?</label><div class="chips" id="cFig"></div>
@@ -160,6 +200,7 @@ details[open] summary::after{content:" −"}
 <script src="js/three.min.js"></script>
 <script src="js/kb.js"></script>
 <script src="js/phrases.js"></script>
+<script src="js/toons.js"></script>
 <script src="js/store.js"></script>
 <script src="js/match.js"></script>
 <script src="js/globe.js"></script>
