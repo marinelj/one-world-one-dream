@@ -102,7 +102,7 @@
   ['#q', '#fRegion', '#fFeel', '#fLang', '#fRec', '#fKind', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
   function filtered() {
     const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fKind').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
-    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || (d.kind || 'regular') === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
+    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || d.kind === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
   }
   const TIPS = ['Hi, I\'m Snoozy! Every light on the Earth is a dream. Click one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the light threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
   let tipI = 0;
@@ -225,12 +225,13 @@
   }
 
   // ---------- Composer ----------
-  const comp = { kind: 'regular', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
+  const comp = { kind: '', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
   function chips(el, items, key, labelOf, single) {
     $(el).innerHTML = items.map(x => { const id = typeof x === 'string' ? x : x.id; const on = single ? comp[key] === id : comp[key].has(id); return `<button type="button" class="chip${key === 'symbols' ? ' sym' : ''}" aria-pressed="${on}" data-k="${key}" data-id="${esc(id)}">${esc(labelOf ? labelOf(x) : x)}</button>`; }).join('');
   }
   function renderComposer() {
-    chips('#cKind', KINDS, 'kind', k => k.name + ' · ' + k.hint, true);
+    chips('#cKind', KINDS, 'kind', k => k.name, true);
+    document.querySelectorAll('#cKind .chip').forEach(b => { b.classList.add('tag'); b.title = KINDS.find(k => k.id === b.dataset.id).hint; });
     chips('#cSym', SYMBOLS, 'symbols', s => s.name);
     document.querySelectorAll('#cSym .chip').forEach(b => b.insertAdjacentHTML('afterbegin', Toons.dreamling(b.dataset.id, 22, { still: true })));
     renderStage();
@@ -244,7 +245,7 @@
   $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(renderStage, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
-    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'kind') comp.kind = id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'kind') chips('#cKind', KINDS, 'kind', x => x.name + ' · ' + x.hint, true); else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
+    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'kind') comp.kind = comp.kind === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'kind') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
     if (e.target.id === 'editProf') { e.preventDefault(); show('me'); return; }
     const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); renderStage(); }
   });
@@ -335,7 +336,7 @@
     try {
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
-      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.kind = 'regular'; renderComposer();
+      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.kind = ''; renderComposer();
       const wait = Date.now();
       const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();
@@ -398,7 +399,18 @@
 
   // ---------- Globe events ----------
   const tip = $('#tip');
-  Globe.onHover = (d, x, y) => { if (!d) { tip.style.display = 'none'; return; } tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 270, x + 14) + 'px'; tip.style.top = (y + 14) + 'px'; tip.textContent = d.city + ': ' + shown(d).text.slice(0, 90) + '…'; };
+  Globe.onHover = (d, x, y) => {
+    if (!d) { tip.style.display = 'none'; return; }
+    tip.textContent = d.city + ': ' + shown(d).text.slice(0, 90) + '…'; tip.style.display = 'block';
+    // Keep the tooltip inside the globe area: never over the panel.
+    const pr = document.querySelector('.panel').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    const wide = innerWidth > 760;
+    const maxX = (wide ? pr.left : innerWidth) - tw - 10, maxY = (wide ? innerHeight : pr.top) - th - 10;
+    let left = x + 14 > maxX ? x - tw - 14 : x + 14, top = y + 14 > maxY ? y - th - 14 : y + 14;
+    tip.style.left = Math.max(8, Math.min(maxX, left)) + 'px'; tip.style.top = Math.max(8, Math.min(maxY, top)) + 'px';
+  };
+  document.getElementById('globe').addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+  document.querySelector('.panel').addEventListener('pointerenter', () => { tip.style.display = 'none'; });
   Globe.onPick = d => { if (d) openDream(d); };
 
   // ---------- Start ----------
