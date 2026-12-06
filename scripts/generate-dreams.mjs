@@ -117,6 +117,9 @@ for (let i = 0; i < 1000; i++) {
   else if (chance(0.06)) kind = 'lucid';
   else if (chance(0.25)) kind = 'vivid';
   if (uniqSignals.includes('paralysis') || uniqSignals.includes('breath')) kind = 'nightmare';
+  // The tone is the dream's tag and sets the look of its dream walk.
+  const tone = kind === 'nightmare' ? 'eerie' : kind === 'lucid' ? 'sunny'
+    : ({ fear: 'eerie', anger: 'eerie', anxiety: 'uncanny', confusion: 'uncanny', shame: 'uncanny', sadness: 'dusk', longing: 'dusk' })[main] || (kind === 'vivid' ? 'dusk' : 'sunny');
   const authorId = 'mock-' + Math.floor(rnd() * 700);
   const prof = profileFor(authorId);
   dreams.push({
@@ -127,7 +130,7 @@ for (let i = 0; i < 1000; i++) {
     color: pick(COLORS_BY_FEEL[main] || ['indigo']),
     symbols: [s1, s2].filter(Boolean), figures, objects, feelings,
     weather: pick(WEATHER_BY_FEEL[main] || ['night']),
-    signals: uniqSignals, count, ts, p, kind, age: prof.age, gender: prof.gender, job: prof.job,
+    signals: uniqSignals, count, ts, p, tone, age: prof.age, gender: prof.gender, job: prof.job,
     likes: Math.floor(rnd() ** 3 * 60), mock: true
   });
 }

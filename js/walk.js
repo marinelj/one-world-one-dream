@@ -1,7 +1,9 @@
 /* Dream walk: first-person dream films.
-   One input (hold Space, or hold the screen) moves you forward.
+   One input (hold Space, or hold the picture) moves you forward. The dreamer is never on screen.
    A tone value from 0 (sunny) to 1 (eerie) drives sky, fog, light, grading, grain and sound,
-   so the whole picture follows the dream's colour tone. */
+   so the whole picture follows the dream's tone (the dream's tag).
+   API: window.DreamWalk (see the bottom of this file). One WebGL view is shared and moves
+   between "slots" on the page; only the visible slot plays. */
 (function () {
   'use strict';
   const $ = s => document.querySelector(s);
@@ -31,7 +33,38 @@
   }
 
   /* ---------- Renderer, post grading ---------- */
-  const canvas = $('#c');
+  const CSS = `.dw{position:relative;width:100%;height:100%;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;border-radius:inherit}
+.dw canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.dw .dw-c{touch-action:none;cursor:pointer}
+.dw .dw-ov{pointer-events:none}
+.dw-cap{position:absolute;left:50%;bottom:9%;transform:translate(-50%,8px);width:min(92%,760px);text-align:center;color:#fff;font:300 clamp(14px,2.6vw,30px)/1.28 Outfit,system-ui,sans-serif;text-shadow:0 2px 12px #000,0 0 3px #000;opacity:0;pointer-events:none}
+.dw-cap.on{animation:dwcap 4.6s ease forwards}
+@keyframes dwcap{0%{opacity:0;transform:translate(-50%,8px)}12%,78%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
+.dw-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#fff;pointer-events:none;font:14px/1.4 system-ui,sans-serif;text-shadow:0 2px 10px #000;width:90%}
+.dw-hint kbd{display:inline-block;font:600 clamp(13px,1.6vw,18px) Outfit,system-ui,sans-serif;border:2px solid #fff;border-bottom-width:5px;border-radius:10px;padding:6px 40px;margin-bottom:8px;background:rgba(0,0,0,.35)}
+.dw-hint p{margin:0}
+.dw-hint[hidden]{display:none}
+.dw-bar{position:absolute;left:0;right:0;top:0;height:3px;background:rgba(255,255,255,.1);pointer-events:none}
+.dw-bar i{display:block;height:100%;width:0;background:var(--dw-acc,#ffd36b)}
+.dw-wake{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);text-align:center;color:#fff}
+.dw-wake[hidden]{display:none}
+.dw-wake p{font:300 clamp(17px,2.8vw,28px)/1.3 Outfit,system-ui,sans-serif;margin:0 0 14px;padding:0 16px}
+.dw-wake button{font:500 14px Outfit,system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.4);border:1px solid var(--dw-acc,#ffd36b);border-radius:999px;padding:7px 16px;cursor:pointer}
+.dw-tag{position:absolute;left:10px;top:10px;font:600 11px Outfit,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--dw-acc,#ffd36b);background:rgba(0,0,0,.45);border-radius:999px;padding:3px 9px;pointer-events:none}
+.dw-tag:empty{display:none}
+.dw .touch{display:none}
+@media (pointer:coarse){.dw .touch{display:inline}.dw .keys{display:none}}
+@media (prefers-reduced-motion:reduce){.dw-cap.on{animation:none;opacity:1;transform:translate(-50%,0)}}
+.dwslot{position:relative;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#05060f;border:1px solid rgba(255,255,255,.12)}
+.dwslot .dw-poster{position:absolute;inset:0;display:grid;place-items:center;border:0;color:#fff;font:500 15px Outfit,system-ui,sans-serif;cursor:pointer;width:100%}`;
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const root = document.createElement('div'); root.className = 'dw';
+  root.innerHTML = '<canvas class="dw-c" aria-label="First-person dream. Hold Space, or touch and hold, to move forward."></canvas><canvas class="dw-ov" aria-hidden="true"></canvas>' +
+    '<div class="dw-bar" aria-hidden="true"><i></i></div><div class="dw-tag"></div><div class="dw-cap" role="status" aria-live="polite"></div>' +
+    '<div class="dw-hint"><kbd><span class="keys">Space</span><span class="touch">Hold</span></kbd><p><span class="keys">Hold Space to walk into the dream.</span><span class="touch">Touch and hold to walk into the dream.</span></p></div>' +
+    '<div class="dw-wake" hidden><div><p></p><button type="button">Dream it again</button></div></div>';
+  const q = s => root.querySelector(s);
+  const canvas = q('.dw-c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
@@ -143,7 +176,7 @@
   const decal = (t, w, h, opts) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial(Object.assign({ map: t, transparent: true, depthWrite: false, roughness: .25, metalness: .1, polygonOffset: true, polygonOffsetFactor: -2 }, opts)));
 
   /* ---------- Screen blood overlay (2D canvas over the picture) ---------- */
-  const ov = $('#ov'), og = ov.getContext('2d');
+  const ov = q('.dw-ov'), og = ov.getContext('2d');
   let drips = [];
   function drip(n) { for (let i = 0; i < n; i++) drips.push({ x: Math.random() < .5 ? rnd(0, .25) : rnd(.75, 1), y: rnd(-.05, .08), v: rnd(.015, .06), w: rnd(3, 9), len: 0, a: 1 }); }
   function drawDrips(dt, tone) {
@@ -443,7 +476,7 @@
         birdM.color.copy(tone.t > .5 ? new THREE.Color(0, 0, 0) : new THREE.Color(0x30303a));
         birds.forEach((b, i) => {
           b.visible = d > 70 && d < 118; const u = b.userData;
-          b.position.set(u.ox + Math.sin(t * .7 + u.ph) * 1.5, s.camY + u.oy + Math.sin(t + u.ph) * .5, s.camZ + u.oz);
+          b.position.set(u.ox + Math.sin(t * .7 + u.ph) * 1.5, EYE + fx.camY + u.oy + Math.sin(t + u.ph) * .5, s.camZ + u.oz);
           const f = Math.sin(t * 9 + u.ph) * .6, p = b.geometry.attributes.position; p.setY(1, f); p.setY(4, f); p.needsUpdate = true;
         });
         windT -= s.dt; if (s.moving && d > EDGE && windT <= 0) { blip('wind', .15 + s.speed * .02); windT = .45; }
@@ -453,93 +486,360 @@
     };
   }
 
-  const DREAMS = { chase: Chase, teeth: Teeth, fly: Fly };
-
-  /* ---------- UI and loop ---------- */
-  const toneIn = $('#tone'), toneName = $('#toneName');
-  let tone = toneAt(.5), dream = null, d = 0, speed = 0, held = false, time = 0, beatIdx = -1, ended = false, started = false;
-
-  function setTone(v) { toneIn.value = Math.round(v * 100); tone = toneAt(v); const n = STOPS[Math.round(v * (STOPS.length - 1))].name; toneName.textContent = n; document.documentElement.style.setProperty('--acc', '#' + tone.accent.getHexString()); document.querySelectorAll('.preset').forEach(b => b.setAttribute('aria-pressed', b.textContent === n)); }
-  toneIn.addEventListener('input', () => setTone(toneIn.value / 100));
-  document.querySelectorAll('.preset').forEach((b, i) => b.addEventListener('click', () => { setTone(i / (STOPS.length - 1)); b.blur(); }));
-  $('#sound').addEventListener('click', e => { S.on = !S.on; if (S.on) audioStart(); if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); e.currentTarget.setAttribute('aria-pressed', S.on); e.currentTarget.textContent = S.on ? 'Sound on' : 'Sound off'; e.currentTarget.blur(); });
-
-  function load(key) {
-    if (dream) { scene.remove(dream.group); dream.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-    dream = DREAMS[key](); scene.add(dream.group);
-    d = 0; speed = 0; beatIdx = -1; ended = false; drips = [];
-    Object.assign(fx, { shake: 0, red: 0, flash: 0, dark: 0, ab: 0, lockMove: false, camY: 0, pitch: 0, roll: 0, heart: 0 });
-    setTone(dream.tone);
-    document.querySelectorAll('.dream').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === key));
-    $('#beats').innerHTML = dream.beats.map((b, i) => `<li data-i="${i}"><b>${i + 1}. ${b.cap}</b><span>${b.note}</span></li>`).join('');
-    $('#kind').textContent = dream.kind; $('#wake').hidden = true; $('#cap').classList.remove('on');
-    $('#bar i').style.width = '0%';
-    $('#hint').hidden = false;
+  /* ===================== DREAM 4: THE PATH (any other dream) =====================
+     A path through open ground. Each of the dream's symbols becomes a set piece along it. */
+  T.flame = tex(128, 256, (g) => {
+    const r = g.createRadialGradient(64, 190, 4, 64, 170, 110); r.addColorStop(0, 'rgba(255,255,220,1)'); r.addColorStop(.25, 'rgba(255,200,80,.95)'); r.addColorStop(.6, 'rgba(255,90,20,.55)'); r.addColorStop(1, 'rgba(255,40,0,0)');
+    g.fillStyle = r; g.beginPath(); g.moveTo(64, 0); g.bezierCurveTo(100, 90, 128, 150, 110, 210); g.quadraticCurveTo(64, 260, 18, 210); g.bezierCurveTo(0, 150, 30, 90, 64, 0); g.fill();
+  });
+  T.board = tex(512, 256, (g) => { g.fillStyle = '#1f3a2c'; g.fillRect(0, 0, 512, 256); g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '56px Georgia, serif'; g.textAlign = 'center'; g.fillText('TIME IS UP', 256, 120); g.font = '28px Georgia, serif'; g.fillText('Question 1 of 40', 256, 180); });
+  T.sign = tex(256, 128, (g) => { g.fillStyle = '#c9b48a'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#3a2a1a'; g.font = 'bold 80px Georgia, serif'; g.textAlign = 'center'; g.fillText('?', 128, 98); g.fillRect(20, 54, 60, 14); g.beginPath(); g.moveTo(10, 61); g.lineTo(40, 36); g.lineTo(40, 86); g.fill(); });
+  const C = h => new THREE.Color(h);
+  const SP = {};
+  SP.water = (g, D, ocean) => {
+    const geo = new THREE.PlaneGeometry(70, 50, 40, 30); geo.rotateX(-Math.PI / 2);
+    const m = new THREE.MeshStandardMaterial({ color: 0x2a6a9a, roughness: .1, metalness: .55, transparent: true, opacity: .88 });
+    const w = new THREE.Mesh(geo, m); w.position.set(0, -1.2, -D - 12); g.add(w);
+    const wave = new THREE.Mesh(new THREE.PlaneGeometry(70, 14, 30, 8), new THREE.MeshStandardMaterial({ color: 0x2a6a9a, roughness: .2, metalness: .4, side: THREE.DoubleSide, transparent: true, opacity: .93 }));
+    const wp = wave.geometry.attributes.position; for (let i = 0; i < wp.count; i++) { const y = wp.getY(i) + 7; wp.setZ(i, (y / 14) ** 2 * 5); wp.setY(i, y); } wave.geometry.computeVertexNormals(); wave.visible = false; g.add(wave);
+    let hit = 0;
+    return {
+      cap: ocean ? 'A wave as tall as a house.' : 'Water rises around you.',
+      update(s) {
+        const rise = smooth(D - 4, D + 6, s.d) * (1 - smooth(D + 18, D + 24, s.d)), lvl = lerp(-1.2, 1.15, rise);
+        w.position.y = lvl; const t = s.time, p = geo.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * .5 + t * 1.6) * .07 + Math.cos(p.getZ(i) * .4 + t) * .07); p.needsUpdate = true;
+        m.color.copy(C(0x2a7ab0)).lerp(C(0x220306), s.tone.t); m.color.lerp(s.tone.fog, .25); wave.material.color.copy(m.color);
+        if (lvl > .5) fx.camY -= (lvl - .5) * .5;
+        if (ocean) {
+          const k = smooth(D + 2, D + 11, s.d); wave.visible = k > 0 && k < 1 && !hit;
+          wave.position.set(0, -1, s.camZ - lerp(45, 1, k));
+          if (k >= 1 && !hit) { hit = 1; fx.flash = .85; fx.flashCol = [s.tone.fog.r, s.tone.fog.g, s.tone.fog.b]; fx.shake = .12; blip('hit', .9); }
+        }
+      }
+    };
+  };
+  SP.ocean = (g, D) => SP.water(g, D, true);
+  SP.fire = (g, D) => {
+    const flames = []; const fm = new THREE.SpriteMaterial({ map: T.flame, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: .7 });
+    for (let i = 0; i < 16; i++) { const f = new THREE.Sprite(fm); const s = i % 2 ? 1 : -1; f.userData = { x: s * rnd(1.4, 6), z: -D - rnd(-2, 16), h: rnd(2, 5.5), ph: rnd(0, 6) }; g.add(f); flames.push(f); }
+    const N = 220, pos = new Float32Array(N * 3); for (let i = 0; i < N; i++) { pos[i * 3] = rnd(-7, 7); pos[i * 3 + 1] = rnd(0, 8); pos[i * 3 + 2] = -D - rnd(-4, 18); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: .09, color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); g.add(pts);
+    const light = new THREE.PointLight(0xff7a2a, 2, 30, 1.4); light.position.set(0, 2.5, -D - 6); g.add(light);
+    return {
+      cap: 'Everything is burning.',
+      update(s) {
+        const t = s.time;
+        fm.color.copy(C(0xffffff)).lerp(s.tone.accent, s.tone.t * .7);
+        flames.forEach(f => { const u = f.userData, k = 1 + Math.sin(t * 9 + u.ph) * .12 + Math.sin(t * 23 + u.ph) * .06; f.scale.set(u.h * .55, u.h * k, 1); f.position.set(u.x, u.h * k / 2 - .1, u.z); });
+        const p = pg.attributes.position; for (let i = 0; i < N; i++) { let y = p.getY(i) + s.dt * (1 + (i % 5) * .4); if (y > 9) y = 0; p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t * 2 + i) * .004); } p.needsUpdate = true;
+        pts.material.color.copy(s.tone.accent).lerp(C(0xffa040), .5);
+        light.intensity = (1.6 + Math.random() * .8) * (1 - fx.dark); light.color.copy(C(0xff7a2a)).lerp(s.tone.accent, s.tone.t);
+        const near = 1 - smooth(4, 14, Math.abs(s.d - D - 6)); fx.red = Math.max(fx.red, near * .25); fx.ab = Math.max(fx.ab, near * .006);
+      }
+    };
+  };
+  SP.snake = (g, D) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x3f6a2a, roughness: .45, metalness: .1 }); const sg = new THREE.SphereGeometry(.11, 10, 8);
+    const snakes = []; for (let k = 0; k < 6; k++) { const segs = []; for (let i = 0; i < 26; i++) { const b = new THREE.Mesh(sg, m); b.scale.setScalar(1 - i / 34); g.add(b); segs.push(b); } snakes.push({ segs, z: -D - 2 - k * 2.6, dir: k % 2 ? 1 : -1, sp: rnd(.6, 1.1), ph: rnd(0, 20) }); }
+    const head = new THREE.Group(); const hb = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 12), m); hb.scale.set(1, .7, 1.4); head.add(hb);
+    const em = new THREE.SpriteMaterial({ map: T.glow, color: 0xffd000, blending: THREE.AdditiveBlending, depthWrite: false });
+    [-.15, .15].forEach(x => { const e = new THREE.Sprite(em); e.scale.set(.16, .16, 1); e.position.set(x, .1, .38); head.add(e); });
+    head.visible = false; g.add(head); let lunge = -1;
+    return {
+      cap: 'Snakes cross the path. One rises.',
+      update(s) {
+        const t = s.time; m.color.copy(C(0x4a7a2a)).lerp(C(0x0b0b0b), s.tone.t); em.color.copy(C(0xffd000)).lerp(s.tone.accent, s.tone.t);
+        snakes.forEach(o => { const hx = ((t * o.sp * 1.6 + o.ph) % 14 - 7) * o.dir; o.segs.forEach((b, i) => b.position.set(hx - i * .16 * o.dir, .1, o.z + Math.sin(t * 5 - i * .55) * .22)); });
+        if (s.d > D + 8 && lunge < 0) lunge = 0;
+        if (lunge >= 0 && lunge < 1.2) {
+          lunge += s.dt; const k = smooth(0, .45, lunge); head.visible = lunge < 1;
+          head.position.set(.2, lerp(.2, EYE - .1, smooth(0, .25, lunge)), s.camZ - lerp(3.2, .35, k)); head.lookAt(camera.position);
+          if (lunge > .38 && lunge - s.dt <= .38) { blip('hit', .8); fx.shake = .09; fx.flash = .35; fx.flashCol = [0, 0, 0]; }
+        }
+      }
+    };
+  };
+  function house(g, D, cap) {
+    const wm = new THREE.MeshStandardMaterial({ color: 0xbfa98a, roughness: .9 }), z = -D - 4;
+    const add = (geo, x, y, zz, mat) => { const o = new THREE.Mesh(geo, mat || wm); o.position.set(x, y, zz); g.add(o); return o; };
+    add(new THREE.BoxGeometry(4.3, 6, .3), -2.85, 3, z); add(new THREE.BoxGeometry(4.3, 6, .3), 2.85, 3, z); add(new THREE.BoxGeometry(1.4, 3.6, .3), 0, 4.2, z);
+    const roof = add(new THREE.ConeGeometry(7.4, 3.2, 4), 0, 7.6, z - 4, new THREE.MeshStandardMaterial({ color: 0x5a2a22, roughness: .9 })); roof.rotation.y = Math.PI / 4;
+    [-1, 1].forEach(sd => add(new THREE.BoxGeometry(.3, 6, 8), sd * 5, 3, z - 4));
+    const inner = new THREE.MeshStandardMaterial({ color: 0x6a5a4a, roughness: 1, side: THREE.DoubleSide });
+    [-1, 1].forEach(sd => { const w = add(new THREE.PlaneGeometry(8, 2.6), 0, 1.3, z - 4, inner); w.rotation.y = Math.PI / 2; w.position.x = sd * .9; });
+    add(new THREE.PlaneGeometry(1.8, 8), 0, 2.6, z - 4, inner).rotation.x = Math.PI / 2;
+    const darkM = new THREE.MeshBasicMaterial({ color: 0 });
+    for (let i = 0; i < 3; i++) [-1, 1].forEach(sd => { const dd = add(new THREE.PlaneGeometry(.8, 1.9), sd * .89, .95, z - 1.5 - i * 2.4, darkM); dd.rotation.y = -sd * Math.PI / 2; });
+    const winM = new THREE.MeshBasicMaterial({ color: 0xffd98a });
+    [[-3, 4.2], [3, 4.2], [-3, 1.8], [3, 1.8]].forEach(([x, y]) => add(new THREE.PlaneGeometry(1, 1.1), x, y, z + .16, winM));
+    const face = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.shade, color: 0 })); face.scale.set(.5, 1.25, 1); face.position.set(3, 4.3, z + .2); g.add(face);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, .08), new THREE.MeshStandardMaterial({ color: 0x3a2418 })); leaf.geometry.translate(.7, 1.2, 0); leaf.position.set(-.7, 0, z + .1); g.add(leaf);
+    const lamp = new THREE.PointLight(0xffd98a, 1.2, 9, 1.5); lamp.position.set(0, 2.2, z - 3); g.add(lamp);
+    return {
+      cap,
+      update(s) {
+        leaf.rotation.y = -smooth(D - 2, D + 2, s.d) * 1.8;
+        winM.color.copy(s.tone.light).lerp(s.tone.accent, s.tone.t * .6); lamp.color.copy(winM.color); lamp.intensity = (Math.random() < s.tone.t * .08 ? .1 : 1.2) * (1 - fx.dark);
+        face.visible = s.tone.t > .4 && (s.time % 3) < 2.2;
+        wm.color.copy(C(0xbfa98a)).lerp(C(0x2a2422), s.tone.t * .8);
+      }
+    };
   }
-  document.querySelectorAll('.dream').forEach(b => b.addEventListener('click', () => { load(b.dataset.k); b.blur(); }));
-  $('#again').addEventListener('click', e => { load(dream.key); e.currentTarget.blur(); });
+  SP.house = (g, D) => house(g, D, 'A house you know. The door opens by itself.');
+  SP.door = (g, D) => house(g, D, 'A door. Behind it, rooms you never saw.');
+  SP.deceased = (g, D) => {
+    const fm = new THREE.SpriteMaterial({ map: T.shadeA, transparent: true, depthWrite: false }); const f = new THREE.Sprite(fm); f.scale.set(1.05, 2.6, 1); f.position.set(0, 1.3, -D - 8); g.add(f);
+    const hm = new THREE.SpriteMaterial({ map: T.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }); const h = new THREE.Sprite(hm); h.scale.set(5, 5, 1); h.position.copy(f.position); g.add(h);
+    return {
+      cap: 'Someone you lost is waiting for you.',
+      update(s) {
+        const fade = 1 - smooth(D + 3, D + 6.5, s.d);
+        fm.color.copy(C(0xf4f0ff)).lerp(C(0x1a1a1a), smooth(.55, 1, s.tone.t)); fm.opacity = .85 * fade * (.9 + .1 * Math.sin(s.time * 2));
+        hm.color.copy(s.tone.light).lerp(s.tone.accent, s.tone.t); hm.opacity = .6 * Math.max(fade, .25 * (1 - smooth(D + 6, D + 14, s.d)));
+        f.position.y = 1.3 + Math.sin(s.time * 1.2) * .06;
+      }
+    };
+  };
+  function crowd(g, D, cap, exam) {
+    const people = [], sm = new THREE.SpriteMaterial({ map: T.shade, color: 0 }), em = new THREE.SpriteMaterial({ map: T.eyes, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 26; i++) { const sd = i % 2 ? 1 : -1, sc = rnd(.85, 1.1), p = new THREE.Sprite(sm), e = new THREE.Sprite(em); p.scale.set(1.05 * sc, 2.6 * sc, 1); e.scale.copy(p.scale); g.add(p); g.add(e); people.push({ p, e, sd, x0: sd * rnd(2.2, 6), z: -D + 2 - rnd(0, 20), sc }); }
+    const desks = [];
+    if (exam) {
+      const dm = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: .8 });
+      for (let i = 0; i < 16; i++) { const sd = i % 2 ? 1 : -1, d = new THREE.Mesh(new THREE.BoxGeometry(1.1, .75, .7), dm); d.position.set(sd * rnd(1.6, 5.5), .375, -D + 2 - (i >> 1) * 2.6); g.add(d); desks.push(d); }
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: T.board })); b.position.set(0, 2.6, -D - 22); g.add(b);
+    }
+    let tick = 0;
+    return {
+      cap,
+      update(s) {
+        em.color.copy(C(0xffffff)).lerp(s.tone.accent, s.tone.t);
+        people.forEach(o => { const k = smooth(-o.z - 6, -o.z + 2, s.d); const x = lerp(o.x0, o.sd * 1.25, k * .8); o.p.position.set(x, 1.3 * o.sc, o.z); o.e.position.set(x, 1.3 * o.sc, o.z + .01); });
+        if (exam && s.d > D - 6 && s.d < D + 22) { tick -= s.dt; if (tick <= 0) { blip('click', .35); tick = 1; } }
+      }
+    };
+  }
+  SP.naked = (g, D) => crowd(g, D, 'Everyone turns to look at you.');
+  SP.exam = (g, D) => crowd(g, D, 'The exam has started. You know nothing.', true);
+  SP.lost = (g, D) => {
+    const hm = new THREE.MeshStandardMaterial({ color: 0x2f4a2a, roughness: 1 });
+    [-1, 1].forEach(sd => { const w = new THREE.Mesh(new THREE.BoxGeometry(.8, 4.2, 26), hm); w.position.set(sd * 1.9, 2.1, -D - 10); g.add(w); });
+    const sm = new THREE.MeshBasicMaterial({ map: T.sign }), pm = new THREE.MeshStandardMaterial({ color: 0x4a3a2a });
+    for (let i = 0; i < 4; i++) { const z = -D - 1 - i * 6; const p = new THREE.Mesh(new THREE.BoxGeometry(.1, 2.2, .1), pm); p.position.set(1.2, 1.1, z); g.add(p); const sg = new THREE.Mesh(new THREE.PlaneGeometry(.9, .45), sm); sg.position.set(1.2, 2, z + .06); g.add(sg); }
+    return {
+      cap: 'The same sign, again and again. You are lost.',
+      update(s) { const k = smooth(D - 2, D + 4, s.d) * (1 - smooth(D + 20, D + 26, s.d)); fx.fogMul = Math.max(fx.fogMul, 1 + k * 1.6); hm.color.copy(C(0x2f4a2a)).lerp(C(0x0d0d0d), s.tone.t); }
+    };
+  };
+  SP.vehicle = (g, D) => {
+    const car = new THREE.Group(); const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.2, 4.2), new THREE.MeshStandardMaterial({ color: 0x1a1a22, metalness: .6, roughness: .3 })); body.position.y = .8; car.add(body);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, .6, 2), body.material); top.position.set(0, 1.7, .3); car.add(top);
+    const hlm = new THREE.SpriteMaterial({ map: T.glow, color: 0xffffee, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    [-.65, .65].forEach(x => { const h = new THREE.Sprite(hlm); h.scale.set(2.4, 2.4, 1); h.position.set(x, .8, 2.15); car.add(h); });
+    car.visible = false; g.add(car); let k = -1;
+    return {
+      cap: 'Headlights. The brakes do not work.',
+      update(s) {
+        if (s.d > D && k < 0) k = 0;
+        if (k >= 0 && k <= 1) {
+          k += s.dt / 1.6; car.visible = k < 1; const z = s.camZ - lerp(70, -6, k * k); car.position.set(lerp(0, 1.5, smooth(.75, .95, k)), 0, z);
+          if (Math.abs(z - s.camZ) < 4) { fx.shake = Math.max(fx.shake, .1); fx.flash = Math.max(fx.flash, .3); fx.flashCol = [1, 1, .95]; }
+          if (k > .8 && k - s.dt / 1.6 <= .8) blip('wind', .9);
+        }
+        hlm.color.copy(C(0xffffee)).lerp(s.tone.accent, s.tone.t * .5);
+      }
+    };
+  };
+  SP.baby = (g, D) => {
+    const c = new THREE.Group(); const wm = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, roughness: .8 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, .45, .7), wm); base.position.y = .55; c.add(base);
+    const hood = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .7, 16, 1, true, 0, Math.PI), wm); hood.rotation.set(0, 0, Math.PI / 2); hood.rotation.order = 'ZYX'; hood.position.set(-.35, .78, 0); c.add(hood);
+    const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe0b0, emissiveIntensity: .6 }); const b = new THREE.Mesh(new THREE.SphereGeometry(.18, 12, 10), bm); b.position.set(.1, .85, 0); c.add(b);
+    c.position.set(0, 0, -D - 8); c.rotation.y = Math.PI / 2; g.add(c);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.set(3, 3, 1); glow.position.set(0, 1, -D - 8); g.add(glow);
+    return {
+      cap: 'A baby, alone in the field.',
+      update(s) { c.rotation.x = Math.sin(s.time * 1.4) * .12; bm.emissive.copy(s.tone.light).lerp(s.tone.accent, s.tone.t); glow.material.color.copy(bm.emissive); wm.color.copy(C(0xe8dcc8)).lerp(C(0x3a3030), s.tone.t * .7); }
+    };
+  };
+  SP.mirror = (g, D) => {
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, .1), new THREE.MeshStandardMaterial({ color: 0x3a2a1a })); fr.position.set(0, 1.15, -D - 8); g.add(fr);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.1), new THREE.MeshStandardMaterial({ color: 0x0a0c10, metalness: 1, roughness: .05 })); gl.position.set(0, 1.15, -D - 7.94); g.add(gl);
+    const ey = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.eyes, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); ey.scale.set(.9, 2.25, 1); ey.position.set(0, .95, -D - 7.9); g.add(ey);
+    const hand = decal(T.hand, .38, .57); hand.position.set(.2, 1.1, -D - 7.92); g.add(hand);
+    return {
+      cap: 'A mirror. You are not in it. Something else is.',
+      update(s) { const k = smooth(D + 1, D + 5, s.d); ey.material.opacity = k; ey.material.color.copy(C(0xffffff)).lerp(s.tone.accent, s.tone.t); hand.material.opacity = smooth(D + 4, D + 5.5, s.d); hand.visible = s.tone.t > .3; }
+    };
+  };
+  SP.lanterns = (g, D) => {
+    const lm = new THREE.SpriteMaterial({ map: T.glow, blending: THREE.AdditiveBlending, depthWrite: false }); const ls = [];
+    for (let i = 0; i < 40; i++) { const l = new THREE.Sprite(lm); const sc = rnd(.4, 1.1); l.scale.set(sc, sc, 1); l.userData = { x: rnd(-6, 6), y: rnd(1, 5), z: -D + 4 - rnd(0, 30), ph: rnd(0, 6) }; g.add(l); ls.push(l); }
+    return { cap: 'Small lights float beside the path.', update(s) { lm.color.copy(s.tone.accent).lerp(s.tone.light, .4); ls.forEach(l => { const u = l.userData; l.position.set(u.x + Math.sin(s.time * .5 + u.ph) * .4, u.y + Math.sin(s.time * .8 + u.ph) * .3, u.z); }); } };
+  };
+  SP.falling = (g, D) => {
+    let t0 = -1;
+    return {
+      cap: 'The ground is gone. You fall.', ends: true,
+      update(s) {
+        if (s.d > D + 1 && t0 < 0) { t0 = s.time; fx.lockMove = true; }
+        if (t0 >= 0) {
+          const e = s.time - t0; fx.camY -= e * e * 6; fx.pitch = -smooth(0, .8, e) * .6; fx.dark = smooth(.6, 1.6, e); fx.shake = Math.max(fx.shake, .02);
+          if (e > 1.7) { fx.flash = 1; fx.flashCol = [1, 1, 1]; fx.shake = .15; }
+          if (e > 1.9) return { wake: 'You jerk awake.' };
+        }
+      }
+    };
+  };
+  const PIECE_OF = { water: 'water', ocean: 'ocean', fire: 'fire', snake: 'snake', house: 'house', door: 'door', deceased: 'deceased', exam: 'exam', naked: 'naked', lost: 'lost', vehicle: 'vehicle', baby: 'baby', mirror: 'mirror', falling: 'falling' };
+  function Path(spec) {
+    let ids = [...new Set((spec.symbols || []).map(x => PIECE_OF[x]).filter(Boolean))];
+    const fall = ids.includes('falling'); ids = ids.filter(x => x !== 'falling').slice(0, fall ? 2 : 3); if (fall) ids.push('falling');
+    if (!ids.length || (ids.length === 1 && fall)) ids.unshift('lanterns');
+    const g = new THREE.Group(), GAP = 26, start = 14;
+    const L = start + ids.length * GAP + (fall ? -GAP + 6 : 10);
+    const groundLen = fall ? start + (ids.length - 1) * GAP + 6 : L + 60;
+    const gg = new THREE.PlaneGeometry(140, groundLen + 40, 50, 60); gg.rotateX(-Math.PI / 2);
+    const gp = gg.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i); gp.setY(i, Math.abs(x) < 2.6 ? 0 : (Math.sin(x * .25) * Math.cos(z * .2) * .8 + Math.abs(x) * .05) * smooth(2.6, 6, Math.abs(x))); }
+    gg.computeVertexNormals();
+    const gm = new THREE.MeshStandardMaterial({ color: 0x6fae4a, roughness: 1, flatShading: true }); const ground = new THREE.Mesh(gg, gm); ground.position.z = -(groundLen + 40) / 2 + 20; g.add(ground);
+    const pm = new THREE.MeshStandardMaterial({ color: 0x9a8662, roughness: 1 }); const path = new THREE.Mesh(new THREE.PlaneGeometry(1.5, groundLen + 20), pm); path.rotation.x = -Math.PI / 2; path.position.set(0, .02, -(groundLen + 20) / 2 + 10); g.add(path);
+    const rm = new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 1, flatShading: true });
+    for (let z = 4; z > -groundLen; z -= rnd(1.5, 4)) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(.1, .35)), rm); r.position.set((Math.random() < .5 ? -1 : 1) * rnd(1, 3), .05, z); g.add(r); }
+    if (fall) { const cl = new THREE.Mesh(new THREE.PlaneGeometry(140, 300), new THREE.MeshStandardMaterial({ color: 0x3a3028, roughness: 1 })); cl.position.set(0, -150, -groundLen); g.add(cl); }
+    const parts = ids.map((id, i) => SP[id](g, start + i * GAP));
+    let wakeT = -1;
+    return {
+      key: 'path', title: 'Dream path', kind: '', tone: .4, length: L, group: g, speed: 4,
+      beats: [{ at: 0, cap: 'A path in the dark. You walk.' }].concat(parts.map((p, i) => ({ at: Math.max(1, start + i * GAP - 8), cap: p.cap }))),
+      update(s) {
+        gm.color.copy(C(0x6fae4a)).lerp(s.tone.gnd, .25 + .75 * s.tone.t); pm.color.copy(C(0x9a8662)).lerp(s.tone.gnd, .2 + .6 * s.tone.t); rm.color.copy(C(0x77706a)).lerp(s.tone.gnd, s.tone.t * .7);
+        for (const p of parts) { const r = p.update(s); if (r && r.wake) return r; }
+        if (!fall && s.d >= L - 1 && wakeT < 0) wakeT = 0;
+        if (wakeT >= 0) { fx.lockMove = true; wakeT += s.dt; fx.flash = smooth(0, 1.8, wakeT); fx.flashCol = s.tone.t > .5 ? [0, 0, 0] : [1, 1, 1]; if (wakeT > 2) return { wake: 'You wake up.' }; }
+      }
+    };
+  }
 
-  const down = () => { if (ended) { load(dream.key); return; } held = true; started = true; $('#hint').hidden = true; if (S.on) audioStart(); };
+  const SCENES = { chase: Chase, teeth: Teeth, fly: Fly, path: Path };
+  const TONE_V = { sunny: 0, dusk: 1 / 3, uncanny: 2 / 3, eerie: 1 };
+  function sceneFor(spec) {
+    if (spec.scene && SCENES[spec.scene]) return spec.scene;
+    const sy = spec.symbols || [];
+    for (const x of sy) { if (x === 'chase') return 'chase'; if (x === 'teeth') return 'teeth'; if (x === 'flying') return 'fly'; }
+    return 'path';
+  }
+  function sentences(text) {
+    return String(text || '').replace(/\s+/g, ' ').split(/(?<=[.!?。！？])\s*/).map(x => x.trim()).filter(x => x.length > 1).map(x => x.length > 150 ? x.slice(0, 147) + '…' : x).slice(0, 8);
+  }
+
+  /* ---------- Engine state, loop and API ---------- */
+  const capEl = q('.dw-cap'), hintEl = q('.dw-hint'), wakeEl = q('.dw-wake'), barEl = q('.dw-bar i'), tagEl = q('.dw-tag');
+  let tone = toneAt(.5), dream = null, spec = null, d = 0, speed = 0, held = false, time = 0, beatIdx = -1, ended = false, beats = [];
+  const API = { on: {}, fixedTone: false };
+  function setTone(v) {
+    tone = toneAt(v); root.style.setProperty('--dw-acc', '#' + tone.accent.getHexString());
+    if (API.on.tone) API.on.tone(v, STOPS[Math.round(clamp(v, 0, 1) * (STOPS.length - 1))].name);
+  }
+  function load(sp) {
+    spec = sp || spec || {};
+    if (dream) { scene.remove(dream.group); dream.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    const key = sceneFor(spec); dream = SCENES[key](spec); scene.add(dream.group);
+    d = 0; speed = 0; beatIdx = -1; ended = false; drips = []; held = false;
+    Object.assign(fx, { shake: 0, red: 0, flash: 0, dark: 0, ab: 0, lockMove: false, camY: 0, pitch: 0, roll: 0, heart: 0, fogMul: 1 });
+    const tv = spec.tone == null ? dream.tone : typeof spec.tone === 'number' ? spec.tone : (TONE_V[spec.tone] != null ? TONE_V[spec.tone] : dream.tone);
+    setTone(tv);
+    const caps = spec.text ? sentences(spec.text) : [];
+    beats = caps.length ? caps.map((c, i) => ({ at: dream.length * .88 * i / caps.length, cap: c })) : dream.beats.map(b => Object.assign({}, b));
+    tagEl.textContent = spec.tag || '';
+    wakeEl.hidden = true; capEl.classList.remove('on'); barEl.style.width = '0%'; hintEl.hidden = false;
+    if (API.on.load) API.on.load(key, dream, beats);
+  }
+  wakeEl.querySelector('button').addEventListener('click', e => { load(); e.currentTarget.blur(); });
+
+  const typing = el => el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/range|button|checkbox|radio/.test(el.type)) || el.isContentEditable);
+  let inView = true;
+  const visible = () => root.isConnected && root.offsetParent !== null && inView;
+  const down = () => { if (!dream) return; if (ended) { load(); return; } held = true; hintEl.hidden = true; if (S.on) audioStart(); };
   const up = () => { held = false; };
-  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) down(); } });
-  addEventListener('keyup', e => { if (e.code === 'Space') { e.preventDefault(); up(); } });
-  canvas.addEventListener('pointerdown', e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); down(); });
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  addEventListener('keydown', e => { if (e.code !== 'Space' || !visible() || typing(document.activeElement)) return; e.preventDefault(); if (!e.repeat) down(); });
+  addEventListener('keyup', e => { if (e.code === 'Space') up(); });
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (x) { } down(); });
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('blur', up);
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(x => { inView = x.isIntersecting; if (!inView) up(); })).observe(root);
 
+  let lastW = 0, lastH = 0;
   function resize() {
-    const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const w = root.clientWidth, h = root.clientHeight; if (!w || !h) return; lastW = w; lastH = h;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     const pr = renderer.getPixelRatio(); rt.setSize(w * pr, h * pr); ov.width = w * pr; ov.height = h * pr;
   }
-  addEventListener('resize', resize);
 
   let last = performance.now();
   function frame(now) {
-    const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
-    if (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio())) resize();
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!dream || !visible()) return;
+    time += dt;
+    if (root.clientWidth !== lastW || root.clientHeight !== lastH) resize();
     const moving = held && !fx.lockMove && !ended;
     speed += ((moving ? dream.speed : 0) - speed) * Math.min(1, dt * 3.5);
     d = Math.min(dream.length + 20, d + speed * dt);
-    // apply tone to the world
+    fx.camY = 0; fx.pitch = 0; fx.roll = 0; fx.fogMul = 1;
     sky.material.uniforms.top.value.copy(tone.skyTop); sky.material.uniforms.bot.value.copy(tone.skyBot);
-    scene.fog.color.copy(tone.fog); scene.fog.density = tone.dens * (dream.key === 'fly' ? .5 : 1);
-    hemi.color.copy(tone.amb); hemi.groundColor.copy(tone.gnd); hemi.intensity = tone.ai * (dream.key === 'fly' ? 1.2 : .7);
-    sun.color.copy(tone.light); sun.intensity = tone.li * (dream.key === 'fly' ? 1 : .25);
+    const outdoor = dream.key === 'fly' || dream.key === 'path';
+    hemi.color.copy(tone.amb); hemi.groundColor.copy(tone.gnd); hemi.intensity = tone.ai * (outdoor ? 1.2 : .7);
+    sun.color.copy(tone.light); sun.intensity = tone.li * (outdoor ? 1 : .25);
     renderer.setClearColor(tone.fog);
-    fx.red *= Math.pow(.2, dt); fx.shake *= Math.pow(.1, dt);
+    fx.red *= Math.pow(.2, dt); fx.shake *= Math.pow(.1, dt); fx.ab *= Math.pow(.3, dt);
     const camZ = -d;
-    const st = { d, dt, time, tone, moving, speed, camZ, camY: EYE + fx.camY };
-    const r = dream.update(st);
-    if (r && r.wake && !ended) { ended = true; $('#wakeMsg').textContent = r.wake; $('#wake').hidden = false; }
-    // camera
+    const r = dream.update({ d, dt, time, tone, moving, speed, camZ, camY: EYE });
+    scene.fog.color.copy(tone.fog); scene.fog.density = tone.dens * (dream.key === 'fly' ? .5 : dream.key === 'path' ? .8 : 1) * fx.fogMul;
+    if (r && r.wake && !ended) { ended = true; held = false; wakeEl.querySelector('p').textContent = r.wake; wakeEl.hidden = false; if (API.on.wake) API.on.wake(r.wake); }
     const bob = Math.sin(d * 2.1) * .035 * (speed / dream.speed) * (dream.key === 'fly' && d > 34 ? 0 : 1);
     const sh = reduced ? 0 : fx.shake;
     camera.position.set(rnd(-sh, sh), EYE + fx.camY + bob + rnd(-sh, sh), camZ);
     camera.rotation.set(fx.pitch, 0, fx.roll, 'YXZ');
     sky.position.copy(camera.position);
-    // beats / captions
-    let bi = 0; dream.beats.forEach((b, i) => { if (d >= b.at) bi = i; });
+    let bi = 0; beats.forEach((b, i) => { if (d >= b.at) bi = i; });
     if (bi !== beatIdx) {
-      beatIdx = bi; const cap = $('#cap'); cap.textContent = dream.beats[bi].cap; cap.classList.remove('on'); void cap.offsetWidth; cap.classList.add('on');
-      document.querySelectorAll('#beats li').forEach(li => li.classList.toggle('now', +li.dataset.i === bi));
+      beatIdx = bi; capEl.textContent = beats[bi].cap; capEl.classList.remove('on'); void capEl.offsetWidth; capEl.classList.add('on');
+      if (API.on.beat) API.on.beat(bi);
     }
-    $('#bar i').style.width = (clamp(d / dream.length, 0, 1) * 100).toFixed(1) + '%';
+    barEl.style.width = (clamp(d / dream.length, 0, 1) * 100).toFixed(1) + '%';
     audioTone(tone, fx.heart);
-    // grade
     const u = post.uniforms;
     u.sat.value = tone.sat; u.con.value = tone.con; u.vig.value = Math.min(1, tone.vig + fx.heart * .2); u.grain.value = tone.grain; u.tint.value.set(...tone.tint);
     u.time.value = time; u.red.value = fx.red; u.dark.value = fx.dark; u.flash.value = reduced ? fx.flash * .6 : fx.flash; u.flashCol.value.set(...fx.flashCol); u.ab.value = fx.ab;
-    // render: mirror pass first if the dream has one
     if (dream.mirror) { renderer.setRenderTarget(dream.mirror.rt); renderer.render(scene, dream.mirror.cam); }
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
     drawDrips(dt, tone);
-    requestAnimationFrame(frame);
   }
-  const start = new URLSearchParams(location.search).get('d');
-  load(DREAMS[start] ? start : 'chase');
-  resize();
   requestAnimationFrame(frame);
-  // test hook
-  window.__walk = { set: (k, dist, tv) => { load(k); d = dist; if (tv != null) setTone(tv); }, hold: v => (v ? down() : up()), state: () => ({ d, ended, key: dream.key, tone: tone.t }) };
+
+  /* Slots: placeholders in the page. The view moves to the visible slot and plays its dream. */
+  const specs = new Map(); let nid = 0, host = null;
+  function slot(sp, opts) { const id = 'dw' + (++nid); specs.set(id, sp); return `<div class="dwslot${opts && opts.cls ? ' ' + opts.cls : ''}" data-dw="${id}"></div>`; }
+  function setSlot(el, sp) { if (!el.dataset.dw) el.dataset.dw = 'dw' + (++nid); const same = JSON.stringify(specs.get(el.dataset.dw)) === JSON.stringify(sp); specs.set(el.dataset.dw, sp); el.classList.add('dwslot'); if (host === el && !same) load(sp); }
+  function mount(el, sp) { host = el; el.appendChild(root); resize(); load(sp || specs.get(el.dataset.dw)); }
+  setInterval(() => {
+    if (host && host.isConnected && host.offsetParent !== null && root.parentNode === host) return;
+    const el = [...document.querySelectorAll('[data-dw]')].find(x => x.offsetParent !== null && specs.has(x.dataset.dw));
+    if (el) mount(el);
+  }, 400);
+
+  Object.assign(API, {
+    mount, slot, setSlot, load,
+    setTone, sceneFor,
+    sound(on) { S.on = on; if (on) audioStart(); if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); },
+    hold: v => (v ? down() : up()),
+    state: () => ({ d, ended, key: dream && dream.key, tone: tone.t, beats: beats.length }),
+    jump(dist) { d = dist; },
+    TONE_V, STOPS: STOPS.map(x => x.name)
+  });
+  window.DreamWalk = API;
 })();

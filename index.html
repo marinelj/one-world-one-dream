@@ -50,7 +50,7 @@ textarea{min-height:110px;resize:vertical}
 .dreambox textarea{border:0;border-radius:0;background:transparent;min-height:120px;outline:none}
 .dbar{padding:8px;border-top:1px solid var(--line);background:rgba(255,255,255,.02)}
 .kind{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;letter-spacing:.02em}
-.k-nightmare{background:rgba(255,90,90,.18);color:#ff9a9a}.k-lucid{background:rgba(63,213,200,.18);color:#6ff0e2}.k-vivid{background:rgba(255,207,90,.18);color:var(--gold)}.k-regular{background:rgba(170,185,255,.12);color:var(--dim)}
+.k-sunny{background:rgba(255,211,107,.18);color:#ffd36b}.k-dusk{background:rgba(255,154,108,.18);color:#ffb08a}.k-uncanny{background:rgba(200,224,106,.16);color:#d4ea8a}.k-eerie{background:rgba(255,58,58,.2);color:#ff8a8a}
 .chip.health{border-color:rgba(255,126,182,.5);color:var(--rose)}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .sw{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:0 0 14px var(--c)}
@@ -113,13 +113,6 @@ details[open] summary::after{content:" −"}
 .tn-flick{animation:flick .5s ease-in-out infinite alternate;transform-origin:center bottom;transform-box:fill-box}
 @keyframes flick{to{transform:scale(1.08,.94)}}
 .stage{display:block;width:100%;height:auto;aspect-ratio:36/22;border-radius:16px;border:1px solid var(--line);background:#0c1240}
-.film{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#0c1240;aspect-ratio:36/22}
-.film svg{display:block;width:100%;height:100%}
-.film .cap{position:absolute;left:10px;right:44px;bottom:8px;color:#fff;font-size:13px;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.8);background:rgba(10,12,40,.45);border-radius:10px;padding:4px 8px;opacity:0}
-.film .cap:empty{display:none}
-.film .cap.in{animation:capin .5s forwards}
-@keyframes capin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.filmbtn{position:absolute;right:8px;bottom:8px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(255,255,255,.85);color:#2a2350;font-size:11px;cursor:pointer}
 .host{display:flex;gap:10px;align-items:flex-end;margin:4px 0 12px}
 .bubble{position:relative;background:#fff6dc;color:#2a2350;border-radius:16px;padding:10px 12px;font-size:14px;line-height:1.4}
 .bubble::before{content:"";position:absolute;left:-7px;bottom:14px;border:7px solid transparent;border-right-color:#fff6dc;border-left:0}
@@ -169,7 +162,7 @@ details[open] summary::after{content:" −"}
     </div>
     <div class="row" style="margin-top:8px">
       <select id="fLang" aria-label="Language"><option value="">All languages</option></select>
-      <select id="fKind" aria-label="Dream type"><option value="">All dream types</option></select>
+      <select id="fTone" aria-label="Dream tone"><option value="">All tones</option></select>
       <label class="row" style="font-size:13px;color:var(--dim)"><input type="checkbox" id="fRec"> Recurring only</label>
     </div>
     <details style="margin-top:10px"><summary class="meta" style="font-size:13px">More filters: age, gender, job</summary>
@@ -189,8 +182,8 @@ details[open] summary::after{content:" −"}
     </div>
     <div class="meta" id="tagMsg" style="margin-top:6px">Only one line? Press "Dream it" and we write the full dream and fill the composer for you.</div>
     
-    <label class="f">Your dream, as a cartoon (changes as you pick)</label><div id="cStage"></div>
-    <div class="chips" id="cKind" style="margin-top:8px"></div>
+    <label class="f">Your dream walk (hold Space or the picture; it changes as you pick)</label><div id="cStage"></div>
+    <div class="chips" id="cTone" style="margin-top:8px"></div>
     <label class="f">Symbols</label><div class="chips" id="cSym"></div>
     <label class="f">Main colour of the dream</label><div class="swatches" id="cColor"></div>
     <label class="f">Who was there?</label><div class="chips" id="cFig"></div>
@@ -221,7 +214,7 @@ details[open] summary::after{content:" −"}
 <script src="js/kb.js"></script>
 <script src="js/phrases.js"></script>
 <script src="js/toons.js"></script>
-<script src="js/film.js"></script>
+<script src="js/walk.js"></script>
 <script src="js/store.js"></script>
 <script src="js/match.js"></script>
 <script src="js/globe.js"></script>

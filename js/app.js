@@ -1,6 +1,6 @@
 // One World, One Dream: UI wiring.
 {
-  const { KINDS, AGES, GENDERS, JOBS, COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH } = KB;
+  const { TONES, AGES, GENDERS, JOBS, COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH } = KB;
   const P = window.PHRASES;
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,8 +36,10 @@
   const LS_PROF = 'owod.profile';
   let profile = (() => { try { return JSON.parse(localStorage.getItem(LS_PROF)) || {}; } catch (e) { return {}; } })();
   const profLine = d => [d.age, d.gender, d.job].filter(Boolean).join(' · ');
-  const kindName = k => (KINDS.find(x => x.id === k) || KINDS[0]).name;
-  const kindBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(kindName(k))}</span>` : '';
+  const toneName = k => (TONES.find(x => x.id === k) || TONES[0]).name;
+  // The dream walk: first person, tone from the dream's tag, captions from its own sentences.
+  const walkSpec = (d, text) => { const t = Match.toneOf(d); return { symbols: d.symbols || [], tone: t, text, tag: toneName(t) }; };
+  const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
 
   // ---------- Data ----------
   let mock = [], all = [], byId = new Map(), lastQuery = null, current = null;
@@ -78,7 +80,7 @@
     const hs = Match.health(d);
     const sym0 = (d.symbols || [])[0];
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
-      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${kindBadge(d.kind)}</div>
+      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
       <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
     </div></div>`;
@@ -92,17 +94,17 @@
     const rs = [...new Set(mock.map(d => d.region))].sort();
     $('#fRegion').innerHTML = '<option value="">All regions</option>' + rs.map(r => `<option>${esc(r)}</option>`).join('');
     $('#fFeel').innerHTML = '<option value="">Any feeling</option>' + FEELINGS.map(f => `<option>${esc(f)}</option>`).join('');
-    $('#fKind').innerHTML = '<option value="">All dream types</option>' + KINDS.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
+    $('#fTone').innerHTML = '<option value="">All tones</option>' + TONES.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
     $('#fAge').innerHTML = '<option value="">Any age</option>' + AGES.map(a => `<option>${esc(a)}</option>`).join('');
     $('#fGender').innerHTML = '<option value="">Any gender</option>' + GENDERS.filter(g => g !== 'Prefer not to say').map(a => `<option>${esc(a)}</option>`).join('');
     $('#fJob').innerHTML = '<option value="">Any job</option>' + JOBS.map(a => `<option>${esc(a)}</option>`).join('');
     $('#fLang').innerHTML = '<option value="">All languages</option>' + P.LANGS.map(l => `<option value="${l}">${esc(P.LANG_NAMES[l])}</option>`).join('');
   }
   let qTimer = 0;
-  ['#q', '#fRegion', '#fFeel', '#fLang', '#fRec', '#fKind', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
+  ['#q', '#fRegion', '#fFeel', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
   function filtered() {
-    const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fKind').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
-    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || d.kind === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
+    const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
+    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
   }
   const TIPS = ['Hi, I\'m Snoozy! Every light on the Earth is a dream. Click one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the light threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
   let tipI = 0;
@@ -155,8 +157,8 @@
     Globe.setArcs(sim.map(x => [d, x.d, '#3fd5c8', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#ffcf5a', 1]).filter(a => a[0] && a[1])));
     $('#v-dream').innerHTML = `
       <button class="back" id="back">← Back</button>
-      ${Toons.film(d, s.text)}
-      <div class="meta" style="margin-top:10px"><span class="who">${Toons.avatar(d.author, 26)}<b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b></span>${profLine(d) ? ` · ${esc(profLine(d))}` : ''} ${kindBadge(d.kind)} · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
+      ${DreamWalk.slot(walkSpec(d, s.text))}
+      <div class="meta" style="margin-top:10px"><span class="who">${Toons.avatar(d.author, 26)}<b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b></span>${profLine(d) ? ` · ${esc(profLine(d))}` : ''} ${toneBadge(Match.toneOf(d))} · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
       <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
       ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
       ${s.need && readLang !== 'orig' ? `<p class="note" id="trLine">${sample ? 'Translating…' : `Written in ${esc(P.LANG_NAMES[d.lang] || d.lang)}. <a style="color:var(--teal)" href="https://translate.google.com/?sl=auto&tl=${esc(readLang)}&text=${encodeURIComponent(d.text.slice(0, 1500))}&op=translate">Translate</a>`}</p>` : ''}
@@ -200,8 +202,8 @@
   function whoStats(res) {
     if (res.length < 5) return '';
     const top = key => { const c = {}; res.forEach(x => { const v = x.d[key]; if (v && v !== 'Prefer not to say') c[v] = (c[v] || 0) + 1; }); const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? [e[0], Math.round(e[1] / res.length * 100)] : null; };
-    const a = top('age'), j = top('job'), k = top('kind');
-    const parts = [a && `${a[1]}% are aged <b style="color:var(--ink)">${esc(a[0])}</b>`, j && `the most common job is <b style="color:var(--ink)">${esc(j[0].toLowerCase())}</b>`, k && `${k[1]}% called it ${k[0] === 'regular' ? 'a <b style="color:var(--ink)">regular</b> dream' : 'a <b style="color:var(--ink)">' + esc(kindName(k[0]).toLowerCase()) + '</b>'}`].filter(Boolean);
+    const a = top('age'), j = top('job'), k = top('tone');
+    const parts = [a && `${a[1]}% are aged <b style="color:var(--ink)">${esc(a[0])}</b>`, j && `the most common job is <b style="color:var(--ink)">${esc(j[0].toLowerCase())}</b>`, k && `${k[1]}% gave it the <b style="color:var(--ink)">${esc(toneName(k[0]).toLowerCase())}</b> tone`].filter(Boolean);
     return parts.length ? `<p class="note">Among them, ${parts.join('; ')}.</p>` : '';
   }
   function showSame(d) {
@@ -220,18 +222,18 @@
       <p class="lead"><b class="big">${res.length}</b><br>dreamers in <b>${regionsHit}</b> countries had a dream like this. The threads on the globe connect you.</p>
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
       ${whoStats(res)}
-      <div class="card" style="border-color:rgba(255,207,90,.5)">${Toons.film(d, shown(d).text)}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
+      <div class="card" style="border-color:rgba(255,207,90,.5)">${DreamWalk.slot(walkSpec(d, shown(d).text))}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
       ${top.map(x => item(x.d, x.sc)).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>'}`;
   }
 
   // ---------- Composer ----------
-  const comp = { kind: '', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
+  const comp = { tone: '', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
   function chips(el, items, key, labelOf, single) {
     $(el).innerHTML = items.map(x => { const id = typeof x === 'string' ? x : x.id; const on = single ? comp[key] === id : comp[key].has(id); return `<button type="button" class="chip${key === 'symbols' ? ' sym' : ''}" aria-pressed="${on}" data-k="${key}" data-id="${esc(id)}">${esc(labelOf ? labelOf(x) : x)}</button>`; }).join('');
   }
   function renderComposer() {
-    chips('#cKind', KINDS, 'kind', k => k.name, true);
-    document.querySelectorAll('#cKind .chip').forEach(b => { b.classList.add('tag'); b.title = KINDS.find(k => k.id === b.dataset.id).hint; });
+    chips('#cTone', TONES, 'tone', k => k.name, true);
+    document.querySelectorAll('#cTone .chip').forEach(b => { b.classList.add('tag'); b.title = TONES.find(k => k.id === b.dataset.id).hint; });
     chips('#cSym', SYMBOLS, 'symbols', s => s.name);
     document.querySelectorAll('#cSym .chip').forEach(b => b.insertAdjacentHTML('afterbegin', Toons.dreamling(b.dataset.id, 22, { still: true })));
     renderStage();
@@ -240,19 +242,19 @@
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
-  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; $('#cStage').innerHTML = Toons.film({ kind: comp.kind, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', color: comp.color }, $('#cText').value); }
+  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; DreamWalk.setSlot($('#cStage'), walkSpec({ tone: comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] }), symbols: [...comp.symbols] }, $('#cText').value)); }
   let capTimer = 0;
   $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(renderStage, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
-    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'kind') comp.kind = comp.kind === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'kind') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
+    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
     if (e.target.id === 'editProf') { e.preventDefault(); show('me'); return; }
     const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); renderStage(); }
   });
   function applyTags(t) {
     for (const k of ['symbols', 'figures', 'objects', 'feelings']) (t[k] || []).forEach(x => comp[k].add(x));
     if (t.weather && WEATHER.includes(t.weather)) comp.weather = t.weather;
-    if (t.kind && KINDS.some(k => k.id === t.kind)) comp.kind = t.kind;
+    if (t.tone && TONES.some(k => k.id === t.tone)) comp.tone = t.tone;
     if (t.color && COLORS.some(c => c.id === t.color)) comp.color = t.color;
     if (!t.color && comp.feelings.size) { const f = [...comp.feelings][0]; comp.color = { fear: 'crimson', calm: 'teal', joy: 'gold', awe: 'violet', love: 'rose', sadness: 'indigo', anxiety: 'orange' }[f] || comp.color; }
     renderComposer();
@@ -278,11 +280,11 @@
     try {
       if (sample) {
         msg.textContent = 'Claude is dreaming it…';
-        const prompt = `Someone summarised their real night dream in one sentence. If it is short, expand it into a vivid first-person dream description of 4 to 6 sentences, in the same language as the sentence. Stay true to the sentence: add sensory details (colours, light, sounds, who was there, how it felt) but no new major events, and no interpretation. If it is already a full description, return it unchanged. Then fill in a dream composer using only these exact values.\nkind: ${KINDS.map(k => k.id).join(', ')}\nsymbols: ${SYMBOLS.map(s => s.id).join(', ')}\nfigures: ${FIGURES.join(', ')}\nobjects: ${OBJECTS.join(', ')}\nfeelings: ${FEELINGS.join(', ')}\nweather: ${WEATHER.join(', ')}\ncolor: ${COLORS.map(c => c.id).join(', ')}\nReply with JSON only: {"text":"","kind":"","symbols":[],"figures":[],"objects":[],"feelings":[],"weather":"","color":""}\n\n<sentence>${line}</sentence>`;
+        const prompt = `Someone summarised their real night dream in one sentence. If it is short, expand it into a vivid first-person dream description of 4 to 6 sentences, in the same language as the sentence. Stay true to the sentence: add sensory details (colours, light, sounds, who was there, how it felt) but no new major events, and no interpretation. If it is already a full description, return it unchanged. Then fill in a dream composer using only these exact values.\ntone (sunny = bright and happy, dusk = soft or sad, uncanny = strange and wrong, eerie = scary nightmare): ${TONES.map(k => k.id).join(', ')}\nsymbols: ${SYMBOLS.map(s => s.id).join(', ')}\nfigures: ${FIGURES.join(', ')}\nobjects: ${OBJECTS.join(', ')}\nfeelings: ${FEELINGS.join(', ')}\nweather: ${WEATHER.join(', ')}\ncolor: ${COLORS.map(c => c.id).join(', ')}\nReply with JSON only: {"text":"","tone":"","symbols":[],"figures":[],"objects":[],"feelings":[],"weather":"","color":""}\n\n<sentence>${line}</sentence>`;
         const r = await sample.json(prompt, { modelTier: 'default' });
         if (!r || !r.text) throw new Error('empty');
         $('#cText').value = String(r.text).slice(0, 1200);
-        if (KINDS.some(k => k.id === r.kind)) comp.kind = r.kind;
+        if (TONES.some(k => k.id === r.tone)) comp.tone = r.tone;
         for (const k of ['symbols', 'figures', 'objects', 'feelings']) comp[k].clear();
         applyTags({ symbols: (r.symbols || []).filter(x => SYMBOLS.some(s => s.id === x)), figures: (r.figures || []).filter(x => FIGURES.includes(x)), objects: (r.objects || []).filter(x => OBJECTS.includes(x)), feelings: (r.feelings || []).filter(x => FEELINGS.includes(x)), weather: r.weather, color: r.color });
         msg.textContent = 'Here is your dream. Change anything that is not right, then release it.';
@@ -330,13 +332,13 @@
     const signals = [...comp.signals]; if (count > 1 && !signals.includes('recurring')) signals.push('recurring');
     const langGuess = /[぀-ヿ]/.test(text) ? 'ja' : /[一-鿿]/.test(text) ? 'zh' : /[؀-ۿ]/.test(text) ? 'ar' : /[ऀ-ॿ]/.test(text) ? 'hi' : /[Ѐ-ӿ]/.test(text) ? 'ru' : latinLang(text);
     const d = { text, lang: langGuess, city: c.city, country: c.country, region: c.region, lat: +(c.lat + (Math.random() - .5) * .3).toFixed(2), lon: +(c.lon + (Math.random() - .5) * .3).toFixed(2),
-      kind: comp.kind, age: profile.age || '', gender: profile.gender || '', job: profile.job || '',
+      tone: comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals], symbols: [...comp.symbols] }), age: profile.age || '', gender: profile.gender || '', job: profile.job || '',
       color: comp.color, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', signals, count, likes: 0 };
     $('#post').disabled = true;
     try {
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
-      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.kind = ''; renderComposer();
+      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer();
       const wait = Date.now();
       const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();

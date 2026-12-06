@@ -31,11 +31,12 @@
   ];
 
   // Symbol keywords across languages, used for auto-tagging free text.
-  const KINDS = [
-    { id: 'regular', name: 'Regular', hint: 'an everyday dream' },
-    { id: 'vivid', name: 'Vivid', hint: 'very real, bright, detailed' },
-    { id: 'lucid', name: 'Lucid', hint: 'I knew I was dreaming' },
-    { id: 'nightmare', name: 'Nightmare', hint: 'scary, woke me up' }
+  // The dream's tone is its tag. It also sets the look of its dream walk (0 = sunny, 1 = eerie).
+  const TONES = [
+    { id: 'sunny', name: 'Sunny', hint: 'bright, warm, light', v: 0, hex: '#ffd36b' },
+    { id: 'dusk', name: 'Dusk', hint: 'soft, dreamy, a little sad', v: 1 / 3, hex: '#ff9a6c' },
+    { id: 'uncanny', name: 'Uncanny', hint: 'grey and strange, something is wrong', v: 2 / 3, hex: '#c8e06a' },
+    { id: 'eerie', name: 'Eerie', hint: 'dark and scary, a nightmare', v: 1, hex: '#ff3a3a' }
   ];
   const AGES = ['Under 18', '18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
   const GENDERS = ['Woman', 'Man', 'Non-binary', 'Prefer not to say'];
@@ -250,6 +251,6 @@
       act: 'Do not stop a medicine on your own. Ask the doctor or pharmacist who prescribed it.' }
   ];
 
-  root.KB = { KINDS, AGES, GENDERS, JOBS, COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH };
+  root.KB = { TONES, AGES, GENDERS, JOBS, COLORS, FIGURES, OBJECTS, FEELINGS, WEATHER, SIGNALS, SYMBOLS, TRADITIONS, HEALTH };
   if (typeof module !== 'undefined') module.exports = root.KB;
 })(typeof window !== 'undefined' ? window : globalThis);

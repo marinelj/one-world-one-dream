@@ -3,6 +3,19 @@
   const { SYMBOLS, FIGURES, OBJECTS, FEELINGS, HEALTH } = window.KB;
 
   // Find symbols (any language) and simple English figures/objects/feelings in free text.
+  // The tone is the dream's tag. Older dreams carry a type (nightmare, lucid, vivid, regular): map it,
+  // otherwise read it from feelings and signals. With soft = true, return '' when nothing points anywhere.
+  function toneOf(d, soft) {
+    if (d.tone) return d.tone;
+    const k = d.kind, f = d.feelings || [], sg = d.signals || [];
+    if (k === 'nightmare' || sg.includes('paralysis') || sg.includes('breath')) return 'eerie';
+    if (f.includes('fear') || f.includes('anger')) return 'eerie';
+    if (f.includes('anxiety') || f.includes('confusion') || f.includes('shame')) return 'uncanny';
+    if (f.includes('sadness') || f.includes('longing')) return 'dusk';
+    if (k === 'lucid' || f.includes('joy') || f.includes('love') || f.includes('awe') || f.includes('calm') || f.includes('relief')) return 'sunny';
+    if (k === 'vivid') return 'dusk';
+    return soft ? '' : 'dusk';
+  }
   function tag(text) {
     const t = ' ' + text.toLowerCase().replace(/\b(falling|fell|fall|fallen) out\b/g, 'loose') + ' ';
     const has = w => /[a-z]/.test(w) ? new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\']/g, '\\$&')).test(t) : t.includes(w);
@@ -14,10 +27,11 @@
     const figures = FIGURES.filter(f => has(f) || (f === 'mother' && /\b(mom|mum|mama)\b|妈|madre|mère|mãe|أمي|माँ|мама/.test(t)) || (f === 'father' && /\b(dad|papa)\b|爸|padre|père|pai|أبي|पिता|папа/.test(t)) || (f === 'deceased relative' && symbols.includes('deceased')));
     const objects = OBJECTS.filter(o => has(o));
     const feelings = FEELINGS.filter(f => has(f) || (f === 'fear' && /\b(scared|afraid|terrified|panic)\b|害怕|怕|miedo|peur|medo|خوف|डर|страх/.test(t)) || (f === 'joy' && /\b(happy|free)\b|开心|feliz|heureux/.test(t)) || (f === 'calm' && /\b(peaceful|quiet)\b|平静|tranquil|calme/.test(t)));
-    const kind = /lucid|knew (that )?i was dreaming|reali[sz]ed (that )?i was dreaming|清醒梦|知道自己在做梦|sabía que estaba soñando|je savais que je rêvais|sabia que estava sonhando|明晰夢|夢だと気づ|осознанн|знал, что сплю/.test(t) ? 'lucid'
+    const lucidOrNight = /lucid|knew (that )?i was dreaming|reali[sz]ed (that )?i was dreaming|清醒梦|知道自己在做梦|sabía que estaba soñando|je savais que je rêvais|sabia que estava sonhando|明晰夢|夢だと気づ|осознанн|знал, что сплю/.test(t) ? 'lucid'
       : /nightmare|噩梦|恶梦|pesadilla|cauchemar|pesadelo|كابوس|दुःस्वप्न|बुरा सपना|悪夢|кошмар|ndoto mbaya|terrif|screaming/.test(t) ? 'nightmare'
       : /vivid|so real|felt real|很真实|特别真实|muy real|si réel|tão real|リアル|как наяву/.test(t) ? 'vivid' : '';
-    return { symbols, figures, objects, feelings, kind };
+    const tone = lucidOrNight === 'nightmare' ? 'eerie' : toneOf({ feelings, symbols, kind: lucidOrNight }, true);
+    return { symbols, figures, objects, feelings, tone };
   }
 
   // Word tokens for text similarity; CJK uses character pairs.
@@ -43,7 +57,7 @@
     const A = features(a), B = features(b);
     const sym = jac(A.sym, B.sym);
     const s = 0.55 * sym + 0.12 * jac(A.feel, B.feel) + 0.08 * jac(A.obj, B.obj) + 0.07 * jac(A.fig, B.fig) + 0.06 * jac(A.sig, B.sig) + 0.12 * Math.min(1, jac(A.tok, B.tok) * 3);
-    return Math.min(1, s * (a.weather && a.weather === b.weather ? 1.04 : 1) * (a.kind && a.kind === b.kind ? 1.05 : 1));
+    return Math.min(1, s * (a.weather && a.weather === b.weather ? 1.04 : 1) * (toneOf(a) === toneOf(b) ? 1.05 : 1));
   }
 
   function rank(query, list, opts = {}) {
@@ -71,5 +85,5 @@
     });
   }
 
-  window.Match = { tag, similarity, rank, health, tokens };
+  window.Match = { tag, similarity, rank, health, tokens, toneOf };
 })();
