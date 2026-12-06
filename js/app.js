@@ -38,7 +38,25 @@
   const profLine = d => [d.age, d.gender, d.job].filter(Boolean).join(' · ');
   const toneName = k => (TONES.find(x => x.id === k) || TONES[0]).name;
   // The dream walk: first person, tone from the dream's tag, captions from its own sentences.
-  const walkSpec = (d, text) => { const t = Match.toneOf(d); return { symbols: d.symbols || [], tone: t, text, tag: toneName(t) }; };
+  // Sample dreams have an exact script from their phrase parts; posted dreams carry the script Claude
+  // wrote for them; anything else is read locally from the text.
+  const walkSpec = (d, text) => {
+    const t = Match.toneOf(d), base = { tone: t, tag: toneName(t), text };
+    if (d.p) { const lang = readLang !== 'orig' && P.assemble(d.p, readLang) ? readLang : d.lang; const sc = DreamScript.fromMock(d.p, lang, P); return Object.assign(base, { script: sc, captions: sc.captions }); }
+    const caps = DreamScript.splitSentences(text);
+    const sc = (d.script && d.script.beats && d.script) || scriptCache.get(text) || DreamScript.readText(text);
+    return Object.assign(base, { script: sc, captions: caps });
+  };
+  const scriptCache = new Map(), scriptWait = new Map();
+  // Ask Claude to turn the description into a scene script (once per text).
+  function buildScript(text) {
+    if (!sample || !text || text.trim().length < 12) return Promise.resolve(null);
+    if (scriptCache.has(text)) return Promise.resolve(scriptCache.get(text));
+    if (scriptWait.has(text)) return scriptWait.get(text);
+    const n = DreamScript.splitSentences(text).length;
+    const pr = sample.json(DreamScript.prompt(text), { modelTier: 'default' }).then(r => { const sc = DreamScript.clean(r, n); if (sc) scriptCache.set(text, sc); scriptWait.delete(text); return sc; }).catch(() => { scriptWait.delete(text); return null; });
+    scriptWait.set(text, pr); return pr;
+  }
   const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
 
   // ---------- Data ----------
@@ -195,6 +213,7 @@
     if ($('#msgGo')) $('#msgGo').onclick = guard(async () => { const t = $('#msgTxt').value.trim(); const bad = check(t); if (bad) return err(bad); if (t) { await Store.message(d, t); $('#msgBox').innerHTML = '<p class="lead">Message sent.</p>'; } });
     if ($('#again')) $('#again').onclick = guard(async () => { await Store.bumpCount(S.dreams.find(x => x.id === d.id)); });
     if ($('#cmGo')) $('#cmGo').onclick = guard(async () => { const t = $('#cmTxt').value.trim(); const bad = check(t); if (bad) return err(bad); if (t) await Store.comment(d.id, t); });
+    if (!d.p && !(d.script && d.script.beats) && sample && !scriptCache.has(s.text)) buildScript(s.text).then(sc => { const el = $('#v-dream .dwslot'); if (sc && current === d && el) DreamWalk.setSlot(el, walkSpec(d, s.text)); });
     if (s.need && sample && readLang !== 'orig') translate(d).then(t => { if (current === d && t) renderDream(); }).catch(() => { const l = $('#trLine'); if (l) l.textContent = 'Translation is not available right now.'; });
   }
 
@@ -244,9 +263,17 @@
   }
   function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const tone = comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
     document.querySelectorAll('#cTone .chip').forEach(b => { const auto = !comp.tone && b.dataset.id === tone; b.classList.toggle('auto', auto); b.title = auto ? 'Picked for you from your feelings. Tap a tone to choose it yourself.' : TONES.find(k => k.id === b.dataset.id).hint; });
-    DreamWalk.setSlot($('#cStage'), walkSpec({ tone, symbols: [...comp.symbols] }, $('#cText').value)); }
+    const text = $('#cText').value.trim();
+    let spec;
+    if (text) spec = walkSpec({ tone, symbols: [...comp.symbols] }, text);
+    else if (comp.symbols.size) { const sc = DreamScript.fromMock({ s: [...comp.symbols].slice(0, 2), open: -1 }, 'en', P); spec = { tone, tag: toneName(tone), script: sc, captions: sc.captions }; }
+    else spec = { tone, tag: toneName(tone), script: { beats: [{ s: [0, 0], place: 'field', time: 'night', weather: 'clear', event: 'walk', people: [], things: [] }] }, captions: ['Write your dream above, and it will be built here.'] };
+    DreamWalk.setSlot($('#cStage'), spec);
+    const st = $('#walkMsg'); if (st) st.textContent = !text ? '' : scriptCache.has(text) ? 'Built from your words by Claude: every moment, in order.' : scriptWait.has(text) ? 'Claude is reading your dream to build each moment…' : sample ? '' : 'Quick version, read from your words. Claude can build a closer one when it is available.';
+  }
+  function scheduleScript() { const text = $('#cText').value.trim(); if (!sample || text.length < 12 || scriptCache.has(text)) return; clearTimeout(scheduleScript.t); scheduleScript.t = setTimeout(() => { if ($('#cText').value.trim() !== text) return; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); }, 1600); }
   let capTimer = 0;
-  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(renderStage, 900); });
+  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(() => { renderStage(); scheduleScript(); }, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
     if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
@@ -290,6 +317,7 @@
         for (const k of ['symbols', 'figures', 'objects', 'feelings']) comp[k].clear();
         applyTags({ symbols: (r.symbols || []).filter(x => SYMBOLS.some(s => s.id === x)), figures: (r.figures || []).filter(x => FIGURES.includes(x)), objects: (r.objects || []).filter(x => OBJECTS.includes(x)), feelings: (r.feelings || []).filter(x => FEELINGS.includes(x)), weather: r.weather, color: r.color });
         msg.textContent = 'Here is your dream. Change anything that is not right, then release it.';
+        scheduleScript();
       } else {
         const t = Match.tag(line);
         const lang = /[\u3040-\u30ff]/.test(line) ? 'ja' : /[\u4e00-\u9fff]/.test(line) ? 'zh' : /[\u0600-\u06ff]/.test(line) ? 'ar' : /[\u0900-\u097f]/.test(line) ? 'hi' : /[\u0400-\u04ff]/.test(line) ? 'ru' : (P.LANGS.includes(readLang) ? readLang : 'en');
@@ -338,6 +366,7 @@
       color: comp.color, symbols: [...comp.symbols], figures: [...comp.figures], objects: [...comp.objects], feelings: [...comp.feelings], weather: comp.weather || 'night', signals, count, likes: 0 };
     $('#post').disabled = true;
     try {
+      d.script = scriptCache.get(text) || (await buildScript(text)) || DreamScript.readText(text);
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
       $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer();

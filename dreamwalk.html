@@ -64,7 +64,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <button class="dream" data-k="chase">The chase</button>
     <button class="dream" data-k="teeth">Teeth</button>
     <button class="dream" data-k="fly">Flying</button>
-    <button class="dream" data-k="path">Water, fire, fall</button>
+    <button class="dream" data-k="path">Grandmother, then falling</button>
   </div>
     <button id="sound" aria-pressed="false">Sound off</button>
 </div>
@@ -77,7 +77,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <p><b>One button.</b> Hold Space (or hold the screen) to go forward. Let go to stop.</p>
     <p><b>Tone drives everything.</b> Sky, fog, light, colour, grain, vignette and sound all follow the slider.</p>
     <p><b>Nightmares are unfiltered.</b> Blood, teeth and jump scares stay in.</p>
-    <p><b>Any dream.</b> Chase, teeth and flying have their own scenes. Every other dream walks a path where each symbol becomes a scene.</p>
+    <p><b>Built from the words.</b> Each moment of the dream, in order, becomes a place with its people, things and event.</p>
+    <label for="own" style="display:block;margin-top:8px"><b>Try your own dream</b></label>
+    <textarea id="own" rows="4" style="width:100%;margin-top:4px;background:rgba(0,0,0,.35);color:inherit;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit">I was at my sister's wedding in a white church. My teeth started falling out and everyone stared at me. Then I ran outside into the rain.</textarea>
+    <button id="ownGo" style="margin-top:6px;border:1px solid var(--line)">Walk this dream</button>
   </div>
 </details>
 
@@ -94,20 +97,25 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 
 
 <script src="js/three.min.js"></script>
+<script src="js/phrases.js"></script>
+<script src="js/script.js"></script>
 <script src="js/walk.js"></script>
 <script>
 (function () {
   const W = DreamWalk, $ = s => document.querySelector(s);
-  const DEMO = { chase: { scene: 'chase' }, teeth: { scene: 'teeth' }, fly: { scene: 'fly' }, path: { scene: 'path', symbols: ['water', 'fire', 'falling'], tone: 'uncanny' } };
+  const mock = (s, tone) => { const sc = DreamScript.fromMock({ s, open: -1 }, 'en', PHRASES); return { script: sc, captions: sc.captions, tone }; };
+  const DEMO = { chase: mock(['chase'], .86), teeth: mock(['teeth'], .68), fly: mock(['flying'], .08), path: mock(['deceased', 'falling'], .4) };
+  DEMO.own = () => { const t = $('#own').value.trim(); return { script: DreamScript.readText(t), captions: DreamScript.splitSentences(t), tone: $('#tone').value / 100 }; };
   let key = new URLSearchParams(location.search).get('d'); if (!DEMO[key]) key = 'chase';
   W.on.tone = (v, name) => { $('#tone').value = Math.round(v * 100); $('#toneName').textContent = name; document.documentElement.style.setProperty('--acc', getComputedStyle(document.querySelector('.dw')).getPropertyValue('--dw-acc')); document.querySelectorAll('.preset').forEach(b => b.setAttribute('aria-pressed', b.textContent === name)); };
-  W.on.load = (k, dream, beats) => { $('#beats').innerHTML = beats.map((b, i) => `<li data-i="${i}"><b>${i + 1}. ${b.cap}</b>${b.note ? `<span>${b.note}</span>` : ''}</li>`).join(''); };
+  W.on.load = (k, dream, beats) => { const segs = W.state().segs || ''; $('#beats').innerHTML = beats.map((b, i) => `<li data-i="${i}"><b>${i + 1}. ${b.cap.replace(/</g, '&lt;')}</b></li>`).join('') + `<li style="opacity:.8"><span>Scenes: ${segs.replace(/</g, '&lt;')}</span></li>`; };
   W.on.beat = i => document.querySelectorAll('#beats li').forEach(li => li.classList.toggle('now', +li.dataset.i === i));
-  function go(k) { key = k; W.mount($('#stage'), DEMO[k]); document.querySelectorAll('.dream').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); }
+  function go(k) { key = k; W.mount($('#stage'), typeof DEMO[k] === 'function' ? DEMO[k]() : DEMO[k]); document.querySelectorAll('.dream').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); }
   document.querySelectorAll('.dream').forEach(b => b.addEventListener('click', () => { go(b.dataset.k); b.blur(); }));
   $('#tone').addEventListener('input', () => W.setTone($('#tone').value / 100));
   document.querySelectorAll('.preset').forEach((b, i) => b.addEventListener('click', () => { W.setTone(i / 3); b.blur(); }));
   $('#sound').addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; W.sound(on); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Sound on' : 'Sound off'; e.currentTarget.blur(); });
+  $('#ownGo').addEventListener('click', e => { go('own'); e.currentTarget.blur(); });
   go(key);
   window.__walk = { set: (k, dist, tv) => { go(k); W.jump(dist); if (tv != null) W.setTone(tv); }, hold: W.hold, state: W.state };
 })();
