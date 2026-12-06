@@ -42,3 +42,10 @@ Opened like this, your dreams, likes and comments are saved in your browser only
 ## Next ideas
 
 Dream diorama ("dive into" a dream as a small 3D scene), a time slider to replay the world's dreams, moderation queue and reports, and sign-in for dreams across devices.
+
+## Dream walk (storyboard v2)
+
+`dreamwalk.html` + `js/walk.js` is a playable first-person storyboard for the dream films:
+you are the camera (the dreamer never appears), one input (hold Space or the screen) moves you forward,
+and a tone slider (Sunny, Dusk, Uncanny, Eerie) drives sky, fog, light, colour grading, grain and sound.
+Three dreams: The chase, Teeth, Flying. Nightmares include blood and jump scares.
