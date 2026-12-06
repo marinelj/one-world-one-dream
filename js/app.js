@@ -242,7 +242,9 @@
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
-  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; DreamWalk.setSlot($('#cStage'), walkSpec({ tone: comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] }), symbols: [...comp.symbols] }, $('#cText').value)); }
+  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const tone = comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
+    document.querySelectorAll('#cTone .chip').forEach(b => { const auto = !comp.tone && b.dataset.id === tone; b.classList.toggle('auto', auto); b.title = auto ? 'Picked for you from your feelings. Tap a tone to choose it yourself.' : TONES.find(k => k.id === b.dataset.id).hint; });
+    DreamWalk.setSlot($('#cStage'), walkSpec({ tone, symbols: [...comp.symbols] }, $('#cText').value)); }
   let capTimer = 0;
   $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(renderStage, 900); });
   $('#v-share').addEventListener('click', e => {

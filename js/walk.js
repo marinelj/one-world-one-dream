@@ -33,7 +33,7 @@
   }
 
   /* ---------- Renderer, post grading ---------- */
-  const CSS = `.dw{position:relative;width:100%;height:100%;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;border-radius:inherit}
+  const CSS = `.dw{container-type:size;position:relative;width:100%;height:100%;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;border-radius:inherit}
 .dw canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .dw .dw-c{touch-action:none;cursor:pointer}
 .dw .dw-ov{pointer-events:none}
@@ -54,6 +54,7 @@
 .dw-tag:empty{display:none}
 .dw .touch{display:none}
 @media (pointer:coarse){.dw .touch{display:inline}.dw .keys{display:none}}
+@container (max-width:560px){.dw-hint p{display:none}.dw-hint kbd{padding:4px 26px;margin:0}.dw-hint{top:42%}}
 @media (prefers-reduced-motion:reduce){.dw-cap.on{animation:none;opacity:1;transform:translate(-50%,0)}}
 .dwslot{position:relative;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#05060f;border:1px solid rgba(255,255,255,.12)}
 .dwslot .dw-poster{position:absolute;inset:0;display:grid;place-items:center;border:0;color:#fff;font:500 15px Outfit,system-ui,sans-serif;cursor:pointer;width:100%}`;
@@ -275,7 +276,7 @@
     return {
       key: 'chase', title: 'The chase', kind: 'Nightmare', tone: .86, length: L, group: g, speed: 3.6,
       beats: [
-        { at: 0, cap: 'A long hallway. Something is behind you.', note: 'Hold Space to walk. If you stop, it comes closer. Watch its shadow on the floor.' },
+        { at: 0, sym: 'chase', cap: 'A long hallway. Something is behind you.', note: 'Hold Space to walk. If you stop, it comes closer. Watch its shadow on the floor.' },
         { at: 18, cap: 'Hand prints on the walls. A trail leads on.', note: 'Blood trail pulls the eye forward; prints get thicker deeper in.' },
         { at: 48, cap: 'The lights fail. The doors breathe.', note: 'Lamps flicker with how close it is. Doors open by themselves. A figure crosses far ahead.' },
         { at: 80, cap: 'A door at the end. Almost there.', note: 'Heartbeat rises; the shadow runs past your feet.' },
@@ -384,7 +385,7 @@
       key: 'teeth', title: 'Teeth falling out', kind: 'Nightmare', tone: .68, length: L, group: g, speed: 2.4,
       beats: [
         { at: 0, cap: 'A clean bathroom. Your mouth feels loose.', note: 'Bright, quiet, too clean. A drip, a buzz from the lamp.' },
-        { at: 10, cap: 'Click. A tooth hits the floor.', note: 'One tooth drops out of your view and bounces on the tiles.' },
+        { at: 10, sym: 'teeth', cap: 'Click. A tooth hits the floor.', note: 'One tooth drops out of your view and bounces on the tiles.' },
         { at: 22, cap: 'More fall. You cannot stop them.', note: 'Every few steps, teeth and blood fall from you. Blood runs down the screen edges.' },
         { at: 38, cap: 'The sink is full of them.', note: 'The basin is full of teeth and blood.' },
         { at: 48, cap: 'The mirror is empty. Then it is not.', note: 'No one in the mirror, then a figure behind you and writing in blood. The glass cracks. Wake.' }
@@ -457,7 +458,7 @@
       beats: [
         { at: 0, cap: 'A meadow. The wind pushes you on.', note: 'Open sky, a path to a cliff edge. Easy, warm.' },
         { at: EDGE - 6, cap: 'The ground ends.', note: 'The path stops at the edge. You keep going.' },
-        { at: EDGE + 2, cap: 'You drop. Then you fly.', note: 'A short fall, stomach drop, then you rise; holding Space now means climbing.' },
+        { at: EDGE + 2, sym: 'flying', cap: 'You drop. Then you fly.', note: 'A short fall, stomach drop, then you rise; holding Space now means climbing.' },
         { at: 72, cap: 'Birds join you.', note: 'A flock flies around you and copies your speed.' },
         { at: 100, cap: 'Up through the clouds.', note: 'Burst through the cloud layer.' },
         { at: 126, cap: 'Above everything.', note: 'The sun fills the view (in Eerie tone it is a black sun). White out, wake.' }
@@ -713,7 +714,7 @@
     let wakeT = -1;
     return {
       key: 'path', title: 'Dream path', kind: '', tone: .4, length: L, group: g, speed: 4,
-      beats: [{ at: 0, cap: 'A path in the dark. You walk.' }].concat(parts.map((p, i) => ({ at: Math.max(1, start + i * GAP - 8), cap: p.cap }))),
+      beats: [{ at: 0, cap: 'A path in the dark. You walk.' }].concat(parts.map((p, i) => ({ at: Math.max(1, start + i * GAP - 8), cap: p.cap, sym: ids[i] }))),
       update(s) {
         gm.color.copy(C(0x6fae4a)).lerp(s.tone.gnd, .25 + .75 * s.tone.t); pm.color.copy(C(0x9a8662)).lerp(s.tone.gnd, .2 + .6 * s.tone.t); rm.color.copy(C(0x77706a)).lerp(s.tone.gnd, s.tone.t * .7);
         for (const p of parts) { const r = p.update(s); if (r && r.wake) return r; }
@@ -735,6 +736,21 @@
     return String(text || '').replace(/\s+/g, ' ').split(/(?<=[.!?。！？])\s*/).map(x => x.trim()).filter(x => x.length > 1).map(x => x.length > 150 ? x.slice(0, 147) + '…' : x).slice(0, 8);
   }
 
+  // Put each sentence of the dream where its scene happens: a sentence that names a symbol
+  // shows just before that symbol's set piece; the others keep their order in between.
+  function placeCaptions(caps, dream) {
+    const KBS = (window.KB && KB.SYMBOLS) || [], L = dream.length * .9, step = L / caps.length, out = [];
+    let pos = 0;
+    caps.forEach((c, i) => {
+      const low = c.toLowerCase();
+      const b = dream.beats.find(b => b.sym && b.at >= pos && (KBS.find(x => x.id === b.sym) || { kw: [] }).kw.some(k => low.includes(String(k).toLowerCase())));
+      let at = b ? Math.max(0, b.at - 2) : (i === 0 ? 0 : pos + Math.min(step, 10));
+      if (out.length) at = Math.max(at, out[out.length - 1].at + 4);
+      at = Math.min(at, L); out.push({ at, cap: c }); pos = at;
+    });
+    return out;
+  }
+
   /* ---------- Engine state, loop and API ---------- */
   const capEl = q('.dw-cap'), hintEl = q('.dw-hint'), wakeEl = q('.dw-wake'), barEl = q('.dw-bar i'), tagEl = q('.dw-tag');
   let tone = toneAt(.5), dream = null, spec = null, d = 0, speed = 0, held = false, time = 0, beatIdx = -1, ended = false, beats = [];
@@ -752,7 +768,7 @@
     const tv = spec.tone == null ? dream.tone : typeof spec.tone === 'number' ? spec.tone : (TONE_V[spec.tone] != null ? TONE_V[spec.tone] : dream.tone);
     setTone(tv);
     const caps = spec.text ? sentences(spec.text) : [];
-    beats = caps.length ? caps.map((c, i) => ({ at: dream.length * .88 * i / caps.length, cap: c })) : dream.beats.map(b => Object.assign({}, b));
+    beats = caps.length ? placeCaptions(caps, dream) : dream.beats.map(b => Object.assign({}, b));
     tagEl.textContent = spec.tag || '';
     wakeEl.hidden = true; capEl.classList.remove('on'); barEl.style.width = '0%'; hintEl.hidden = false;
     if (API.on.load) API.on.load(key, dream, beats);
