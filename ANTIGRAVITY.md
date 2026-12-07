@@ -55,7 +55,7 @@ Make seamless 1024² sets (albedo, normal, rough) for these, photo-real with sof
 `grass` (meadow grass seen from above), `dirt_path`, `sand_beach`, `asphalt_wet`, `cobblestone`, `stone_wall_church` (pale limestone blocks), `flagstone_floor`, `wood_floor`, `plaster_wall`, `tile_bathroom`, `bark_oak`, `bark_pine`.
 Hint for the fal prompt: "seamless tileable PBR texture, top-down, <material>, even lighting, no shadows, 4k detail". Then make the normal and roughness maps from the albedo in Blender, or with any tool you like.
 
-### T2 · Trees and plants (Blender) — `todo`
+### T2 · Trees and plants (Blender) — `doing`
 `tree_oak_1`, `tree_oak_2`, `tree_pine_1`, `tree_pine_2`, `tree_birch_1`, `bush_1`, and `grass_clump` (≤ 300 tris, alpha cards). Leaves should be alpha-tested cards with a leaf texture. Each tree also needs a gentle sway (vertex colour R = how much it bends), so the game can animate wind.
 
 ### T3 · People (Blender) — `todo`
