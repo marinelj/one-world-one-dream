@@ -386,7 +386,7 @@
   function loadModels() {
     if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), ids = ['tree_oak_1', 'tree_oak_2', 'tree_pine_1', 'tree_pine_2', 'tree_birch_1', 'bush_1'].concat(USE_CLUMPS ? ['grass_clump'] : []); let n = 0;
     const done = () => { if (++n < ids.length) return; modelsReady = true; window.__dwq && (window.__dwq.models = Object.keys(MODELS)); if (dream && d < 3) load(spec); };
-    ids.forEach(id => L.load(modelBase + id + '.glb', gl => { const parts = []; gl.scene.updateMatrixWorld(true); gl.scene.traverse(o => { if (o.isMesh) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingSphere(); windify(o.material, id === 'grass_clump' ? .1 : id === 'bush_1' ? .08 : .28); parts.push({ geo, mat: o.material }); } }); if (parts.length) MODELS[id] = parts; done(); }, undefined, done));
+    ids.forEach(id => L.load((window.DW_MODELS && window.DW_MODELS[id]) || modelBase + id + '.glb', gl => { const parts = []; gl.scene.updateMatrixWorld(true); gl.scene.traverse(o => { if (o.isMesh) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingSphere(); windify(o.material, id === 'grass_clump' ? .1 : id === 'bush_1' ? .08 : .28); parts.push({ geo, mat: o.material }); } }); if (parts.length) MODELS[id] = parts; done(); }, undefined, done));
   }
   const modelFor = kind => { const ids = (MODEL_OF[kind] || []).filter(i => MODELS[i]); return ids.length ? pick(ids) : null; };
   // grass: thousands of instanced tufts that sway in the wind
