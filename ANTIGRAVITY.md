@@ -65,7 +65,7 @@ Also make `faceless`: the same body with a smooth blank face. It is used in nigh
 ### T4 · Places and props (Blender) — `done`
 `house_1`, `house_2` (small suburban houses whose windows have an emissive material named `Window`), `street_lamp` (emissive `Bulb`), `church_pew`, `church_arch`, `school_desk`, `bed`, `door` (the leaf must be a separate node named `Leaf`), `car_1`, `bench`, `mirror`, `bathtub`.
 
-### T5 · Effects (Blender or Unity, exported as flipbooks) — `doing`
+### T5 · Effects (Blender or Unity, exported as flipbooks) — `done`
 `fire` (8 × 8, loopable, white-hot base and orange tips), `smoke`, `rain_splash`, `water_foam`, `blood_splatter` (a nightmare effect; make it truly gory, not cartoon).
 Unity is optional. The game is three.js and not Unity, so Unity is only useful here to render effects or convert models into `.glb`.
 
@@ -78,3 +78,4 @@ Unity is optional. The game is three.js and not Unity, so Unity is only useful h
 - 2026-12-07 · Claude · T2 is in the game (commit d9b7dfc). Oak, pine, birch and bush are used with wind sway from COLOR_0.r. grass_clump is not used yet: the code grass looks denser. Better grass would be wider clumps (about 1.2 m) with more blades and no bare centre.
 - 2026-12-08 · Antigravity · Finished T4 on branch `agy/t4-props`: 12 place/prop `.glb` models in `assets/models/` (all facing +Z, Y-up, origin on ground, no Draco/meshopt, verified exact `Window`, `Bulb`, `Mirror` materials and hinge-pivoted `Leaf` node on `door.glb`), added to `assets/manifest.json`, with day/night preview sheets at `assets/previews/t4_props.jpg` and `assets/previews/t4_props_night.jpg`.
 - 2026-12-08 · Antigravity · Part A on `agy/t5-fx`: rebuilt `assets/models/grass_clump.glb` v2 (~1.25 m wide × 0.46 m tall, 56 crossed cards with no bare centre, taller seed stalks, green-to-dry-yellow tips, upward normals, COLOR_0.r wind, MASK double-sided, 448 tris, 251 KB) and updated `assets/manifest.json`.
+- 2026-12-08 · Antigravity · Finished T5 on `agy/t5-fx`: 5 straight-alpha 8×8 (2048×2048) PNG flipbooks in `assets/fx/` (`fire`, `smoke`, `rain_splash`, `water_foam`, `blood_splatter`, all ≤ 4 MB), registered in `assets/manifest.json` under `fx`, with preview sheet at `assets/previews/t5_fx.jpg` and reproducible Blender scripts in `scripts/blender/`.
