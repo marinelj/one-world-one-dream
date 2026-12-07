@@ -101,7 +101,7 @@ class PlantBuilder:
             bend_r = 0.0
         else:
             bend_r = min(0.68, 0.44 * (z_norm ** 1.35) + 0.26 * (r_norm ** 1.15) * (z_norm ** 0.5))
-        return (bend_r, phase, 0.0, 1.0)
+        return (bend_r, 0.0, 0.0, 1.0)
 
     def add_branch_tube(
         self,
@@ -167,8 +167,8 @@ class PlantBuilder:
                     lobe = 0.65 + 0.35 * math.cos(ang * flare_lobes + 0.4)
                     r_local = rad * (1.0 + root_flare * f_t * lobe)
                 p = pt + (u_vec * math.cos(ang) + v_vec * math.sin(ang)) * r_local
-                # Clamp root base onto ground z=0 cleanly
-                if root_flare > 0.0 and i == 0:
+                # Clamp base ring onto ground z=0 cleanly when starting at ground level
+                if i == 0 and pt.z <= 0.02:
                     p.z = 0.0
                 v = self.bm.verts.new(p)
                 self.vert_wind[v] = self._compute_wood_wind(p, phase=phase)
@@ -230,6 +230,7 @@ class PlantBuilder:
         phase: float = 0.5,
         mat_idx: int = 1,
         base_bend: float = None,
+        min_z: float = 0.02,
     ):
         """
         Add a 6-vertex, 4-triangle gently arched & cupped leaf-sprig card mapped to one
@@ -266,6 +267,9 @@ class PlantBuilder:
         p_tr = origin + fwd * length + right * hw + up * (arch * length * 0.25 - cup * hw * 0.6)
 
         pts = [p_bl, p_br, p_ml, p_mr, p_tl, p_tr]
+        for p in pts:
+            if p.z < min_z:
+                p.z = min_z
         uvs_v = [(u0, v0), (u1, v0), (u0, v_mid), (u1, v_mid), (u0, v1), (u1, v1)]
         tip_factors = [0.0, 0.0, 0.55, 0.55, 1.0, 1.0]
 
@@ -281,7 +285,7 @@ class PlantBuilder:
             r_boost = max(0.0, min(1.0, math.hypot(p.x, p.y) / self.approx_radius))
             tip_target = min(1.0, 0.62 + 0.28 * z_boost + 0.22 * r_boost)
             bend_r = min(1.0, base_bend + (tip_target - base_bend) * tf + 0.14 * tf)
-            self.vert_wind[v] = (bend_r, phase, tf, 1.0)
+            self.vert_wind[v] = (bend_r, 0.0, 0.0, 1.0)
             verts.append(v)
 
             # Volumetric canopy normal: blend local cluster outward + overall crown outward + sky up
@@ -356,8 +360,8 @@ class PlantBuilder:
             vl = self.bm.verts.new(center - tang * w_cur)
             vr = self.bm.verts.new(center + tang * w_cur)
             bend_r = 0.0 if s == 0 else min(1.0, t ** 1.45)
-            self.vert_wind[vl] = (bend_r, phase, t, 1.0)
-            self.vert_wind[vr] = (bend_r, phase, t, 1.0)
+            self.vert_wind[vl] = (bend_r, 0.0, 0.0, 1.0)
+            self.vert_wind[vr] = (bend_r, 0.0, 0.0, 1.0)
             # Soft upward-outward normal for realistic meadow grass shading
             n_soft = (radial * 0.35 + Vector((0, 0, 1.0))).normalized()
             rows.append((vl, vr, t, n_soft))
@@ -391,19 +395,15 @@ class PlantBuilder:
             if v not in vert_foliage_norm:
                 vert_wood_norm[v] = v.normal.copy()
 
-        # Assign wind color attribute into bmesh loop color layer
-        col_layer = self.bm.loops.layers.color.new("Color")
-        for f in self.bm.faces:
-            for lp in f.loops:
-                lp[col_layer] = self.vert_wind.get(lp.vert, (0.0, 0.0, 0.0, 1.0))
-
         # Triangulate inside bmesh so loop order is exact
         bmesh.ops.triangulate(self.bm, faces=self.bm.faces[:])
 
-        # Record exact per-loop custom normals after triangulation
+        # Record exact per-loop custom normals and linear wind colors after triangulation
         loop_normals = []
+        loop_colors = []
         for f in self.bm.faces:
             for lp in f.loops:
+                loop_colors.append(self.vert_wind.get(lp.vert, (0.0, 0.0, 0.0, 1.0)))
                 if lp.vert in vert_foliage_norm:
                     loop_normals.append(vert_foliage_norm[lp.vert])
                 else:
@@ -420,9 +420,12 @@ class PlantBuilder:
         if self.leaf_mat is not None:
             mesh.materials.append(self.leaf_mat)
 
-        # Ensure Color is active color attribute (BYTE_COLOR or FLOAT_COLOR exported as COLOR_0)
-        if "Color" in mesh.color_attributes:
-            mesh.color_attributes.active_color = mesh.color_attributes["Color"]
+        # Create linear FLOAT_COLOR attribute "Color" and mark as active + render color for COLOR_0 export
+        ca = mesh.color_attributes.new(name="Color", type='FLOAT_COLOR', domain='CORNER')
+        for i, col in enumerate(loop_colors):
+            ca.data[i].color = col
+        mesh.color_attributes.active_color_index = 0
+        mesh.color_attributes.render_color_index = 0
 
         # Apply smooth canopy + wood split normals
         if len(loop_normals) == len(mesh.loops):
@@ -448,8 +451,9 @@ def export_glb(obj: bpy.types.Object, out_path: str):
         export_apply=True,
         export_texcoords=True,
         export_normals=True,
-        export_vertex_color='ACTIVE',
-        export_all_vertex_colors=True,
+        export_vertex_color='NAME',
+        export_vertex_color_name='Color',
+        export_all_vertex_colors=False,
         export_materials='EXPORT',
         export_image_format='AUTO',
         export_jpeg_quality=82,

@@ -55,7 +55,7 @@ Make seamless 1024² sets (albedo, normal, rough) for these, photo-real with sof
 `grass` (meadow grass seen from above), `dirt_path`, `sand_beach`, `asphalt_wet`, `cobblestone`, `stone_wall_church` (pale limestone blocks), `flagstone_floor`, `wood_floor`, `plaster_wall`, `tile_bathroom`, `bark_oak`, `bark_pine`.
 Hint for the fal prompt: "seamless tileable PBR texture, top-down, <material>, even lighting, no shadows, 4k detail". Then make the normal and roughness maps from the albedo in Blender, or with any tool you like.
 
-### T2 · Trees and plants (Blender) — `doing`
+### T2 · Trees and plants (Blender) — `done`
 `tree_oak_1`, `tree_oak_2`, `tree_pine_1`, `tree_pine_2`, `tree_birch_1`, `bush_1`, and `grass_clump` (≤ 300 tris, alpha cards). Leaves should be alpha-tested cards with a leaf texture. Each tree also needs a gentle sway (vertex colour R = how much it bends), so the game can animate wind.
 
 ### T3 · People (Blender) — `todo`
@@ -74,3 +74,4 @@ Unity is optional. The game is three.js and not Unity, so Unity is only useful h
 ## Log
 
 - 2026-12-07 · Claude · Created this file. T1 to T5 are open. T1 and T2 matter most, because ground, grass and trees fill most of the screen. Commit to `main` (or to a branch `agy/<task>`), then write a line here.
+- 2026-12-08 · Antigravity · Finished T2 on branch `agy/t2-trees`: 7 vegetation `.glb` models in `assets/models/` (all under tri/KB budgets, MASK double-sided leaves, `COLOR_0` wind bend R=0..1, no Draco/meshopt), registered in `assets/manifest.json`, with preview sheet at `assets/previews/t2_trees.png` and reproducible Blender scripts in `scripts/blender/`. Note for Claude: disable `material.vertexColors` on load when reading `COLOR_0.r` for wind so glTF vertex colors aren't multiplied into albedo.

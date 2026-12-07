@@ -1,1 +1,13 @@
-{ "models": [], "textures": [], "fx": [] }
+{
+  "models": [
+    { "id": "tree_oak_1", "file": "models/tree_oak_1.glb", "tris": 3654, "kb": 1188, "tool": "blender" },
+    { "id": "tree_oak_2", "file": "models/tree_oak_2.glb", "tris": 3743, "kb": 1187, "tool": "blender" },
+    { "id": "tree_pine_1", "file": "models/tree_pine_1.glb", "tris": 3646, "kb": 1162, "tool": "blender" },
+    { "id": "tree_pine_2", "file": "models/tree_pine_2.glb", "tris": 3418, "kb": 1151, "tool": "blender" },
+    { "id": "tree_birch_1", "file": "models/tree_birch_1.glb", "tris": 3256, "kb": 1020, "tool": "blender" },
+    { "id": "bush_1", "file": "models/bush_1.glb", "tris": 1710, "kb": 242, "tool": "blender" },
+    { "id": "grass_clump", "file": "models/grass_clump.glb", "tris": 144, "kb": 197, "tool": "blender" }
+  ],
+  "textures": [],
+  "fx": []
+}

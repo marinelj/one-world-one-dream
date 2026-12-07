@@ -141,42 +141,42 @@ def build_oak(variant: int):
     if variant == 1:
         name = "tree_oak_1"
         rng = random.Random(1001)
-        target_h = 12.2
+        target_h = 13.0
         crown_r = 5.4
-        trunk_h = 3.25
-        r_base = 0.44
-        r_fork = 0.31
-        lean_vec = Vector((0.18, -0.10, 0.0))
+        trunk_h = 3.45
+        r_base = 0.46
+        r_fork = 0.33
+        lean_vec = Vector((0.14, -0.08, 0.0))
         bough_specs = [
             # (azimuth_deg, elev_deg, length, r_scale, droop, upturn)
-            (15,  36, 4.7, 0.62, 0.08, 0.16),
-            (88,  42, 4.5, 0.58, 0.06, 0.14),
-            (152, 32, 5.1, 0.64, 0.10, 0.18),
-            (225, 44, 4.4, 0.56, 0.07, 0.15),
-            (295, 38, 4.8, 0.60, 0.08, 0.15),
-            (45,  72, 5.3, 0.64, 0.03, 0.06),  # strong central ascending leader
+            (15,  38, 4.6, 0.62, 0.07, 0.16),
+            (88,  45, 4.5, 0.58, 0.05, 0.14),
+            (152, 35, 4.9, 0.64, 0.08, 0.18),
+            (225, 46, 4.5, 0.56, 0.06, 0.15),
+            (295, 40, 4.7, 0.60, 0.07, 0.15),
+            (45,  76, 5.9, 0.66, 0.02, 0.06),  # tall classic central ascending dome leader
         ]
-        crown_center = Vector((0.2, 0.0, 7.6))
+        crown_center = Vector((0.15, 0.0, 8.2))
     else:
         name = "tree_oak_2"
         rng = random.Random(2002)
         target_h = 10.9
-        crown_r = 6.2
-        trunk_h = 2.35
-        r_base = 0.48
-        r_fork = 0.34
-        lean_vec = Vector((0.55, 0.18, 0.0))  # charismatic windswept meadow lean
+        crown_r = 6.0
+        trunk_h = 2.65
+        r_base = 0.49
+        r_fork = 0.35
+        lean_vec = Vector((0.52, 0.16, 0.0))  # charismatic windswept meadow lean
         bough_specs = [
             # Dramatic low sweeping bough + twin-leader broad umbrella crown
-            (-10, 20, 5.8, 0.66, 0.12, 0.22),  # iconic low sweeping lateral limb
-            (62,  34, 5.0, 0.60, 0.09, 0.16),
-            (132, 38, 4.8, 0.58, 0.08, 0.14),
-            (205, 28, 5.4, 0.62, 0.11, 0.20),
-            (278, 36, 4.9, 0.58, 0.09, 0.16),
-            (110, 66, 4.9, 0.60, 0.05, 0.08),  # twin leader A
-            (260, 62, 4.6, 0.56, 0.06, 0.10),  # twin leader B
+            (-10, 22, 5.4, 0.66, 0.10, 0.22),  # iconic low sweeping lateral limb
+            (62,  34, 4.8, 0.60, 0.08, 0.16),
+            (132, 38, 4.6, 0.58, 0.07, 0.14),
+            (205, 28, 5.1, 0.62, 0.10, 0.20),
+            (278, 36, 4.7, 0.58, 0.08, 0.16),
+            (110, 66, 4.8, 0.60, 0.04, 0.08),  # twin leader A
+            (260, 60, 4.5, 0.56, 0.05, 0.10),  # twin leader B
         ]
-        crown_center = Vector((0.45, 0.15, 6.7))
+        crown_center = Vector((0.40, 0.12, 6.6))
 
     bark_mat = create_bark_material(f"Bark_{name}", "oak", roughness=0.90)
     leaf_mat = create_leaf_material(f"Leaves_{name}", "oak", roughness=0.54, alpha_cutoff=0.48)
@@ -257,21 +257,22 @@ def build_oak(variant: int):
                 pb.add_branch_tube(t_pts, t_rads, sides_start=3, uv_v_scale=1.0, uv_u_scale=0.6, phase=b_phase)
                 foliage_tips.append((t_pts[-1], (t_pts[-1] - t_pts[-2]).normalized(), 0.88, b_phase))
 
-    # Populate dense, natural oak foliage clusters on all outer branch tips (target ~460 cards = ~1840 tris)
-    cards_per_tip = max(7, int(465 / max(1, len(foliage_tips))))
+    # Populate dense, lush oak foliage clusters on all outer branch tips (target ~560-580 cards -> ~3700-3850 tris)
+    target_cards = 580 if variant == 1 else 540
+    cards_per_tip = max(8, int(target_cards / max(1, len(foliage_tips))))
     for tip_pt, tip_dir, scale_f, phase_b in foliage_tips:
-        n_c = max(6, int(round(cards_per_tip * scale_f)))
+        n_c = max(7, int(round(cards_per_tip * scale_f)))
         spawn_foliage_dome(
             pb,
             tip=tip_pt,
             branch_dir=tip_dir,
             crown_center=crown_center,
             n_cards=n_c,
-            spread_r=1.35 * scale_f,
-            card_len_range=(1.45 * scale_f, 2.05 * scale_f),
-            card_wid_range=(1.35 * scale_f, 1.90 * scale_f),
+            spread_r=1.30 * scale_f,
+            card_len_range=(1.65 * scale_f, 2.35 * scale_f),
+            card_wid_range=(1.55 * scale_f, 2.20 * scale_f),
             rng=rng,
-            flatten_z=0.72,
+            flatten_z=0.76,
             arch=0.15,
             cup=0.11,
             phase_base=phase_b,
@@ -289,26 +290,26 @@ def build_oak(variant: int):
 def build_pine(variant: int):
     clear_scene()
     if variant == 1:
-        # Classic tall straight forest conifer / spruce-pine (~18.4 m tall)
+        # Classic tall straight forest conifer / spruce-pine (~18.4 m tall, full layered cone)
         name = "tree_pine_1"
         rng = random.Random(3001)
         height = 18.2
         r_base = 0.34
-        bare_h = 3.2
-        n_whorls = 12
-        max_b_len = 3.25
+        bare_h = 2.8
+        n_whorls = 15
+        max_b_len = 3.35
         lean = Vector((0.10, -0.06, 0.0))
         crown_center = Vector((0.0, 0.0, 10.5))
     else:
-        # Older, wind-sculpted crooked mountain/Scots pine (~16.2 m tall, broader open tiers)
+        # Older, wind-sculpted crooked mountain/Scots pine (~16.4 m tall, broader open layered tiers)
         name = "tree_pine_2"
         rng = random.Random(4002)
         height = 16.0
         r_base = 0.38
-        bare_h = 4.6
-        n_whorls = 9
-        max_b_len = 3.75
-        lean = Vector((-0.65, 0.25, 0.0))
+        bare_h = 4.5
+        n_whorls = 11
+        max_b_len = 3.85
+        lean = Vector((-0.62, 0.22, 0.0))
         crown_center = Vector((-0.35, 0.15, 10.2))
 
     bark_mat = create_bark_material(f"Bark_{name}", "pine", roughness=0.90)
@@ -357,66 +358,60 @@ def build_pine(variant: int):
         )
         pb.add_branch_tube(s_pts, s_rads, sides_start=3, uv_v_scale=0.8, uv_u_scale=0.5, phase=0.05)
 
-    # Whorls of conifer boughs tapering into a natural cone
-    live_span = (height - 0.9) - bare_h
-    total_cards_budget = 490 if variant == 1 else 540
+    # Whorls of conifer boughs tapering into a natural lush cone
+    live_span = (height - 0.8) - bare_h
+    total_cards_budget = 560 if variant == 1 else 585
     bough_list = []
 
     for wi in range(n_whorls):
         w_t = wi / max(1, n_whorls - 1)  # 0 at bottom whorl, 1 near top spire
         base_z = bare_h + w_t * live_span
 
-        # Natural cone profile: widest near bottom-lower-third, tapering smoothly to top spire
         if variant == 1:
-            cone_f = ((1.0 - w_t) ** 0.92) * (0.88 + 0.16 * math.sin(w_t * math.pi))
-            n_boughs = 5 if w_t < 0.62 else (4 if w_t < 0.88 else 3)
+            cone_f = ((1.0 - w_t) ** 0.88) * (0.90 + 0.15 * math.sin(w_t * math.pi))
+            n_boughs = 4 if w_t < 0.72 else 3
         else:
-            # Slightly broader, irregular, flatter-topped Scots/mountain pine cone
-            cone_f = ((1.0 - 0.82 * w_t) ** 0.78) * rng.uniform(0.84, 1.12)
-            n_boughs = 4 if w_t < 0.75 else 3
+            cone_f = ((1.0 - 0.80 * w_t) ** 0.76) * rng.uniform(0.86, 1.12)
+            n_boughs = 4 if w_t < 0.76 else 3
 
-        az_offset = wi * 0.88 + rng.uniform(-0.2, 0.2)
+        az_offset = wi * 1.15 + rng.uniform(-0.18, 0.18)
         for bi in range(n_boughs):
-            az = az_offset + (2.0 * math.pi * bi / n_boughs) + rng.uniform(-0.24, 0.24)
-            bz = base_z + rng.uniform(-0.22, 0.22)
+            az = az_offset + (2.0 * math.pi * bi / n_boughs) + rng.uniform(-0.22, 0.22)
+            bz = base_z + rng.uniform(-0.20, 0.20)
             st_pt, st_r = sample_trunk(bz)
 
-            b_len = max(0.55, max_b_len * cone_f * rng.uniform(0.85, 1.12))
-            # Lower boughs swoop downward slightly then curve up at tips; upper boughs angle upward
-            el = math.radians(-16.0 + 36.0 * w_t + rng.uniform(-5, 5))
+            b_len = max(0.60, max_b_len * cone_f * rng.uniform(0.88, 1.12))
+            el = math.radians(-18.0 + 38.0 * w_t + rng.uniform(-5, 5))
             b_dir = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
             r0 = max(0.025, min(st_r * 0.48, 0.085 * cone_f + 0.02))
             r1 = max(0.010, r0 * 0.24)
-            segs = 4 if b_len > 1.8 else 3
+            segs = 3 if b_len > 1.6 else 2
             b_pts, b_rads = make_curved_branch(
                 st_pt, b_dir, b_len, r0, r1, segs=segs, rng=rng,
-                droop=0.14 * (1.0 - w_t * 0.75), upturn_tip=0.16, gnarl=0.09 if variant == 1 else 0.15,
+                droop=0.14 * (1.0 - w_t * 0.75), upturn_tip=0.16, gnarl=0.08 if variant == 1 else 0.14,
             )
             phase = ((wi * 0.11 + bi * 0.23) % 1.0)
-            pb.add_branch_tube(b_pts, b_rads, sides_start=4 if b_len > 1.5 else 3, uv_v_scale=1.0, uv_u_scale=0.6, phase=phase)
+            pb.add_branch_tube(b_pts, b_rads, sides_start=3, uv_v_scale=1.0, uv_u_scale=0.6, phase=phase)
             bough_list.append((b_pts, b_len, w_t, phase))
 
-    # Distribute needle-spray fronds proportionally to bough length
+    # Distribute lush, overlapping needle-spray fronds along every bough (starting right near trunk so no bare-stick look!)
     sum_len = sum(b[1] for b in bough_list)
     for b_pts, b_len, w_t, phase in bough_list:
-        n_fronds = max(5, int(round((total_cards_budget - 16) * (b_len / sum_len))))
+        n_fronds = max(6, int(round((total_cards_budget - 20) * (b_len / sum_len))))
         cluster_c = b_pts[len(b_pts) // 2]
         for fi in range(n_fronds):
-            u = 0.24 + 0.76 * (fi / max(1, n_fronds - 1))
-            # Sample point & tangent along bough
+            u = 0.08 + 0.92 * (fi / max(1, n_fronds - 1))
             f_idx = u * (len(b_pts) - 1)
             i0 = min(len(b_pts) - 2, int(f_idx))
             a = f_idx - i0
             pos = b_pts[i0].lerp(b_pts[i0 + 1], a)
             tang = (b_pts[i0 + 1] - b_pts[i0]).normalized()
 
-            # Fan left/right/forward along the bough + alternate pitch so bough is thick from every angle!
-            side_ang = rng.uniform(-0.85, 0.85) if fi < n_fronds - 1 else rng.uniform(-0.2, 0.2)
+            side_ang = rng.uniform(-0.92, 0.92) if fi < n_fronds - 1 else rng.uniform(-0.22, 0.22)
             rz = Matrix.Rotation(side_ang, 3, 'Z')
-            fwd = (rz @ tang + Vector((0, 0, rng.uniform(-0.14, 0.26)))).normalized()
+            fwd = (rz @ tang + Vector((0, 0, rng.uniform(-0.22, 0.22)))).normalized()
 
-            # Alternate flatter fronds and tilted cross-fronds so side-view never looks paper-thin
-            roll = rng.uniform(-0.42, 0.42) if (fi % 2 == 0) else rng.choice([-1, 1]) * rng.uniform(0.65, 1.05)
+            roll = rng.uniform(-0.45, 0.45) if (fi % 2 == 0) else rng.choice([-1, 1]) * rng.uniform(0.68, 1.12)
             up_base = Vector((0, 0, 1))
             side_v = fwd.cross(up_base)
             if side_v.length < 1e-4:
@@ -424,12 +419,12 @@ def build_pine(variant: int):
             side_v.normalize()
             up_hint = (up_base * math.cos(roll) + side_v * math.sin(roll)).normalized()
 
-            size_scale = (0.72 + 0.45 * (1.0 - w_t * 0.55)) * (0.85 + 0.30 * (1.0 - abs(u - 0.65)))
-            c_len = rng.uniform(0.95, 1.45) * size_scale
-            c_wid = rng.uniform(0.85, 1.25) * size_scale
+            size_scale = (0.85 + 0.50 * (1.0 - w_t * 0.52)) * (0.88 + 0.28 * (1.0 - abs(u - 0.55)))
+            c_len = rng.uniform(1.30, 1.95) * size_scale
+            c_wid = rng.uniform(1.20, 1.75) * size_scale
 
             pb.add_leaf_card(
-                origin=pos - fwd * (c_len * 0.15) + Vector((0, 0, rng.uniform(-0.08, 0.10))),
+                origin=pos - fwd * (c_len * 0.20) + Vector((0, 0, rng.uniform(-0.12, 0.14))),
                 forward=fwd,
                 up_hint=up_hint,
                 length=c_len,
@@ -437,28 +432,28 @@ def build_pine(variant: int):
                 quadrant=rng.randrange(4),
                 cluster_center=cluster_c,
                 crown_center=crown_center,
-                arch=0.11,
-                cup=0.09,
+                arch=0.12,
+                cup=0.10,
                 flip_u=(rng.random() < 0.5),
                 phase=phase,
             )
 
-    # Crown spire tuft at the very top of the pine
+    # Lush conifer spire crown at the very top
     top_pt = trunk_pts[-1]
-    for si in range(14):
-        az = (2.0 * math.pi * si / 14.0) + rng.uniform(-0.15, 0.15)
-        t_frac = si / 14.0
-        el = math.radians(32.0 + 48.0 * t_frac)
+    for si in range(18):
+        az = (2.0 * math.pi * si / 18.0) + rng.uniform(-0.15, 0.15)
+        t_frac = si / 18.0
+        el = math.radians(26.0 + 54.0 * t_frac)
         fwd = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el))).normalized()
-        orig = top_pt - Vector((0, 0, (1.0 - t_frac) * 1.1))
+        orig = top_pt - Vector((0, 0, (1.0 - t_frac) * 1.6))
         pb.add_leaf_card(
             origin=orig,
             forward=fwd,
             up_hint=Vector((math.cos(az), math.sin(az), 0.3)).normalized(),
-            length=rng.uniform(0.65, 1.05),
-            width=rng.uniform(0.55, 0.85),
+            length=rng.uniform(0.85, 1.35),
+            width=rng.uniform(0.75, 1.15),
             quadrant=rng.randrange(4),
-            cluster_center=top_pt - Vector((0, 0, 0.5)),
+            cluster_center=top_pt - Vector((0, 0, 0.7)),
             crown_center=crown_center,
             arch=0.08,
             cup=0.08,
@@ -479,9 +474,9 @@ def build_birch():
     clear_scene()
     name = "tree_birch_1"
     rng = random.Random(5001)
-    height = 11.3
-    crown_r = 3.1
-    crown_center = Vector((0.25, 0.0, 6.8))
+    height = 10.5
+    crown_r = 3.0
+    crown_center = Vector((0.25, 0.0, 6.3))
 
     bark_mat = create_bark_material(f"Bark_{name}", "birch", roughness=0.78)
     leaf_mat = create_leaf_material(f"Leaves_{name}", "birch", roughness=0.46, alpha_cutoff=0.48)
@@ -514,7 +509,7 @@ def build_birch():
     # Graceful secondary upper codominant fork starting around 54% height
     f_start, f_rad = sample_trunk(0.54)
     f_pts, f_rads = make_curved_branch(
-        f_start, Vector((-0.34, 0.22, 0.91)).normalized(), 4.5, f_rad * 0.65, 0.018,
+        f_start, Vector((-0.34, 0.22, 0.91)).normalized(), 4.0, f_rad * 0.65, 0.018,
         segs=5, rng=rng, droop=0.02, upturn_tip=0.06, gnarl=0.10,
     )
     pb.add_branch_tube(f_pts, f_rads, sides_start=5, uv_v_scale=1.2, uv_u_scale=0.6, phase=0.3)
@@ -569,20 +564,19 @@ def build_birch():
         pb.add_branch_tube(b_pts, b_rads, sides_start=3, uv_v_scale=0.9, uv_u_scale=0.45, phase=0.5)
         twig_tips.append((b_pts[-1], (b_pts[-1] - b_pts[-2]).normalized(), 0.82, 0.5))
 
-    # Airy, light, graceful birch foliage (~450 cards = ~1800 tris, smaller & airier than oak)
-    cards_per_tip = max(7, int(455 / max(1, len(twig_tips))))
+    # Airy, light, graceful birch foliage (~560 cards -> ~3350 tris total, feathery yet vibrant)
+    cards_per_tip = max(9, int(565 / max(1, len(twig_tips))))
     for tip_pt, tip_dir, scale_f, phase_b in twig_tips:
-        n_c = max(6, int(round(cards_per_tip * scale_f)))
-        # Birch foliage hangs slightly more gracefully downward/outward
+        n_c = max(7, int(round(cards_per_tip * scale_f)))
         spawn_foliage_dome(
             pb,
-            tip=tip_pt - Vector((0, 0, 0.12)),
+            tip=tip_pt - Vector((0, 0, 0.14)),
             branch_dir=(tip_dir + Vector((0, 0, -0.25))).normalized(),
             crown_center=crown_center,
             n_cards=n_c,
-            spread_r=0.92 * scale_f,
-            card_len_range=(1.05 * scale_f, 1.55 * scale_f),
-            card_wid_range=(0.85 * scale_f, 1.25 * scale_f),
+            spread_r=0.88 * scale_f,
+            card_len_range=(1.15 * scale_f, 1.65 * scale_f),
+            card_wid_range=(0.95 * scale_f, 1.38 * scale_f),
             rng=rng,
             flatten_z=0.92,
             arch=0.12,
@@ -620,10 +614,10 @@ def build_bush():
         el = math.radians(rng.uniform(54, 76) if is_inner else rng.uniform(28, 52))
         st_origin = Vector((math.cos(az) * rng.uniform(0.03, 0.12), math.sin(az) * rng.uniform(0.03, 0.12), 0.0))
         s_dir = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
-        s_len = rng.uniform(1.05, 1.32) if is_inner else rng.uniform(0.88, 1.18)
+        s_len = rng.uniform(0.92, 1.15) if is_inner else rng.uniform(0.78, 1.00)
         s_pts, s_rads = make_curved_branch(
-            st_origin, s_dir, s_len, rng.uniform(0.026, 0.036), 0.009, segs=3, rng=rng,
-            droop=0.14, upturn_tip=0.05, gnarl=0.18,
+            st_origin, s_dir, s_len, rng.uniform(0.024, 0.032), 0.008, segs=3, rng=rng,
+            droop=0.14, upturn_tip=0.04, gnarl=0.18,
         )
         s_pts[0].z = 0.0
         phase = (si * 0.19) % 1.0
@@ -636,14 +630,14 @@ def build_bush():
             t_start = s_pts[1 + ti]
             parent_d = (s_pts[2 + ti] - t_start).normalized()
             rot_z = Matrix.Rotation(math.radians((-1 if ti == 0 else 1) * rng.uniform(35, 65)), 3, 'Z')
-            t_dir = (rot_z @ parent_d + Vector((0, 0, rng.uniform(-0.10, 0.25)))).normalized()
+            t_dir = (rot_z @ parent_d + Vector((0, 0, rng.uniform(-0.10, 0.22)))).normalized()
             t_pts, t_rads = make_curved_branch(
-                t_start, t_dir, rng.uniform(0.38, 0.58), 0.015, 0.006, segs=2, rng=rng, droop=0.12, gnarl=0.18
+                t_start, t_dir, rng.uniform(0.28, 0.44), 0.014, 0.006, segs=2, rng=rng, droop=0.12, gnarl=0.18
             )
             pb.add_branch_tube(t_pts, t_rads, sides_start=3, uv_v_scale=0.5, uv_u_scale=0.3, phase=phase)
             twig_tips.append((t_pts[-1], (t_pts[-1] - t_pts[-2]).normalized(), 0.90, phase))
 
-    # Dense, natural overlapping shrub leaf clusters (~340 cards = ~1360 tris; wood ~420 -> total ~1780 ≤ 2000!)
+    # Dense, natural overlapping shrub leaf clusters (~335 cards = ~1340 tris; wood ~420 -> total ~1760 ≤ 2000!)
     cards_per_tip = max(7, int(335 / max(1, len(twig_tips))))
     for tip_pt, tip_dir, scale_f, phase_b in twig_tips:
         n_c = max(6, int(round(cards_per_tip * scale_f)))
@@ -653,11 +647,11 @@ def build_bush():
             branch_dir=tip_dir,
             crown_center=crown_center,
             n_cards=n_c,
-            spread_r=0.36 * scale_f,
-            card_len_range=(0.44 * scale_f, 0.62 * scale_f),
-            card_wid_range=(0.38 * scale_f, 0.56 * scale_f),
+            spread_r=0.28 * scale_f,
+            card_len_range=(0.36 * scale_f, 0.50 * scale_f),
+            card_wid_range=(0.32 * scale_f, 0.46 * scale_f),
             rng=rng,
-            flatten_z=0.78,
+            flatten_z=0.72,
             arch=0.14,
             cup=0.10,
             phase_base=phase_b,
