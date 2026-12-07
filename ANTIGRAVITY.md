@@ -62,7 +62,7 @@ Hint for the fal prompt: "seamless tileable PBR texture, top-down, <material>, e
 One base body that can wear different outfits: `person_man`, `person_woman`, `person_old_woman`, `person_child`. They need a realistic but slightly soft style, real faces with eyes, and `idle`, `walk`, `run` and `reach` clips. Clothing colour should come from a separate material named `Shirt`, so the game can recolour it.
 Also make `faceless`: the same body with a smooth blank face. It is used in nightmares.
 
-### T4 · Places and props (Blender) — `todo`
+### T4 · Places and props (Blender) — `doing`
 `house_1`, `house_2` (small suburban houses whose windows have an emissive material named `Window`), `street_lamp` (emissive `Bulb`), `church_pew`, `church_arch`, `school_desk`, `bed`, `door` (the leaf must be a separate node named `Leaf`), `car_1`, `bench`, `mirror`, `bathtub`.
 
 ### T5 · Effects (Blender or Unity, exported as flipbooks) — `todo`
