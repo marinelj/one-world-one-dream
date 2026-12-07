@@ -343,21 +343,21 @@ def build_door():
     # Built in world coords first, then shifted to origin=(hinge_x, 0.0, 0.0) so local X=0 is hinge edge!
     # Door leaf spans X: -0.425..+0.425 (width 0.85m), Z: 0.028..2.085 (height 2.057m), thickness 0.046m
     # Core inner panel slab (recessed)
-    add_box(bm_l, (0.0, 0.0, 1.056), (0.83, 0.024, 2.03), 0)
-    # Vertical stiles (left hinge stile, right latch stile, center muntin)
-    add_box(bm_l, (-0.365, 0.0, 1.056), (0.12, 0.046, 2.056), 0, bevel=0.006)
-    add_box(bm_l, ( 0.365, 0.0, 1.056), (0.12, 0.046, 2.056), 0, bevel=0.006)
-    add_box(bm_l, ( 0.0,   0.0, 1.056), (0.09, 0.046, 1.86),  0, bevel=0.005)
-    # Horizontal rails (bottom kick rail, lock mid rail, upper mid rail, top rail)
-    add_box(bm_l, (0.0, 0.0, 0.125), (0.85, 0.046, 0.195), 0, bevel=0.006)
-    add_box(bm_l, (0.0, 0.0, 0.94),  (0.85, 0.046, 0.15),  0, bevel=0.006)
-    add_box(bm_l, (0.0, 0.0, 1.56),  (0.85, 0.046, 0.11),  0, bevel=0.006)
-    add_box(bm_l, (0.0, 0.0, 2.025), (0.85, 0.046, 0.12),  0, bevel=0.006)
+    add_box(bm_l, (0.0, 0.0, 1.056), (0.83, 0.020, 2.03), 0)
+    # Vertical stiles (slightly proud of horizontal rails by 2mm so zero coplanar Z-fighting!)
+    add_box(bm_l, (-0.365, 0.0, 1.056), (0.12, 0.048, 2.056), 0, bevel=0.006)
+    add_box(bm_l, ( 0.365, 0.0, 1.056), (0.12, 0.048, 2.056), 0, bevel=0.006)
+    add_box(bm_l, ( 0.0,   0.0, 1.056), (0.09, 0.042, 1.84),  0, bevel=0.005)
+    # Horizontal rails spanning cleanly BETWEEN the left & right stiles (width 0.612m -> zero overlap!)
+    add_box(bm_l, (0.0, 0.0, 0.125), (0.612, 0.045, 0.195), 0, bevel=0.006)
+    add_box(bm_l, (0.0, 0.0, 0.94),  (0.612, 0.045, 0.15),  0, bevel=0.006)
+    add_box(bm_l, (0.0, 0.0, 1.56),  (0.612, 0.045, 0.11),  0, bevel=0.006)
+    add_box(bm_l, (0.0, 0.0, 2.025), (0.612, 0.045, 0.12),  0, bevel=0.006)
 
     # 6 Beveled raised inset wood panels (left & right columns x 3 rows)
     for px in (-0.175, 0.175):
         for pz, ph in [(0.54, 0.54), (1.26, 0.42), (1.79, 0.28)]:
-            add_box(bm_l, (px, 0.0, pz), (0.21, 0.036, ph), 0, bevel=0.008)
+            add_box(bm_l, (px, 0.0, pz), (0.21, 0.034, ph), 0, bevel=0.007)
 
     # Brass escutcheon plates + lever handles on BOTH front (-Y) and back (+Y) near latch edge (X = +0.345)
     hx, hz = 0.345, 0.96

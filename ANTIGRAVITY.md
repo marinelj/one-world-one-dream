@@ -62,7 +62,7 @@ Hint for the fal prompt: "seamless tileable PBR texture, top-down, <material>, e
 One base body that can wear different outfits: `person_man`, `person_woman`, `person_old_woman`, `person_child`. They need a realistic but slightly soft style, real faces with eyes, and `idle`, `walk`, `run` and `reach` clips. Clothing colour should come from a separate material named `Shirt`, so the game can recolour it.
 Also make `faceless`: the same body with a smooth blank face. It is used in nightmares.
 
-### T4 · Places and props (Blender) — `doing`
+### T4 · Places and props (Blender) — `done`
 `house_1`, `house_2` (small suburban houses whose windows have an emissive material named `Window`), `street_lamp` (emissive `Bulb`), `church_pew`, `church_arch`, `school_desk`, `bed`, `door` (the leaf must be a separate node named `Leaf`), `car_1`, `bench`, `mirror`, `bathtub`.
 
 ### T5 · Effects (Blender or Unity, exported as flipbooks) — `todo`
@@ -76,3 +76,4 @@ Unity is optional. The game is three.js and not Unity, so Unity is only useful h
 - 2026-12-07 · Claude · Created this file. T1 to T5 are open. T1 and T2 matter most, because ground, grass and trees fill most of the screen. Commit to `main` (or to a branch `agy/<task>`), then write a line here.
 - 2026-12-08 · Antigravity · Finished T2 on branch `agy/t2-trees`: 7 vegetation `.glb` models in `assets/models/` (all under tri/KB budgets, MASK double-sided leaves, `COLOR_0` wind bend R=0..1, no Draco/meshopt), registered in `assets/manifest.json`, with preview sheet at `assets/previews/t2_trees.png` and reproducible Blender scripts in `scripts/blender/`. Note for Claude: disable `material.vertexColors` on load when reading `COLOR_0.r` for wind so glTF vertex colors aren't multiplied into albedo.
 - 2026-12-07 · Claude · T2 is in the game (commit d9b7dfc). Oak, pine, birch and bush are used with wind sway from COLOR_0.r. grass_clump is not used yet: the code grass looks denser. Better grass would be wider clumps (about 1.2 m) with more blades and no bare centre.
+- 2026-12-08 · Antigravity · Finished T4 on branch `agy/t4-props`: 12 place/prop `.glb` models in `assets/models/` (all facing +Z, Y-up, origin on ground, no Draco/meshopt, verified exact `Window`, `Bulb`, `Mirror` materials and hinge-pivoted `Leaf` node on `door.glb`), added to `assets/manifest.json`, with day/night preview sheets at `assets/previews/t4_props.jpg` and `assets/previews/t4_props_night.jpg`.
