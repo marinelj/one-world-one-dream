@@ -21,5 +21,11 @@
     { "id": "bathtub", "file": "models/bathtub.glb", "tris": 1328, "kb": 65, "tool": "blender" }
   ],
   "textures": [],
-  "fx": []
+  "fx": [
+    { "id": "fire", "file": "fx/fire_8x8.png", "frames": 64, "fps": 24, "loop": true, "tool": "blender" },
+    { "id": "smoke", "file": "fx/smoke_8x8.png", "frames": 64, "fps": 20, "loop": true, "tool": "blender" },
+    { "id": "rain_splash", "file": "fx/rain_splash_8x8.png", "frames": 64, "fps": 30, "loop": false, "tool": "blender" },
+    { "id": "water_foam", "file": "fx/water_foam_8x8.png", "frames": 64, "fps": 16, "loop": true, "tool": "blender" },
+    { "id": "blood_splatter", "file": "fx/blood_splatter_8x8.png", "frames": 64, "fps": 30, "loop": false, "tool": "blender" }
+  ]
 }
