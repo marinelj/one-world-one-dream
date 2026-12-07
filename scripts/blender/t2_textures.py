@@ -1149,13 +1149,13 @@ def main():
     bake_bark("oak", size=1024, bake_normal=True)
     bake_bark("pine", size=1024, bake_normal=True)
     bake_bark("birch", size=1024, bake_normal=True)
-    bake_bark("bush", size=512, bake_normal=False)
+    bake_bark("bush", size=256, bake_normal=False)
 
     print("=== Rendering T2 3D Leaf / Needle / Grass Atlases ===")
     build_oak_atlas(os.path.join(OUT_DIR, "leaf_oak_atlas.png"), res=1024)
     build_pine_atlas(os.path.join(OUT_DIR, "leaf_pine_atlas.png"), res=1024)
     build_birch_atlas(os.path.join(OUT_DIR, "leaf_birch_atlas.png"), res=1024)
-    build_bush_atlas(os.path.join(OUT_DIR, "leaf_bush_atlas.png"), res=512)
+    build_bush_atlas(os.path.join(OUT_DIR, "leaf_bush_atlas.png"), res=384)
     build_grass_atlas(os.path.join(OUT_DIR, "leaf_grass_atlas.png"), res=512)
     print("=== All T2 textures generated successfully ===")
 
