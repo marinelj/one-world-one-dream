@@ -354,15 +354,41 @@
     return (TREES[kind] = { trunk, leaf });
   }
   const leafMat = c => M(c || '#ffffff', { vertexColors: true, roughness: .92, envMapIntensity: .25 }), barkMat = M('#ffffff', { vertexColors: true, roughness: 1 });
-  function oneTree(kind, color) { const k = treeKind(kind), g = new THREE.Group(); add(g, k.trunk, barkMat); add(g, k.leaf, leafMat(color)); return g; }
+  function oneTree(kind, color) { const g = new THREE.Group(), id = modelFor(kind); if (id) { MODELS[id].forEach(p => add(g, p.geo, p.mat)); g.scale.setScalar(MODEL_K[kind] || .6); const w = new THREE.Group(); w.add(g); return w; } const k = treeKind(kind); add(g, k.trunk, barkMat); add(g, k.leaf, leafMat(color)); return g; }
   // many trees at once: one instanced trunk mesh and one leaf mesh per kind
   function plantTrees(g, list, color) {
-    const by = {}; list.forEach(t => (by[t.kind] = by[t.kind] || []).push(t));
+    const by = {}; list.forEach(t => { const id = modelFor(t.kind); if (id) t.model = id; else if (t.kind === 'bush') return; const key = id || t.kind; (by[key] = by[key] || []).push(t); });
     const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    Object.keys(by).forEach(kind => { const k = treeKind(kind), arr = by[kind], lm = leafMat(color);
-      [[k.trunk, barkMat], [k.leaf, lm]].forEach(([geo, mat]) => { const im = new THREE.InstancedMesh(geo, mat, arr.length); arr.forEach((t, i) => { e.set(rnd(-.04, .04), t.ry, rnd(-.04, .04)); q4.setFromEuler(e); m4.compose(v.set(t.x, t.y || 0, t.z), q4, sc.setScalar(t.s)); im.setMatrixAt(i, m4); }); im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; g.add(im); });
+    Object.keys(by).forEach(key => { const arr = by[key], mdl = MODELS[key], k = mdl ? null : treeKind(key), lm = mdl ? null : leafMat(color), mk = mdl ? MODEL_K[arr[0].kind] || .6 : 1;
+      (mdl ? mdl.map(p => [p.geo, p.mat]) : [[k.trunk, barkMat], [k.leaf, lm]]).forEach(([geo, mat]) => { const im = new THREE.InstancedMesh(geo, mat, arr.length); arr.forEach((t, i) => { e.set(rnd(-.04, .04), t.ry, rnd(-.04, .04)); q4.setFromEuler(e); m4.compose(v.set(t.x, t.y || 0, t.z), q4, sc.setScalar(t.s * mk)); im.setMatrixAt(i, m4); }); im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; g.add(im); });
     });
   }
+  // Real models made by Antigravity in Blender (see assets/manifest.json). The procedural shapes above stay as the fallback.
+  // grass_clump looked thinner than the code grass in tests, so the code grass stays for now
+  const MODELS = {}, USE_CLUMPS = false; let modelsReady = false;
+  const modelBase = document.currentScript && document.currentScript.src ? new URL('../assets/models/', document.currentScript.src).href : 'assets/models/';
+  const MODEL_OF = { oak: ['tree_oak_1', 'tree_oak_2'], pine: ['tree_pine_1', 'tree_pine_2'], birch: ['tree_birch_1'], bush: ['bush_1'] };
+  const MODEL_K = { oak: .6, pine: .62, birch: .68, bush: .9 };
+  // COLOR_0.r in the models is how much each vertex bends in the wind (0 at the trunk, 1 at the leaf tips)
+  function windify(mat, amt) {
+    mat.vertexColors = false; mat.envMapIntensity = .35;
+    mat.onBeforeCompile = sh => { sh.uniforms.uTime = grassU.uTime; sh.vertexShader = 'uniform float uTime;\n#ifndef USE_COLOR\nattribute vec3 color;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      vec3 wpos = (instanceMatrix * vec4(0., 0., 0., 1.)).xyz;
+      #else
+      vec3 wpos = vec3(0.);
+      #endif
+      float bend = color.r * ${amt.toFixed(3)};
+      transformed.x += (sin(uTime * 1.1 + wpos.x * .3 + wpos.z * .2) + .4 * sin(uTime * 2.7 + position.y * .5 + wpos.z)) * bend;
+      transformed.z += cos(uTime * .9 + wpos.z * .3 + position.x * .2) * bend * .6;`); };
+    mat.customProgramCacheKey = () => 'wind' + amt;
+  }
+  function loadModels() {
+    if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), ids = ['tree_oak_1', 'tree_oak_2', 'tree_pine_1', 'tree_pine_2', 'tree_birch_1', 'bush_1'].concat(USE_CLUMPS ? ['grass_clump'] : []); let n = 0;
+    const done = () => { if (++n < ids.length) return; modelsReady = true; window.__dwq && (window.__dwq.models = Object.keys(MODELS)); if (dream && d < 3) load(spec); };
+    ids.forEach(id => L.load(modelBase + id + '.glb', gl => { const parts = []; gl.scene.updateMatrixWorld(true); gl.scene.traverse(o => { if (o.isMesh) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingSphere(); windify(o.material, id === 'grass_clump' ? .1 : id === 'bush_1' ? .08 : .28); parts.push({ geo, mat: o.material }); } }); if (parts.length) MODELS[id] = parts; done(); }, undefined, done));
+  }
+  const modelFor = kind => { const ids = (MODEL_OF[kind] || []).filter(i => MODELS[i]); return ids.length ? pick(ids) : null; };
   // grass: thousands of instanced tufts that sway in the wind
   const grassU = { uTime: { value: 0 } };
   const tuftGeo = (() => { const parts = []; for (let b = 0; b < 7; b++) { const a = rnd(0, Math.PI * 2), h = rnd(.28, .6), w = rnd(.025, .045), lean = rnd(.05, .22), ox = rnd(-.12, .12), oz = rnd(-.12, .12); const pg = new THREE.PlaneGeometry(w, h, 1, 3); pg.translate(0, h / 2, 0); const p = pg.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / h; p.setX(i, p.getX(i) * (1 - t * .9)); p.setZ(i, t * t * lean * h * 2); } pg.rotateY(a); pg.translate(ox, 0, oz); const n = pg.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); parts.push(paint(pg, (col, x, y) => { const t = y / .6; col.setRGB(.55 + t * .5, .7 + t * .45, .5 + t * .25); })); } return mergeGeos(parts); })();
@@ -377,7 +403,7 @@
     return m;
   }
   function sowGrass(g, len, col, hAt, o) {
-    o = o || {}; const n = Math.round((LOWEND ? .45 : 1) * (o.n || 5200) * len / 26), im = new THREE.InstancedMesh(tuftGeo, grassMat(col), n);
+    o = o || {}; const gc = USE_CLUMPS && MODELS.grass_clump && MODELS.grass_clump[0], n = Math.round((LOWEND ? .45 : 1) * (o.n || 5200) * len / 26 * (gc ? .7 : 1)), im = gc ? new THREE.InstancedMesh(gc.geo, gc.mat, n) : new THREE.InstancedMesh(tuftGeo, grassMat(col), n);
     const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     const gap = o.gap || 1, far = o.far || 15;
     for (let i = 0; i < n; i++) { const side = Math.random() < .5 ? -1 : 1, x = side * (gap + Math.pow(Math.random(), 1.6) * (far - gap)), z = -rnd(-4, len + 4); if (o.skip && o.skip(x)) { im.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; } e.set(0, rnd(0, 6.3), 0); q4.setFromEuler(e); const s = rnd(.7, 1.5) * (1 + Math.abs(x) * .03); m4.compose(v.set(x, hAt(x, z) - .02, z), q4, sc.set(s, s * rnd(.8, 1.3), s)); im.setMatrixAt(i, m4); }
@@ -560,14 +586,14 @@
         outdoor('#5f9a3e'); strip(g, len, t === 'field' ? '#9a8662' : '#b8a888', 1.6); const hAt = g.userData.hAt;
         sowGrass(g, len, '#6aa84a', hAt, { gap: .95, n: t === 'field' ? 6500 : 5200 });
         for (let i = 0; i < (t === 'garden' ? 40 : 14); i++) { const f = thing('flowers'); const x = (Math.random() < .5 ? -1 : 1) * rnd(1.4, t === 'garden' ? 4 : 12), z = -rnd(0, len); f.position.set(x, hAt(x, z), z); g.add(f); }
-        const tl = []; for (let i = 0; i < (t === 'field' ? 10 : 18); i++) { const x = (Math.random() < .5 ? -1 : 1) * rnd(t === 'field' ? 9 : 4, 34), z = -rnd(-6, len + 24); tl.push({ kind: Math.random() < .7 ? 'oak' : 'birch', x, z, y: hAt(x, z) - .1, s: rnd(.7, 1.2), ry: rnd(0, 6.3) }); } plantTrees(g, tl);
+        const tl = []; for (let i = 0; i < (t === 'field' ? 10 : 18); i++) { const x = (Math.random() < .5 ? -1 : 1) * rnd(t === 'field' ? 9 : 4, 34), z = -rnd(-6, len + 24); tl.push({ kind: Math.random() < .7 ? 'oak' : 'birch', x, z, y: hAt(x, z) - .1, s: rnd(.7, 1.2), ry: rnd(0, 6.3) }); } for (let i = 0; i < 10; i++) { const x = (Math.random() < .5 ? -1 : 1) * rnd(2.2, 9), z = -rnd(0, len); tl.push({ kind: 'bush', x, z, y: hAt(x, z) - .05, s: rnd(.6, 1.1), ry: rnd(0, 6.3) }); } plantTrees(g, tl);
         if (t === 'park') for (let z = -4; z > -len; z -= 8) { const bn = add(g, B(1.6, .1, .5), M('#7a5230'), -1.8, .45, z); add(g, B(1.6, .5, .08), M('#7a5230'), -1.8, .75, z - .25); const lp = thing('lamp'); lp.position.set(1.8, 0, z - 4); lp.scale.setScalar(2); g.add(lp); }
         break;
       }
       case 'forest': {
         outdoor('#2f4a28'); strip(g, len, '#4a3a28', 1.4); const hAt = g.userData.hAt;
         sowGrass(g, len, '#3c5a2c', hAt, { gap: .85, n: 3200, far: 12 });
-        const tl = []; for (let i = 0; i < 120; i++) { const s = Math.random() < .5 ? -1 : 1, x = s * rnd(2, 28), z = -rnd(-6, len + 8); tl.push({ kind: Math.random() < .72 ? 'pine' : 'oak', x, z, y: hAt(x, z) - .1, s: rnd(.8, 1.45), ry: rnd(0, 6.3) }); } plantTrees(g, tl);
+        const tl = []; for (let i = 0; i < (LOWEND ? 75 : 120); i++) { const s = Math.random() < .5 ? -1 : 1, x = s * rnd(2, 28), z = -rnd(-6, len + 8); tl.push({ kind: Math.random() < .72 ? 'pine' : 'oak', x, z, y: hAt(x, z) - .1, s: rnd(.8, 1.45), ry: rnd(0, 6.3) }); } plantTrees(g, tl);
         break;
       }
       case 'town': case 'city': case 'street': {
@@ -597,7 +623,7 @@
         const w = water(g, t === 'lake' ? 60 : 6, len + 20, t === 'lake' ? 32 : 4.6, -len / 2, b.clear ? '#5ab8d8' : '#2a6a9a', b.clear); w.position.y = -.12; const hAt = g.userData.hAt;
         sowGrass(g, len, '#6aa84a', hAt, { gap: .9, skip: x => t === 'lake' ? x > 1.6 : x > 1.3 && x < 8 });
         add(g, B(t === 'lake' ? 60 : 7, .1, len + 20), M('#6a5a3a'), w.position.x, -1.4, -len / 2);
-        { const tl = []; for (let i = 0; i < 12; i++) { const x = -rnd(3, 28), z = -rnd(-4, len + 10); tl.push({ kind: Math.random() < .6 ? 'oak' : 'birch', x, z, y: hAt(x, z) - .1, s: rnd(.7, 1.15), ry: rnd(0, 6.3) }); } plantTrees(g, tl); }
+        { const tl = []; for (let i = 0; i < 12; i++) { const x = -rnd(3, 28), z = -rnd(-4, len + 10); tl.push({ kind: Math.random() < .6 ? 'oak' : 'birch', x, z, y: hAt(x, z) - .1, s: rnd(.7, 1.15), ry: rnd(0, 6.3) }); } for (let i = 0; i < 10; i++) { const x = -rnd(2.2, 9), z = -rnd(0, len); tl.push({ kind: 'bush', x, z, y: hAt(x, z) - .05, s: rnd(.6, 1.1), ry: rnd(0, 6.3) }); } plantTrees(g, tl); }
         break;
       }
       case 'beach': case 'sea': {
@@ -1004,6 +1030,7 @@
     blit(post, null);
     drawDrips(dt, tone);
   }
+  loadModels();
   requestAnimationFrame(frame);
 
   /* Slots: placeholders in the page. The view moves to the visible slot and plays its dream. */
