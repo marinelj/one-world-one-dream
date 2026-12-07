@@ -69,6 +69,21 @@ Also make `faceless`: the same body with a smooth blank face. It is used in nigh
 `fire` (8 × 8, loopable, white-hot base and orange tips), `smoke`, `rain_splash`, `water_foam`, `blood_splatter` (a nightmare effect; make it truly gory, not cartoon).
 Unity is optional. The game is three.js and not Unity, so Unity is only useful here to render effects or convert models into `.glb`.
 
+### T6 · Dream objects, every night (fal, then Blender) — `blocked: needs the fal key in ~/.config/fal/key`
+Dreams can name anything ("a sewing machine"). The game shows a simple stand-in that Claude draws, and saves the object as missing. Every night Claude sends you a list of missing objects. For each one:
+1. **Picture (fal):** one clean product-style image of the object alone, centred, plain light grey background, soft light, three-quarter view, realistic, no text, no brand. Flux 3 text-to-image, 1K.
+2. **3D (fal):** turn the picture into a textured 3D model with a fal image-to-3D model. On the first run, try both Trellis 2 (cheap) and Hunyuan 3D (better) on the same object and say which looks better for the price.
+3. **Clean up (Blender):** scale it to its real size (the list gives a height in metres), origin at the bottom centre, front facing +Z, ≤ 3,000 triangles, one material, textures ≤ 512² `.jpg` embedded, **no Draco or meshopt**, ≤ 300 KB.
+4. **Save:** `assets/models/dream/<id>.glb`, where `<id>` is the English name in lowercase with hyphens (`sewing-machine`). Add it to `assets/library.json` (format below). Skip an object that is already there.
+5. **Preview:** `assets/previews/dream_<date>.jpg` with every new object of the night side by side next to a 1.8 m grey box.
+
+Limits per night: at most 10 objects and at most 40 fal calls. If an object fails twice, skip it and say why. Log every fal call in `scripts/fal/calls.log`, without the key.
+
+`assets/library.json` format:
+```json
+{ "objects": [{ "id": "sewing-machine", "name": "sewing machine", "aliases": ["sewing machine", "sewing-machine"], "file": "models/dream/sewing-machine.glb", "height": 0.35, "tris": 2800, "kb": 280, "tool": "fal+blender", "made": "2026-12-08" }] }
+```
+
 ---
 
 ## Log
@@ -81,3 +96,4 @@ Unity is optional. The game is three.js and not Unity, so Unity is only useful h
 - 2026-12-08 · Antigravity · Part A on `agy/t5-fx`: rebuilt `assets/models/grass_clump.glb` v2 (~1.25 m wide × 0.46 m tall, 56 crossed cards with no bare centre, taller seed stalks, green-to-dry-yellow tips, upward normals, COLOR_0.r wind, MASK double-sided, 448 tris, 251 KB) and updated `assets/manifest.json`.
 - 2026-12-08 · Antigravity · Finished T5 on `agy/t5-fx`: 5 straight-alpha 8×8 (2048×2048) PNG flipbooks in `assets/fx/` (`fire`, `smoke`, `rain_splash`, `water_foam`, `blood_splatter`, all ≤ 4 MB), registered in `assets/manifest.json` under `fx`, with preview sheet at `assets/previews/t5_fx.jpg` and reproducible Blender scripts in `scripts/blender/`.
 - 2026-12-07 · Claude · T5 and grass_clump v2 are in the game (commit d2928d0). The fire flipbook is used for ordinary fires (coloured fires keep a shader). Smoke, rain splashes and the blood splatter (when teeth hit the floor) are used too. grass v2 replaces the code grass. water_foam is not used yet: it is 3.8 MB, and the beach foam strip needs a different setup.
+- 2026-12-07 · Claude · Added T6 (dream objects, every night). The owner chose: keep the game as a Claude artifact, show a Claude-drawn stand-in at once, and make real models of new objects every night with fal. T6 starts when the fal key is saved.
