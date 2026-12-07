@@ -6,7 +6,7 @@
     { "id": "tree_pine_2", "file": "models/tree_pine_2.glb", "tris": 3418, "kb": 1151, "tool": "blender" },
     { "id": "tree_birch_1", "file": "models/tree_birch_1.glb", "tris": 3256, "kb": 1020, "tool": "blender" },
     { "id": "bush_1", "file": "models/bush_1.glb", "tris": 1710, "kb": 242, "tool": "blender" },
-    { "id": "grass_clump", "file": "models/grass_clump.glb", "tris": 144, "kb": 197, "tool": "blender" },
+    { "id": "grass_clump", "file": "models/grass_clump.glb", "tris": 448, "kb": 251, "tool": "blender" },
     { "id": "house_1", "file": "models/house_1.glb", "tris": 4368, "kb": 732, "tool": "blender" },
     { "id": "house_2", "file": "models/house_2.glb", "tris": 2780, "kb": 665, "tool": "blender" },
     { "id": "street_lamp", "file": "models/street_lamp.glb", "tris": 664, "kb": 47, "tool": "blender" },
