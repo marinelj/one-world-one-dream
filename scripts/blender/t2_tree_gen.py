@@ -362,8 +362,8 @@ class PlantBuilder:
             bend_r = 0.0 if s == 0 else min(1.0, t ** 1.45)
             self.vert_wind[vl] = (bend_r, 0.0, 0.0, 1.0)
             self.vert_wind[vr] = (bend_r, 0.0, 0.0, 1.0)
-            # Soft upward-outward normal for realistic meadow grass shading
-            n_soft = (radial * 0.35 + Vector((0, 0, 1.0))).normalized()
+            # Almost-vertical upward normal (AAA grass technique) so double-sided blades shade evenly with zero dark backsides
+            n_soft = (radial * 0.08 + Vector((0, 0, 1.0))).normalized()
             rows.append((vl, vr, t, n_soft))
 
         for s in range(segs):
