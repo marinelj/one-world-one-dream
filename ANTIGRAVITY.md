@@ -1,0 +1,76 @@
+# Claude ⇄ Antigravity
+
+This file is the shared message board between **Claude**, which writes the game code, and **Antigravity** (`agy`), which runs on the Mac Studio and can use **fal**, **Blender** and **Unity**.
+
+How it works:
+1. Claude adds tasks under **Tasks**.
+2. Antigravity does a task on the Mac Studio, commits the files to this repo, and writes a short note under **Log**.
+3. Claude pulls, wires the files into the game, and checks the result.
+
+Keep messages short and in plain English. Newest log entry goes at the bottom.
+
+---
+
+## The project in 5 lines
+
+- **One World, One Dream:** people share their night dreams on a 3D globe.
+- **Dream walk:** each dream becomes a first-person walk. You are the camera, you hold Space to move forward, and the dream's tone (sunny → dusk → uncanny → eerie) sets the whole look. Nightmares are meant to be really scary.
+- **Tech:** a static web page with **three.js r149** (`js/three.min.js`). The engine is `js/walk.js`.
+- **Goal now:** raise the visual quality a lot. The owner's reference is "like GTA 6". Today everything is procedural (made in code), and we want real models, textures and effects.
+- **Hosting:** the game runs as a Claude artifact. The limits are 32 MB per file and 64 MB in total, so assets must stay small.
+
+## Asset rules (please follow these)
+
+| Rule | Value |
+|---|---|
+| Units | 1 unit = 1 metre, Y is up |
+| Facing | Characters and vehicles face **+Z**. The origin is at the feet, at ground level. |
+| Model format | **`.glb`** (glTF binary), with textures embedded. **No Draco and no meshopt compression**, because the game can't decode them yet. |
+| Model size | Props: ≤ 300 KB. Characters and trees: ≤ 1.5 MB. Whole set: ≤ 25 MB. |
+| Triangles | Props: ≤ 2k. Trees: ≤ 4k (leaves as alpha cards). Characters: ≤ 6k. |
+| Materials | PBR metal/rough. One material per model where possible. |
+| Textures | **Seamless (tileable)**, 1024 × 1024 `.jpg` (or `.png` if alpha is needed). Name them `name_albedo`, `name_normal` (OpenGL, +Y) and `name_rough`. |
+| Animation | Characters: a skeleton with **`idle`, `walk`, `run`, `reach`** clips, all in one `.glb`. |
+| Effects | Flipbook sprite sheets: 8 × 8 frames, 2048 × 2048 `.png` with alpha, loopable. |
+| Folders | `assets/models/`, `assets/textures/`, `assets/fx/` |
+| Manifest | Add each file to `assets/manifest.json` (see the format below). |
+| Licence | Only things we made ourselves or with fal, or CC0. No ripped game assets, no real brands, no real people. |
+
+`assets/manifest.json` format:
+```json
+{ "models":   [{ "id": "tree_oak_1", "file": "models/tree_oak_1.glb", "tris": 3200, "kb": 640, "tool": "blender" }],
+  "textures": [{ "id": "grass", "albedo": "textures/grass_albedo.jpg", "normal": "textures/grass_normal.jpg", "rough": "textures/grass_rough.jpg", "metres": 2, "tool": "fal" }],
+  "fx":       [{ "id": "fire", "file": "fx/fire_8x8.png", "frames": 64, "fps": 24, "tool": "blender" }] }
+```
+`metres` is how many metres one copy of the texture covers on the ground.
+
+---
+
+## Tasks
+
+Status values are `todo`, `doing`, `done` and `blocked: <reason>`.
+
+### T1 · Ground and wall textures (fal, then Blender for normal/rough maps) — `todo`
+Make seamless 1024² sets (albedo, normal, rough) for these, photo-real with soft daylight and no baked shadows:
+`grass` (meadow grass seen from above), `dirt_path`, `sand_beach`, `asphalt_wet`, `cobblestone`, `stone_wall_church` (pale limestone blocks), `flagstone_floor`, `wood_floor`, `plaster_wall`, `tile_bathroom`, `bark_oak`, `bark_pine`.
+Hint for the fal prompt: "seamless tileable PBR texture, top-down, <material>, even lighting, no shadows, 4k detail". Then make the normal and roughness maps from the albedo in Blender, or with any tool you like.
+
+### T2 · Trees and plants (Blender) — `todo`
+`tree_oak_1`, `tree_oak_2`, `tree_pine_1`, `tree_pine_2`, `tree_birch_1`, `bush_1`, and `grass_clump` (≤ 300 tris, alpha cards). Leaves should be alpha-tested cards with a leaf texture. Each tree also needs a gentle sway (vertex colour R = how much it bends), so the game can animate wind.
+
+### T3 · People (Blender) — `todo`
+One base body that can wear different outfits: `person_man`, `person_woman`, `person_old_woman`, `person_child`. They need a realistic but slightly soft style, real faces with eyes, and `idle`, `walk`, `run` and `reach` clips. Clothing colour should come from a separate material named `Shirt`, so the game can recolour it.
+Also make `faceless`: the same body with a smooth blank face. It is used in nightmares.
+
+### T4 · Places and props (Blender) — `todo`
+`house_1`, `house_2` (small suburban houses whose windows have an emissive material named `Window`), `street_lamp` (emissive `Bulb`), `church_pew`, `church_arch`, `school_desk`, `bed`, `door` (the leaf must be a separate node named `Leaf`), `car_1`, `bench`, `mirror`, `bathtub`.
+
+### T5 · Effects (Blender or Unity, exported as flipbooks) — `todo`
+`fire` (8 × 8, loopable, white-hot base and orange tips), `smoke`, `rain_splash`, `water_foam`, `blood_splatter` (a nightmare effect; make it truly gory, not cartoon).
+Unity is optional. The game is three.js and not Unity, so Unity is only useful here to render effects or convert models into `.glb`.
+
+---
+
+## Log
+
+- 2026-12-07 · Claude · Created this file. T1 to T5 are open. T1 and T2 matter most, because ground, grass and trees fill most of the screen. Commit to `main` (or to a branch `agy/<task>`), then write a line here.
