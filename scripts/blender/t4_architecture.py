@@ -186,14 +186,14 @@ def build_house_1():
 
     # Front door at X = -1.1
     add_box(bm, (st_x, y_front - 0.03, z_fnd + 1.12), (1.16, 0.10, 2.22), TRM, bevel=0.01)
-    add_box(bm, (st_x, y_front - 0.04, z_fnd + 1.08), (0.96, 0.08, 2.10), DRK, bevel=0.01)
-    # Small door transom window
-    add_box(bm, (st_x, y_front - 0.06, z_fnd + 1.62), (0.58, 0.04, 0.42), WIN)
+    add_box(bm, (st_x, y_front - 0.05, z_fnd + 1.08), (0.96, 0.08, 2.10), DRK, bevel=0.01)
+    # Small door upper glass pane sitting cleanly proud of door slab
+    add_box(bm, (st_x, y_front - 0.095, z_fnd + 1.62), (0.54, 0.025, 0.42), WIN)
 
     # Windows with exact material `Window`
-    # Front downstairs (right of door)
-    add_framed_window(bm, (1.10, y_front, z_fnd + 1.38), 1.15, 1.45, '-Y', TRM, WIN, DRK)
-    add_framed_window(bm, (2.75, y_front, z_fnd + 1.38), 1.15, 1.45, '-Y', TRM, WIN, DRK)
+    # Front downstairs (right of door, well-spaced so shutters never overlap)
+    add_framed_window(bm, (0.88, y_front, z_fnd + 1.38), 1.08, 1.42, '-Y', TRM, WIN, DRK)
+    add_framed_window(bm, (2.98, y_front, z_fnd + 1.38), 1.08, 1.42, '-Y', TRM, WIN, DRK)
     # Front upstairs (3 symmetrical windows)
     for wx in (-2.75, 0.0, 2.75):
         add_framed_window(bm, (wx, y_front, z_fnd + 3.72), 1.05, 1.35, '-Y', TRM, WIN, DRK)
@@ -304,7 +304,7 @@ def build_house_2():
     add_box(bm, (ex, y0 - 1.32, z_fnd * 0.25), (1.65, 0.36, z_fnd * 0.5), STN, bevel=0.015)
     # Front timber entry door + canopy roof & corbel brackets
     add_box(bm, (ex, y0 - 0.03, z_fnd + 1.08), (1.14, 0.10, 2.16), TRM, bevel=0.01)
-    add_box(bm, (ex, y0 - 0.05, z_fnd + 1.56), (0.50, 0.04, 0.46), WIN)
+    add_box(bm, (ex, y0 - 0.085, z_fnd + 1.56), (0.48, 0.025, 0.46), WIN)
     add_box(bm, (ex, y0 - 0.55, z_fnd + 2.38), (1.95, 1.18, 0.14), ROF, bevel=0.015, rot_euler=(0.24, 0.0, 0.0))
     for sx in (-0.82, 0.82):
         add_box(bm, (ex + sx, y0 - 0.96, z_fnd + 1.18), (0.12, 0.12, 2.22), TRM, bevel=0.008)

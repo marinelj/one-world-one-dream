@@ -203,8 +203,8 @@ def build_car_1():
     for wy in (-1.34, 1.32):
         for sx in (-1, 1):
             add_car_wheel(bm, (sx * 0.80, wy, w_rad), w_rad, w_wid, TRM, ALY, sx)
-            # Subtle dark rubber wheel-arch flare trim over top of tire
-            add_cyl(bm, (sx * 0.87, wy, w_rad + 0.02), (sx * 0.915, wy, w_rad + 0.02), w_rad + 0.055, w_rad + 0.045, 14, TRM, cap_bottom=False, cap_top=False)
+            # Dark wheel-arch liner tucked cleanly above ground level
+            add_cyl(bm, (sx * 0.86, wy, w_rad + 0.06), (sx * 0.905, wy, w_rad + 0.06), w_rad + 0.03, w_rad + 0.02, 14, TRM, cap_bottom=False, cap_top=False)
 
     obj = bmesh_to_object(bm, "car_1", mats, uv_scale=0.5)
     export_objects_glb([obj], os.path.join(OUT_DIR, "car_1.glb"))

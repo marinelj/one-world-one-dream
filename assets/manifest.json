@@ -6,7 +6,19 @@
     { "id": "tree_pine_2", "file": "models/tree_pine_2.glb", "tris": 3418, "kb": 1151, "tool": "blender" },
     { "id": "tree_birch_1", "file": "models/tree_birch_1.glb", "tris": 3256, "kb": 1020, "tool": "blender" },
     { "id": "bush_1", "file": "models/bush_1.glb", "tris": 1710, "kb": 242, "tool": "blender" },
-    { "id": "grass_clump", "file": "models/grass_clump.glb", "tris": 144, "kb": 197, "tool": "blender" }
+    { "id": "grass_clump", "file": "models/grass_clump.glb", "tris": 144, "kb": 197, "tool": "blender" },
+    { "id": "house_1", "file": "models/house_1.glb", "tris": 4368, "kb": 732, "tool": "blender" },
+    { "id": "house_2", "file": "models/house_2.glb", "tris": 2780, "kb": 665, "tool": "blender" },
+    { "id": "street_lamp", "file": "models/street_lamp.glb", "tris": 664, "kb": 47, "tool": "blender" },
+    { "id": "church_pew", "file": "models/church_pew.glb", "tris": 992, "kb": 116, "tool": "blender" },
+    { "id": "church_arch", "file": "models/church_arch.glb", "tris": 2496, "kb": 314, "tool": "blender" },
+    { "id": "school_desk", "file": "models/school_desk.glb", "tris": 980, "kb": 116, "tool": "blender" },
+    { "id": "bed", "file": "models/bed.glb", "tris": 1752, "kb": 152, "tool": "blender" },
+    { "id": "door", "file": "models/door.glb", "tris": 1308, "kb": 140, "tool": "blender" },
+    { "id": "car_1", "file": "models/car_1.glb", "tris": 3460, "kb": 168, "tool": "blender" },
+    { "id": "bench", "file": "models/bench.glb", "tris": 1088, "kb": 98, "tool": "blender" },
+    { "id": "mirror", "file": "models/mirror.glb", "tris": 408, "kb": 76, "tool": "blender" },
+    { "id": "bathtub", "file": "models/bathtub.glb", "tris": 1328, "kb": 65, "tool": "blender" }
   ],
   "textures": [],
   "fx": []
