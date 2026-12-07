@@ -263,19 +263,21 @@ people[].who: ${PEOPLE.join(', ')} (animals are people too)
 people[].do: ${DOING.join(', ')}
 people[].dead: true when the person has died in waking life
 things[].what: ${THINGS.join(', ')}
+When the dream names an object that is NOT in that list (for example a sewing machine, a piano, a whale), still add it: set "what" to the nearest list value if that is a fair stand-in, otherwise "new", and add "name" (the object as a plain English singular noun, lowercase, like "sewing machine") and "height" (its usual height in metres). Do not add "name" for objects that are in the list.
 event: ${EVENTS.join(', ')} (the main thing that happens in the beat; "walk" when nothing special happens)
 color: a CSS hex like "#d8343a", only when the dream names a colour for that person, thing or fire.
-Reply with JSON only: {"beats":[{"s":[0,0],"place":"","time":"","weather":"","people":[{"who":"","do":"","dead":false,"color":""}],"things":[{"what":"","color":""}],"event":"","fireColor":""}]}`;
+Reply with JSON only: {"beats":[{"s":[0,0],"place":"","time":"","weather":"","people":[{"who":"","do":"","dead":false,"color":""}],"things":[{"what":"","color":"","name":"","height":0}],"event":"","fireColor":""}]}`;
   }
   function clean(r, n) {
     if (!r || !Array.isArray(r.beats) || !r.beats.length) return null;
     const pick = (v, list, d) => list.includes(v) ? v : d;
     const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
+    const noun = v => { const x = String(v || '').toLowerCase().trim().replace(/\s+/g, ' '); return /^[a-z][a-z \-']{1,39}$/.test(x) ? x : ''; };
     const beats = r.beats.slice(0, 8).map(b => ({
       s: Array.isArray(b.s) ? [Math.max(0, Math.min(n - 1, b.s[0] | 0)), Math.max(0, Math.min(n - 1, (b.s[1] == null ? b.s[0] : b.s[1]) | 0))] : [0, 0],
       place: pick(b.place, PLACES, 'field'), time: pick(b.time, ['day', 'dusk', 'night'], 'day'), weather: pick(b.weather, ['clear', 'rain', 'snow', 'fog', 'storm'], 'clear'),
       people: (b.people || []).slice(0, 4).filter(p => PEOPLE.includes(p.who)).map(p => ({ who: p.who, do: pick(p.do, DOING, 'stand'), dead: !!p.dead, color: hex(p.color) })),
-      things: (b.things || []).slice(0, 6).filter(t => THINGS.includes(t.what)).map(t => ({ what: t.what, color: hex(t.color) })),
+      things: (b.things || []).slice(0, 6).filter(t => t && (THINGS.includes(t.what) || (t.what === 'new' && noun(t.name)))).map(t => { const o = { what: t.what, color: hex(t.color) }; const nm = noun(t.name); if (nm && nm !== t.what) { o.name = nm; o.height = Math.max(.05, Math.min(12, Number(t.height) || 1)); } else if (t.what === 'new') return null; return o; }).filter(Boolean),
       event: pick(b.event, EVENTS, 'walk'), fireColor: hex(b.fireColor)
     }));
     return { beats, n, src: 'claude' };

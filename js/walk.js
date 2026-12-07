@@ -415,6 +415,29 @@
   function flip(id, ph) { const t = FX[id].clone(); t.needsUpdate = true; const f = { t, id, t0: time, ph: ph || 0 }; flips.push(f); setFrame(t, 0); return f; }
   function setFrame(t, f) { t.offset.set((f % 8) / 8, 1 - (Math.floor(f / 8) + 1) / 8); }
   function runFlips() { for (let i = flips.length - 1; i >= 0; i--) { const f = flips[i], info = FXINFO[f.id]; let n = Math.floor((time - f.t0) * info.fps + f.ph * 64); if (info.once) { if (n >= 63) { n = 63; if (f.done) { flips.splice(i, 1); continue; } f.done = !f.restart; if (f.restart) { f.restart(); f.t0 = time; n = 0; } } } else n = ((n % 64) + 64) % 64; setFrame(f.t, n); } }
+  // Objects from the dream that have no built-in model: library glb, or a stand-in Claude drew (js/objects.js)
+  const glbCache = new Map();
+  function loadGlb(url) { if (!glbCache.has(url)) glbCache.set(url, new Promise(res => { if (!THREE.GLTFLoader) return res(null); new THREE.GLTFLoader().load(url, gl => res(gl.scene), undefined, () => res(null)); })); return glbCache.get(url); }
+  function fromRecipe(rec) {
+    const g = new THREE.Group(), D = Math.PI / 180;
+    rec.parts.forEach(p => { const z = p.size; let geo;
+      if (p.shape === 'box') geo = B(z[0], z[1], z[2]); else if (p.shape === 'cylinder') geo = new THREE.CylinderGeometry(z[0], z[0], z[1], 20); else if (p.shape === 'sphere') geo = new THREE.SphereGeometry(z[0], 20, 14); else if (p.shape === 'cone') geo = new THREE.ConeGeometry(z[0], z[1], 20); else geo = new THREE.TorusGeometry(z[0], Math.min(z[1], z[0]), 10, 28);
+      const m = add(g, geo, M(p.color, { metalness: p.metal, roughness: p.rough }), p.pos[0], p.pos[1], p.pos[2]); m.rotation.set(p.rot[0] * D, p.rot[1] * D, p.rot[2] * D); });
+    return g;
+  }
+  function fitHeight(obj, h) { const bb = new THREE.Box3().setFromObject(obj), hh = bb.max.y - bb.min.y; if (hh > .01 && h && (hh / h > 1.6 || h / hh > 1.6)) obj.scale.multiplyScalar(h / hh); const bb2 = new THREE.Box3().setFromObject(obj); obj.position.y -= bb2.min.y; return obj; }
+  function dreamObject(t) {
+    const g = new THREE.Group(), h = clamp(+t.height || 1, .05, 12);
+    let ph = t.what !== 'new' ? thing(t.what, t.color) : null;
+    if (!ph) { ph = new THREE.Mesh(B(h * .6, h, h * .6), new THREE.MeshStandardMaterial({ color: C(t.color || '#cfd6ff'), transparent: true, opacity: .35, emissive: C('#3a4060'), roughness: .3 })); ph.position.y = h / 2; ph.userData.shimmer = 1; }
+    g.add(ph); g.userData.name = t.name;
+    const R = window.DreamObjects; if (!R) return g;
+    R.resolve(t.name, h).then(async r => { if (!r) return; let obj = null;
+      if (r.glb) { const sc = await loadGlb(r.glb); if (sc) obj = sc.clone(true); }
+      if (!obj && r.recipe) obj = fromRecipe(r.recipe);
+      if (!obj) return; fitHeight(obj, r.height || h); obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.remove(ph); g.add(obj); }).catch(() => {});
+    return g;
+  }
   const modelFor = kind => { const ids = (MODEL_OF[kind] || []).filter(i => MODELS[i]); return ids.length ? pick(ids) : null; };
   // grass: thousands of instanced tufts that sway in the wind
   const grassU = { uTime: { value: 0 } };
@@ -749,8 +772,8 @@
       if (t.what === 'bridge' && (b.place === 'road' || b.place === 'car' || b.place === 'bridge')) return;
       if (t.what === 'bed' && P.bed) return; if (t.what === 'mirror' && P.mirror) return; if (t.what === 'stove' && P.stove) return; if (t.what === 'blackboard' && b.place === 'classroom') return;
       if (t.what === 'baby') { seg.baby = true; return; }
-      const m = thing(t.what, t.color); if (!m) return;
-      let x = side[si % 2] * (P.indoor ? Math.min(1.1, P.W - .5) : 2.4), z = -len * (.35 + .1 * (si % 5)), y = 0; si++;
+      const m = t.name ? dreamObject(t) : thing(t.what, t.color); if (!m) return;
+      let x = side[si % 2] * (P.indoor ? Math.min(1.1, P.W - .5) : 2.4 + (t.name && t.height > 2 ? Math.min(6, t.height) : 0)), z = -len * (.35 + .1 * (si % 5)), y = 0; si++;
       if (t.what === 'door' && !P.indoor) { x = 0; z = -len * .82; seg.door = m; }
       else if (t.what === 'door') { x = 0; z = -len + .02 - 1; seg.door = m; }
       if (t.what === 'mirror') { x = 0; y = 1.6; z = -len * .8; seg.mirror2 = m; }
