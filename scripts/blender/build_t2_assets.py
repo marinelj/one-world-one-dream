@@ -359,7 +359,7 @@ def build_pine(variant: int):
 
     # Whorls of conifer boughs tapering into a natural cone
     live_span = (height - 0.9) - bare_h
-    total_cards_budget = 560
+    total_cards_budget = 490 if variant == 1 else 540
     bough_list = []
 
     for wi in range(n_whorls):
