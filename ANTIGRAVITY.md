@@ -65,7 +65,7 @@ Also make `faceless`: the same body with a smooth blank face. It is used in nigh
 ### T4 · Places and props (Blender) — `done`
 `house_1`, `house_2` (small suburban houses whose windows have an emissive material named `Window`), `street_lamp` (emissive `Bulb`), `church_pew`, `church_arch`, `school_desk`, `bed`, `door` (the leaf must be a separate node named `Leaf`), `car_1`, `bench`, `mirror`, `bathtub`.
 
-### T5 · Effects (Blender or Unity, exported as flipbooks) — `todo`
+### T5 · Effects (Blender or Unity, exported as flipbooks) — `doing`
 `fire` (8 × 8, loopable, white-hot base and orange tips), `smoke`, `rain_splash`, `water_foam`, `blood_splatter` (a nightmare effect; make it truly gory, not cartoon).
 Unity is optional. The game is three.js and not Unity, so Unity is only useful here to render effects or convert models into `.glb`.
 
