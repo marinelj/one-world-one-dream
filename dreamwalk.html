@@ -81,6 +81,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <label for="own" style="display:block;margin-top:8px"><b>Try your own dream</b></label>
     <textarea id="own" rows="4" style="width:100%;margin-top:4px;background:rgba(0,0,0,.35);color:inherit;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit">I was at my sister's wedding in a white church. My teeth started falling out and everyone stared at me. Then I ran outside into the rain.</textarea>
     <button id="ownGo" style="margin-top:6px;border:1px solid var(--line)">Walk this dream</button>
+    <p id="ownMsg" style="margin:6px 0 0;opacity:.85;font-size:13px" aria-live="polite"></p>
   </div>
 </details>
 
@@ -115,7 +116,30 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   $('#tone').addEventListener('input', () => W.setTone($('#tone').value / 100));
   document.querySelectorAll('.preset').forEach((b, i) => b.addEventListener('click', () => { W.setTone(i / 3); b.blur(); }));
   $('#sound').addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; W.sound(on); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Sound on' : 'Sound off'; e.currentTarget.blur(); });
-  $('#ownGo').addEventListener('click', e => { go('own'); e.currentTarget.blur(); });
+  // Claude, live in the page: the quick local version plays at once, Claude's version replaces it when ready.
+  let sample = null, busyUntil = 0, ask = 0;
+  if (window.claude && window.claude.use) window.claude.use('sample').then(s => { sample = s; }).catch(() => {});
+  const msg = t => { $('#ownMsg').innerHTML = t; };
+  $('#ownGo').addEventListener('click', async e => {
+    e.currentTarget.blur(); go('own');
+    const t = $('#own').value.trim(), me = ++ask;
+    if (!sample) { msg('Quick version, read from your words (Claude is not available here).'); return; }
+    if (t.length < 12) { msg('Write a little more for Claude to read.'); return; }
+    if (Date.now() < busyUntil) { msg('Claude is busy. Quick version for now; try again in a moment.'); return; }
+    msg('● Claude is reading your dream live… thinking');
+    try {
+      const sc = await DreamScript.ask(sample, t, p => { if (me === ask) msg('● Claude is reading your dream live… ' + (p.scenes ? p.scenes + ' scene' + (p.scenes > 1 ? 's' : '') + ' written so far' : 'thinking')); });
+      if (me !== ask) return;
+      W.mount($('#stage'), { script: sc, captions: DreamScript.splitSentences(t), tone: $('#tone').value / 100 });
+      msg('✓ Built live by Claude: ' + sc.beats.length + ' scene' + (sc.beats.length > 1 ? 's' : '') + ', in your order.');
+    } catch (err) {
+      if (me !== ask) return;
+      const c = err && err.code;
+      if (c === 'not_granted') { sample = null; msg('Claude is switched off for this page, so this is the quick version.'); }
+      else if (c === 'rate_limited') { busyUntil = Date.now() + 30000; msg('Claude is busy. Quick version for now; try again in 30 seconds.'); }
+      else msg('Claude could not build this one, so this is the quick version.');
+    }
+  });
   go(key);
   window.__walk = { set: (k, dist, tv) => { go(k); W.jump(dist); if (tv != null) W.setTone(tv); }, hold: W.hold, state: W.state };
 })();

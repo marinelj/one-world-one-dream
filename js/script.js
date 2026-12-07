@@ -280,6 +280,20 @@ Reply with JSON only: {"beats":[{"s":[0,0],"place":"","time":"","weather":"","pe
     }));
     return { beats, n, src: 'claude' };
   }
-  root.DreamScript = { readText, fromMock, prompt, clean, splitSentences, PLACES, PEOPLE, THINGS, EVENTS };
+
+  // Ask Claude live, streaming. onProgress({scenes, chars}) fires as Claude writes.
+  // Resolves to a clean script, or rejects with {code}: not_granted, rate_limited, bad_answer, ...
+  async function ask(sample, text, onProgress) {
+    const n = splitSentences(text).length;
+    const seen = t => (t.match(/"place"\s*:/g) || []).length;
+    const r = await sample(prompt(text), { modelTier: 'default', onText: e => { if (onProgress) onProgress({ scenes: seen(e.text || ''), chars: (e.text || '').length }); } });
+    const raw = (r && r.text) || '';
+    const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
+    let obj = null; try { obj = JSON.parse(raw.slice(a, b + 1)); } catch (e) { /* handled below */ }
+    const sc = clean(obj, n);
+    if (!sc) throw { code: 'bad_answer' };
+    return sc;
+  }
+  root.DreamScript = { readText, fromMock, prompt, clean, ask, splitSentences, PLACES, PEOPLE, THINGS, EVENTS };
   if (typeof module !== 'undefined') module.exports = root.DreamScript;
 })(typeof window !== 'undefined' ? window : globalThis);

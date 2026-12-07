@@ -49,14 +49,26 @@
   };
   const scriptCache = new Map(), scriptWait = new Map();
   // Ask Claude to turn the description into a scene script (once per text).
+  let claudeLive = null, claudeErr = '', claudeWait = 0;
   function buildScript(text) {
     if (!sample || !text || text.trim().length < 12) return Promise.resolve(null);
     if (scriptCache.has(text)) return Promise.resolve(scriptCache.get(text));
     if (scriptWait.has(text)) return scriptWait.get(text);
-    const n = DreamScript.splitSentences(text).length;
-    const pr = sample.json(DreamScript.prompt(text), { modelTier: 'default' }).then(r => { const sc = DreamScript.clean(r, n); if (sc) scriptCache.set(text, sc); scriptWait.delete(text); return sc; }).catch(() => { scriptWait.delete(text); return null; });
+    if (Date.now() < claudeWait) return Promise.resolve(null);
+    claudeLive = { scenes: 0, chars: 0 }; claudeErr = '';
+    const pr = DreamScript.ask(sample, text, p => { claudeLive = p; liveMsg(text); })
+      .then(sc => { scriptCache.set(text, sc); return sc; })
+      .catch(e => {
+        const c = e && e.code;
+        if (c === 'not_granted') { sample = null; $('#aiTag').hidden = true; claudeErr = 'Claude is switched off for this page, so this is the quick version read from your words.'; }
+        else if (c === 'rate_limited') { claudeWait = Date.now() + 30000; claudeErr = 'Claude is busy. Showing the quick version; try again in 30 seconds.'; }
+        else claudeErr = 'Claude could not build this one, so this is the quick version read from your words.';
+        return null;
+      })
+      .finally(() => { scriptWait.delete(text); claudeLive = null; });
     scriptWait.set(text, pr); return pr;
   }
+  function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Claude is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
   const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
 
   // ---------- Data ----------
@@ -269,7 +281,11 @@
     else if (comp.symbols.size) { const sc = DreamScript.fromMock({ s: [...comp.symbols].slice(0, 2), open: -1 }, 'en', P); spec = { tone, tag: toneName(tone), script: sc, captions: sc.captions }; }
     else spec = { tone, tag: toneName(tone), script: { beats: [{ s: [0, 0], place: 'field', time: 'night', weather: 'clear', event: 'walk', people: [], things: [] }] }, captions: ['Write your dream above, and it will be built here.'] };
     DreamWalk.setSlot($('#cStage'), spec);
-    const st = $('#walkMsg'); if (st) st.textContent = !text ? '' : scriptCache.has(text) ? 'Built from your words by Claude: every moment, in order.' : scriptWait.has(text) ? 'Claude is reading your dream to build each moment…' : sample ? '' : 'Quick version, read from your words. Claude can build a closer one when it is available.';
+    const st = $('#walkMsg'); if (!st) return;
+    if (!text) st.innerHTML = '';
+    else if (scriptCache.has(text)) st.innerHTML = '✓ Built live by Claude from your words: every moment, in order. ' + (sample ? '<button class="linkbtn" id="reClaude">Build again</button>' : '');
+    else if (scriptWait.has(text)) liveMsg(text);
+    else st.innerHTML = (claudeErr || 'Quick version, read from your words.') + (sample && Date.now() >= claudeWait ? ' <button class="linkbtn" id="askClaude">Build it with Claude now</button>' : '');
   }
   function scheduleScript() { const text = $('#cText').value.trim(); if (!sample || text.length < 12 || scriptCache.has(text)) return; clearTimeout(scheduleScript.t); scheduleScript.t = setTimeout(() => { if ($('#cText').value.trim() !== text) return; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); }, 1600); }
   let capTimer = 0;
@@ -278,6 +294,7 @@
     const c = e.target.closest('[data-k]');
     if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
     if (e.target.id === 'editProf') { e.preventDefault(); show('me'); return; }
+    if (e.target.id === 'askClaude' || e.target.id === 'reClaude') { const text = $('#cText').value.trim(); if (e.target.id === 'reClaude') scriptCache.delete(text); claudeErr = ''; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); return; }
     const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); renderStage(); }
   });
   function applyTags(t) {
