@@ -79,6 +79,7 @@ await new Promise(r => claude.listen(0, '127.0.0.1', r));
 await new Promise(r => video.listen(0, '127.0.0.1', r));
 const env = {
   ...process.env,
+  DREAMCLIP_NO_DOTENV: '1', // never read the real keys in .env during tests
   ANTHROPIC_API_KEY: 'test', DREAMCLIP_ANTHROPIC_BASE_URL: `http://127.0.0.1:${claude.address().port}`,
   DASHSCOPE_API_KEY: 'test-key', DASHSCOPE_BASE_URL: `http://127.0.0.1:${video.address().port}`, DASHSCOPE_WORKSPACE_ID: ''
 };
@@ -169,5 +170,5 @@ fs.rmSync(path.join(root, outRel), { recursive: true, force: true });
 }
 
 claude.close(); video.close();
-for (const d of ['out/test-run', 'out/test-nokey', 'out/test-badkey']) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+for (const d of ['out/test-run', 'out/test-nokey', 'out/test-badkey', 'out/clips/task-123']) fs.rmSync(path.join(root, d), { recursive: true, force: true });
 console.log('\nall tests passed');

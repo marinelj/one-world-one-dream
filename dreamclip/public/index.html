@@ -110,7 +110,7 @@ pre{background:#0a0c22;border:1px solid var(--line);border-radius:10px;padding:1
   </section>
 
   <section id="sb" hidden>
-    <div class="sbhead"><h2 id="title"></h2><span class="tone" id="tone"></span><span class="note" id="sbNote"></span><button id="reset" style="margin-left:auto">Undo my edits</button></div>
+    <div class="sbhead"><h2 id="title"></h2><span class="tone" id="tone"></span><span class="note" id="sbNote"></span><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button id="play" hidden>Play the clip</button><button id="reset">Undo my edits</button></span></div>
     <div class="facts"><div><b>Look</b><span id="look"></span></div><div><b>Stays the same</b><span id="world"></span></div><div><b>Sound</b><span id="sound"></span></div></div>
     <h2 style="margin-top:28px">Shots</h2>
     <div class="shots" id="shots"></div>
@@ -142,7 +142,7 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   const fmt = n => String(Math.round(n * 10) / 10);
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
-  let sb = null, original = null, sel = 0, api = { claude: false, video: false }, sample = null, busy = false, poll = null, clipUrl = null;
+  let sb = null, original = null, sel = 0, api = { claude: false, video: false }, sample = null, busy = false, poll = null, clipFor = null, showClip = false;
 
   const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.classList.toggle('err', !!err); };
   const vmsg = (t, err) => { const m = $('#vmsg'); m.textContent = t; m.classList.toggle('err', !!err); };
@@ -177,8 +177,11 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   function renderFrame() {
     const scr = $('#screen');
     const v = scr.querySelector('video');
-    if (clipUrl) {
-      if (!v) { const el = document.createElement('video'); el.controls = true; el.playsInline = true; el.src = clipUrl; scr.appendChild(el); }
+    const pl = $('#play');
+    pl.hidden = !clipFor;
+    pl.textContent = showClip ? 'Show the storyboard' : 'Play the clip';
+    if (clipFor && showClip) {
+      if (!v || v.dataset.src !== clipFor) { if (v) v.remove(); const el = document.createElement('video'); el.controls = true; el.playsInline = true; el.preload = 'metadata'; el.src = clipFor; el.dataset.src = clipFor; scr.appendChild(el); }
       return;
     }
     if (v) v.remove();
@@ -219,7 +222,7 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   }
 
   function show(newSb, note) {
-    sb = newSb; original = JSON.parse(JSON.stringify(newSb)); sel = 0; clipUrl = null;
+    sb = newSb; original = JSON.parse(JSON.stringify(newSb)); sel = 0; clipFor = null; showClip = false;
     $('#sb').hidden = false;
     $('#title').textContent = sb.title;
     $('#tone').textContent = sb.tone; $('#tone').style.setProperty('--tone', TONE(sb.tone));
@@ -230,7 +233,7 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   }
 
   function pick(i) {
-    sel = i; clipUrl = null;
+    sel = i; showClip = false;
     renderFrame();
     document.querySelectorAll('#strip button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === i));
     document.querySelectorAll('.shot').forEach(a => a.classList.toggle('sel', +a.dataset.i === i));
@@ -279,7 +282,7 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
       const tick = async () => {
         const q = await (await fetch('api/clip/' + encodeURIComponent(d.taskId))).json();
         const sec = Math.round((Date.now() - t0) / 1000);
-        if (q.status === 'SUCCEEDED' && q.video) { clipUrl = q.video.replace(/^\//, ''); busy = false; vmsg(`Clip ready after ${sec} s. It plays above.`); renderFrame(); chips(); $('#screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        if (q.status === 'SUCCEEDED' && q.video) { clipFor = q.video.replace(/^\//, ''); showClip = true; busy = false; vmsg(`Clip ready after ${sec} s. It plays above.`); renderFrame(); chips(); $('#screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
         if (['FAILED', 'CANCELED', 'UNKNOWN'].includes(q.status) || q.error) { busy = false; chips(); vmsg(`The video model stopped: ${q.code || q.status} ${q.message || q.error || ''}`, true); return; }
         vmsg(`Filming your dream: ${q.status.toLowerCase()}, ${Math.floor(sec / 60)} min ${sec % 60} s (usually 1 to 5 minutes).`);
         poll = setTimeout(tick, 10000);
@@ -288,11 +291,12 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
     } catch (e) { busy = false; chips(); vmsg(e.message, true); }
   }
 
-  async function loadSample(id, label) {
+  async function loadSample(id, label, clip) {
     try {
       const s = await (await fetch(`storyboards/${encodeURIComponent(id)}.json`)).json();
       $('#dream').value = s.dream || '';
-      show(normalize(s, null), 'Sample storyboard, written by Claude from this sample dream.');
+      show(normalize(s, null), clip ? 'Sample: storyboard by Claude, clip filmed by HappyWan (720P, 20 s).' : 'Sample storyboard, written by Claude from this sample dream.');
+      if (clip) { clipFor = clip; showClip = true; renderFrame(); }
       msg(`Loaded the sample "${label}".`);
     } catch { msg('Could not load that sample.', true); }
   }
@@ -303,6 +307,7 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   $('#strip').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
   $('#shots').addEventListener('focusin', e => { const a = e.target.closest('.shot'); if (a && +a.dataset.i !== sel) pick(+a.dataset.i); });
   $('#shots').addEventListener('input', e => { const t = e.target; if (!t.dataset.k) return; sb.shots[+t.dataset.i][t.dataset.k] = t.value; renderFrame(); renderPrompt(); });
+  $('#play').addEventListener('click', () => { showClip = !showClip; renderFrame(); });
   $('#reset').addEventListener('click', () => { if (original) show(JSON.parse(JSON.stringify(original)), 'Your edits were undone.'); });
   $('#secs').addEventListener('input', () => { const v = clampSeconds($('#secs').value); $('#secsOut').textContent = v + ' s'; if (sb) { sb = { ...normalize(sb, v), dream: sb.dream }; renderFrame(); renderStrip(); renderShots(); renderPrompt(); } });
   $('#model').addEventListener('change', modelChanged);
@@ -316,11 +321,12 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   // Samples, then the server (local run) or Claude in the page (artifact).
   fetch('storyboards/index.json').then(r => r.json()).then(d => {
     const box = $('#samples');
-    box.innerHTML = d.samples.map(s => `<button data-id="${esc(s.id)}" data-l="${esc(s.label)}">${esc(s.label)}</button>`).join('');
-    box.addEventListener('click', e => { const b = e.target.closest('button'); if (b) loadSample(b.dataset.id, b.dataset.l); });
+    box.innerHTML = d.samples.map(s => `<button data-id="${esc(s.id)}" data-l="${esc(s.label)}" data-clip="${/^clips\/[\w-]+\.mp4$/.test(s.clip || '') ? esc(s.clip) : ''}">${esc(s.label)}</button>`).join('');
+    box.addEventListener('click', e => { const b = e.target.closest('button'); if (b) loadSample(b.dataset.id, b.dataset.l, b.dataset.clip || null); });
     const draft = store.get('dc-dream');
     if (draft) { $('#dream').value = draft; msg('Your last dream text is back. Write the storyboard, or pick a sample.'); }
-    loadSample(d.samples[d.samples.length - 1].id, d.samples[d.samples.length - 1].label).then(() => { if (draft) $('#dream').value = draft; });
+    const last = box.lastElementChild;
+    loadSample(last.dataset.id, last.dataset.l, last.dataset.clip || null).then(() => { if (draft) $('#dream').value = draft; });
   }).catch(() => {});
   if (window.claude && window.claude.use) window.claude.use('sample').then(s => { sample = s; chips(); }).catch(() => {});
   else fetch('api/status').then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d.claude === 'boolean') { api = d; chips(); } }).catch(() => {});

@@ -12,4 +12,6 @@ const fix = s => s.replace(/(['"]\.\/(?:lib\/)?(?:rules|prompt))\.mjs(['"])/g, '
 fs.writeFileSync(path.join(out, 'index.html'), fix(fs.readFileSync(path.join(root, 'public/index.html'), 'utf8')));
 for (const f of ['rules', 'prompt']) fs.writeFileSync(path.join(out, 'lib', f + '.js'), fix(fs.readFileSync(path.join(root, 'lib', f + '.mjs'), 'utf8')));
 for (const f of fs.readdirSync(path.join(root, 'storyboards'))) if (f.endsWith('.json')) fs.copyFileSync(path.join(root, 'storyboards', f), path.join(out, 'storyboards', f));
+const clips = path.join(root, 'out', 'sample-clips');
+if (fs.existsSync(clips)) { fs.mkdirSync(path.join(out, 'clips')); for (const f of fs.readdirSync(clips)) if (f.endsWith('.mp4')) fs.copyFileSync(path.join(clips, f), path.join(out, 'clips', f)); }
 console.log('artifact files in', path.relative(process.cwd(), out));

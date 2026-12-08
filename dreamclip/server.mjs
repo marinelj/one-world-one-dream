@@ -20,6 +20,7 @@ const STATIC = [
   ['/lib/', path.join(here, 'lib'), new Set(['rules.mjs', 'prompt.mjs'])],
   ['/storyboards/', path.join(here, 'storyboards'), null],
   ['/out/', path.join(here, 'out'), null],
+  ['/clips/', path.join(here, 'out', 'sample-clips'), null],
   ['/', path.join(here, 'public'), null]
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.mp4': 'video/mp4', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8' };
@@ -122,9 +123,9 @@ async function body(req) {
   try { return JSON.parse(s || '{}'); } catch { return {}; }
 }
 function loadEnv(file) {
-  if (!fs.existsSync(file)) return;
+  if (process.env.DREAMCLIP_NO_DOTENV || !fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
 }
