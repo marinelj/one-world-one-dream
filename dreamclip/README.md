@@ -38,10 +38,13 @@ Each run saves `dream.txt`, `storyboard.json`, `prompt.txt`, `request.json`, `ta
 ## Keys
 
 - **Claude**: `ANTHROPIC_API_KEY`, or `ant auth login` once on your machine. Model `claude-opus-5-5`, structured output, with the server-side refusal fallback turned on.
-- **HappyWan**: an Alibaba Cloud Model Studio API key **and** the workspace id, from the same region (Singapore by default). HappyWan only works on the workspace host `https://{workspace}.{region}.maas.aliyuncs.com`, not on the old `dashscope-intl` host.
+- **HappyWan**: an Alibaba Cloud Model Studio API key. The docs ask for the workspace host `https://{workspace}.{region}.maas.aliyuncs.com`, but a China (Beijing) key also works on `https://dashscope.aliyuncs.com` with no workspace id (tested 2026-12-08). Set `DASHSCOPE_BASE_URL` to that host, or set `DASHSCOPE_WORKSPACE_ID` and `DASHSCOPE_REGION`. The key only works in its own region: a Beijing key gets `InvalidApiKey` on the Singapore hosts.
+- Do not test a key with a create call: the API accepts the task first and checks parameters later. To test a key for free, ask for a made-up task id (`GET /api/v1/tasks/<any id>` answers `UNKNOWN` when the key is good).
 - If your shell already sets `ANTHROPIC_BASE_URL` for something else, unset it before running.
 
-## Cost (Singapore prices, 2026-12-08; check the console)
+## Cost (2026-12-08; check the console)
+
+China (Beijing) and other regions: happywan 0.30 / 0.60 / 1.20 CNY per second at 480P / 720P / 1080P (about $0.04 / $0.08 / $0.17). Singapore:
 
 | Model | 480P | 720P | 1080P |
 |---|---|---|---|
