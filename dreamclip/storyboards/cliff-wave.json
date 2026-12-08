@@ -1,0 +1,56 @@
+{
+  "dream": "Last night I had this dream. I was standing at the edge of a cliff and the ground just gave way. I fell for a very long time. Then, a huge wave rose from the sea, taller than any building, and everyone on the beach just watched. My whole body jerked and I woke up. I woke up with my heart racing. This is the 35th time I have had this dream.",
+  "title": "Falling cliff, giant wave",
+  "dream_language": "English",
+  "tone": "eerie",
+  "look": "Cinematic and photoreal, cold desaturated blue-grey palette, low overcast light, drifting sea mist, wide 24 mm lens, fine grain.",
+  "world": "One coastline: a tall dark-grey basalt cliff with wind-flattened green grass on top, a wide grey sand beach, a dark green-grey sea. People on the beach: about forty adults and children in ordinary everyday clothes (coats, jeans, sweaters). Overcast late-afternoon sky.",
+  "sound": "Wind and sea all the way through, getting louder until the wake-up. No music.",
+  "shots": [
+    {
+      "start": 0,
+      "end": 4,
+      "from_dream": "I was standing at the edge of a cliff",
+      "picture": "The grassy edge of the cliff a step ahead, then a sheer drop of a hundred metres to grey water churning against black rocks. Wind flattens the grass in waves.",
+      "camera": "Standing still at the edge, then a slow tilt down into the drop.",
+      "sound": "Strong gusting wind, surf booming far below.",
+      "transition": "opening"
+    },
+    {
+      "start": 4,
+      "end": 6.5,
+      "from_dream": "and the ground just gave way.",
+      "picture": "Cracks race through the turf right under the view; the edge breaks off in a slab of earth and stone and tips forward into the drop.",
+      "camera": "A sudden lurch forward and down as the ground goes.",
+      "sound": "A sharp crack, a rumble of falling rock, a short gasp.",
+      "transition": "cut"
+    },
+    {
+      "start": 6.5,
+      "end": 11.5,
+      "from_dream": "I fell for a very long time.",
+      "picture": "Falling face-down along the endless black cliff wall. Rock streams upward in a blur, loose stones tumble alongside, and the grey sea far below never gets any closer.",
+      "camera": "Continuous downward fall with a slow spin, the cliff always on one side.",
+      "sound": "Roaring wind that never changes pitch.",
+      "transition": "cut"
+    },
+    {
+      "start": 11.5,
+      "end": 17,
+      "from_dream": "Then, a huge wave rose from the sea, taller than any building, and everyone on the beach just watched.",
+      "picture": "Suddenly standing on the wide grey beach among the people. Out at sea a single wave rises, a dark green wall of water taller than any building, its top lost in mist and blotting out the sky. All the people stand completely still in a long line, faces calm and blank, watching it. Nobody runs.",
+      "camera": "At eye height among the people, tilting slowly up the face of the wave.",
+      "sound": "A deep roar of water growing louder and lower; from the people, nothing at all.",
+      "transition": "cut"
+    },
+    {
+      "start": 17,
+      "end": 20,
+      "from_dream": "My whole body jerked and I woke up. I woke up with my heart racing.",
+      "picture": "The crest of the wave curls over the view and everything goes dark; a violent jolt; then a dim bedroom ceiling in grey pre-dawn light.",
+      "camera": "A hard jerk, then the ceiling view shaking slightly with each fast breath.",
+      "sound": "A crash of water cut off into silence, then a fast pounding heartbeat and heavy breathing.",
+      "transition": "cut"
+    }
+  ]
+}
