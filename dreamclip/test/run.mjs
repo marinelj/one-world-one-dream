@@ -98,7 +98,12 @@ fs.rmSync(path.join(root, outRel), { recursive: true, force: true });
 
 // --- full CLI run: dream text -> fake Claude -> fake video API -> clip.mp4 ----
 {
-  const r = await run(['I was standing at the edge of a cliff and the ground just gave way.', '--seconds', '20', '--interval', '50', '--out', outRel]);
+  const no = await run(['I was standing at the edge of a cliff and the ground just gave way.', '--out', 'out/test-noyes']);
+  assert.equal(no.code, 1); assert.match(no.out, /paid Claude API call/); assert.equal(seen.claude.length, 0);
+  const no2 = await run(['--storyboard', 'storyboards/cliff-wave.json', '--out', 'out/test-noyes']);
+  assert.equal(no2.code, 0); assert.match(no2.out, /Not sent: the video is a paid call \(about \$2\.00\)/); assert.equal(seen.video.length, 0);
+  console.log('ok  cli: without --yes nothing paid is called, cost shown');
+  const r = await run(['I was standing at the edge of a cliff and the ground just gave way.', '--seconds', '20', '--interval', '50', '--out', outRel, '--yes']);
   assert.equal(r.code, 0, r.out);
   const c = seen.claude[0];
   assert.ok(c.url.startsWith('/v1/messages'), c.url);
@@ -122,14 +127,14 @@ fs.rmSync(path.join(root, outRel), { recursive: true, force: true });
 
 // --- missing keys give a clear message and still save the storyboard ----------
 {
-  const r = await run(['--storyboard', 'storyboards/grandmother-flying.json', '--out', 'out/test-nokey'], { DASHSCOPE_API_KEY: '', DASHSCOPE_BASE_URL: '' });
+  const r = await run(['--storyboard', 'storyboards/grandmother-flying.json', '--out', 'out/test-nokey', '--yes'], { DASHSCOPE_API_KEY: '', DASHSCOPE_BASE_URL: '' });
   assert.equal(r.code, 1);
   assert.match(r.out, /DASHSCOPE_API_KEY and DASHSCOPE_WORKSPACE_ID are not set/);
   assert.ok(fs.existsSync(path.join(root, 'out/test-nokey/prompt.txt')));
-  const r2 = await run(['some dream text that is long enough'], { ANTHROPIC_API_KEY: '' });
+  const r2 = await run(['some dream text that is long enough', '--yes'], { ANTHROPIC_API_KEY: '' });
   assert.equal(r2.code, 1);
   assert.match(r2.out, /ANTHROPIC_API_KEY is not set/);
-  const r3 = await run(['--storyboard', 'storyboards/grandmother-flying.json', '--out', 'out/test-badkey'], { DASHSCOPE_API_KEY: 'wrong' });
+  const r3 = await run(['--storyboard', 'storyboards/grandmother-flying.json', '--out', 'out/test-badkey', '--yes'], { DASHSCOPE_API_KEY: 'wrong' });
   assert.equal(r3.code, 1);
   assert.match(r3.out, /InvalidApiKey/);
   console.log('ok  cli: missing or wrong keys explained, storyboard kept');
@@ -153,22 +158,26 @@ fs.rmSync(path.join(root, outRel), { recursive: true, force: true });
     assert.equal((await get('/storyboards/cliff-wave.json')).tone, 'eerie');
     assert.equal((await fetch(base + '/lib/rules.mjs')).status, 200);
     assert.equal((await fetch(base + '/lib/storyboard.mjs')).status, 404);
-    const s1 = await post('/api/storyboard', { dream: 'I was standing at the edge of a cliff.', seconds: 20 });
+    const n0 = seen.claude.length, v0 = seen.video.length;
+    assert.equal((await post('/api/storyboard', { dream: 'I was standing at the edge of a cliff.', seconds: 20 })).status, 409);
+    assert.equal((await post('/api/clip', { storyboard: STORY, model: 'happywan' })).status, 409);
+    assert.equal(seen.claude.length, n0); assert.equal(seen.video.length, v0);
+    const s1 = await post('/api/storyboard', { dream: 'I was standing at the edge of a cliff.', seconds: 20, confirmCost: true });
     assert.equal(s1.status, 200, JSON.stringify(s1.body));
     assert.equal(s1.body.storyboard.seconds, 20);
     assert.ok(s1.body.prompt.includes('Shot 1'));
     assert.equal(s1.body.cost, 2);
-    const c1 = await post('/api/clip', { storyboard: s1.body.storyboard, model: 'happywan', resolution: '720P', ratio: '16:9' });
+    const c1 = await post('/api/clip', { storyboard: s1.body.storyboard, model: 'happywan', resolution: '720P', ratio: '16:9', confirmCost: true });
     assert.equal(c1.status, 200, JSON.stringify(c1.body));
     let t; for (let i = 0; i < 10; i++) { t = await get('/api/clip/' + c1.body.taskId); if (t.status === 'SUCCEEDED') break; }
     assert.equal(t.status, 'SUCCEEDED');
     const vid = await fetch(base + t.video); assert.equal(await vid.text(), 'fake-mp4-bytes');
-    const bad = await post('/api/clip', { storyboard: { shots: [] } }); assert.equal(bad.status, 400);
+    const bad = await post('/api/clip', { storyboard: { shots: [] }, confirmCost: true }); assert.equal(bad.status, 400);
     const trav = await fetch(base + '/out/..%2Fpackage.json'); assert.equal(trav.status, 404);
     console.log('ok  server: page, samples, storyboard, clip, poll, video file, bad input, path guard');
   } finally { srv.kill(); }
 }
 
 claude.close(); video.close();
-for (const d of ['out/test-run', 'out/test-nokey', 'out/test-badkey', 'out/clips/task-123']) fs.rmSync(path.join(root, d), { recursive: true, force: true });
+for (const d of ['out/test-noyes', 'out/test-run', 'out/test-nokey', 'out/test-badkey', 'out/clips/task-123']) fs.rmSync(path.join(root, d), { recursive: true, force: true });
 console.log('\nall tests passed');

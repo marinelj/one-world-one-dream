@@ -47,6 +47,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && p === '/api/storyboard') {
     const b = await body(req);
     if (!claudeReady()) return send(res, 503, { error: 'ANTHROPIC_API_KEY is not set on the server.', code: 'not_configured' });
+    if (b.confirmCost !== true) return send(res, 409, { error: 'Writing a storyboard is a paid Claude API call (about $0.05 to $0.10). Confirm first.', code: 'confirm_cost' });
     try {
       const sb = await writeStoryboard(b.dream, b.seconds);
       sb.dream = String(b.dream).trim();
@@ -65,6 +66,9 @@ async function api(req, res, url) {
     const reqBody = requestBody(prompt, sb, { model, resolution: b.resolution, ratio: b.ratio });
     const cfg = config(process.env, model);
     if (!cfg.ready) return send(res, 503, { error: 'DASHSCOPE_API_KEY and DASHSCOPE_WORKSPACE_ID are not set on the server.', code: 'not_configured', prompt });
+    const cost = estimateCost(model, reqBody.parameters.resolution, reqBody.parameters.duration);
+    // Paid call: the page must say the person saw the cost and agreed to it.
+    if (b.confirmCost !== true) return send(res, 409, { error: 'Confirm the cost first.', code: 'confirm_cost', cost, seconds: reqBody.parameters.duration });
     try {
       const t = await createTask(cfg, reqBody);
       const dir = path.join(OUT, safeId(t.taskId));

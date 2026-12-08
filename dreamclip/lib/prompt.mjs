@@ -69,6 +69,13 @@ export function requestBody(prompt, sb, o = {}) {
   return { model, input: { prompt }, parameters };
 }
 
+// China (Beijing) price list, CNY per output second (2026-12-08). Only models checked so far.
+export const PRICE_CNY = { 'happywan': { '480P': 0.30, '720P': 0.60, '1080P': 1.20 } };
+export function estimateCostCNY(modelId, resolution, seconds) {
+  const p = PRICE_CNY[modelId] && PRICE_CNY[modelId][resolution];
+  return p == null ? null : Math.round(p * seconds * 100) / 100;
+}
+
 export function estimateCost(modelId, resolution, seconds) {
   const m = modelInfo(modelId);
   const p = m.price && m.price[resolution];

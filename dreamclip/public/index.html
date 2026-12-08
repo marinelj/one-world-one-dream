@@ -144,6 +144,8 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
 
   let sb = null, original = null, sel = 0, api = { claude: false, video: false }, sample = null, busy = false, poll = null, clipFor = null, showClip = false;
 
+  const armed = { write: false, make: false };
+  function disarm() { if (armed.write || armed.make) { armed.write = armed.make = false; $('#write').textContent = 'Write the storyboard'; $('#make').textContent = 'Make the clip'; } }
   const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.classList.toggle('err', !!err); };
   const vmsg = (t, err) => { const m = $('#vmsg'); m.textContent = t; m.classList.toggle('err', !!err); };
   const opts = () => ({ model: $('#model').value || DEFAULTS.model, resolution: $('#res').value, ratio: $('#ratio').value });
@@ -247,8 +249,10 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
     busy = true; $('#write').disabled = true; chips();
     try {
       if (api.claude) {
+        if (!armed.write) { armed.write = true; $('#write').textContent = 'Yes, spend about $0.10'; msg('Writing the storyboard is a paid Claude API call, about $0.05 to $0.10. Press again to go ahead.'); return; }
+        disarm();
         msg('Claude is writing the storyboard...');
-        const r = await fetch('api/storyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dream: text, seconds: secs }) });
+        const r = await fetch('api/storyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dream: text, seconds: secs, confirmCost: true }) });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || 'Claude could not write it.');
         show(d.storyboard, 'Written by Claude just now.');
@@ -272,10 +276,17 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
 
   async function makeClip() {
     if (!api.video || !sb || busy) return;
+    if (!armed.make) {
+      const f = fitted(), o = opts(), c = estimateCost(o.model, o.resolution, f.seconds);
+      armed.make = true; $('#make').textContent = c == null ? 'Yes, make it (price not listed)' : `Yes, spend about $${c.toFixed(2)}`;
+      vmsg(`This is a paid call to ${MODELS[o.model].label}: ${f.seconds} s at ${o.resolution}, ${c == null ? 'price not listed here, check the console' : 'about $' + c.toFixed(2)}. Press again to go ahead, or change anything to cancel.`);
+      return;
+    }
+    disarm();
     busy = true; chips();
     try {
       vmsg('Sending the storyboard to the video model...');
-      const r = await fetch('api/clip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storyboard: sb, ...opts() }) });
+      const r = await fetch('api/clip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storyboard: sb, ...opts(), confirmCost: true }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'The video model refused the request.');
       const t0 = Date.now();
@@ -310,6 +321,7 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
   $('#play').addEventListener('click', () => { showClip = !showClip; renderFrame(); });
   $('#reset').addEventListener('click', () => { if (original) show(JSON.parse(JSON.stringify(original)), 'Your edits were undone.'); });
   $('#secs').addEventListener('input', () => { const v = clampSeconds($('#secs').value); $('#secsOut').textContent = v + ' s'; if (sb) { sb = { ...normalize(sb, v), dream: sb.dream }; renderFrame(); renderStrip(); renderShots(); renderPrompt(); } });
+  ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (e.target.matches('textarea,select,input')) { if (armed.make) vmsg('Cancelled: nothing was spent.'); if (armed.write) msg('Cancelled: nothing was spent.'); disarm(); } }, true));
   $('#model').addEventListener('change', modelChanged);
   $('#res').addEventListener('change', renderPrompt);
   $('#ratio').addEventListener('change', renderPrompt);

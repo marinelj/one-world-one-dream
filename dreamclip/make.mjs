@@ -5,12 +5,13 @@
 //   node make.mjs --file dream.txt --seconds 25                   dream from a file
 //   node make.mjs --storyboard storyboards/cliff-wave.json        skip Claude, use a saved storyboard
 //   node make.mjs ... --dry-run                                   storyboard + prompt + cost, no video call
+//   Paid calls (Claude API, video) only run with --yes. Without it the cost is shown and nothing is spent.
 //   node make.mjs --resume <task_id> --out out/<folder>           pick up a task that is still rendering
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalize, slug } from './lib/rules.mjs';
-import { MODELS, DEFAULTS, buildPrompt, requestBody, fitToModel, estimateCost } from './lib/prompt.mjs';
+import { MODELS, DEFAULTS, buildPrompt, requestBody, fitToModel, estimateCost, estimateCostCNY } from './lib/prompt.mjs';
 import { config, createTask, waitTask, download } from './lib/happywan.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,13 +39,17 @@ async function main() {
     if (!dream.trim()) die('Give the dream as text, --file, or --storyboard. --help for usage.');
     const { writeStoryboard, claudeReady, MODEL } = await import('./lib/storyboard.mjs');
     if (!claudeReady()) die('ANTHROPIC_API_KEY is not set, so Claude cannot write the storyboard. Set it, or pass --storyboard <file>.');
+    if (!args.yes) die(`Writing the storyboard is a paid Claude API call (${MODEL}, about $0.05 to $0.10). Nothing was spent. Run again with --yes to go ahead, or pass --storyboard <file>.`);
     log(`Claude (${MODEL}) is writing the storyboard...`);
     sb = await writeStoryboard(dream, args.seconds || 20);
   }
   sb = fitToModel(sb, model);
   const prompt = buildPrompt(sb, { pov: !args['no-pov'] });
   const body = requestBody(prompt, sb, opts);
-  const cost = estimateCost(model, body.parameters.resolution, body.parameters.duration);
+  const usd = estimateCost(model, body.parameters.resolution, body.parameters.duration);
+  const beijing = /\/\/dashscope\.aliyuncs\.com|cn-beijing/.test(config(process.env, model).base);
+  const cny = beijing ? estimateCostCNY(model, body.parameters.resolution, body.parameters.duration) : null;
+  const costText = cny != null ? `about ${cny.toFixed(2)} CNY (China price list)` : usd != null ? `about $${usd.toFixed(2)}` : 'price unknown, check the console';
 
   const dir = outDir(args.out || `out/${slug(sb.title)}-${stamp()}`);
   if (dream) fs.writeFileSync(path.join(dir, 'dream.txt'), dream.trim() + '\n');
@@ -54,9 +59,10 @@ async function main() {
 
   log(`\n"${sb.title}" | ${sb.tone} | ${sb.shots.length} shots | ${sb.seconds} s`);
   sb.shots.forEach((s, i) => log(`  ${i + 1}. ${s.start}-${s.end} s  ${s.from_dream || '(no dream words)'}`));
-  log(`\nModel ${model}, ${body.parameters.resolution}, ${body.parameters.ratio}, ${body.parameters.duration} s. Estimated cost: ${cost == null ? 'unknown (check the console)' : '$' + cost.toFixed(2)}`);
+  log(`\nModel ${model}, ${body.parameters.resolution}, ${body.parameters.ratio}, ${body.parameters.duration} s. Estimated cost: ${costText}`);
   log(`Saved storyboard, prompt and request in ${path.relative(process.cwd(), dir) || '.'}`);
   if (args['dry-run']) { log('\nDry run: no video requested. Prompt:\n'); log(prompt); return; }
+  if (!args.yes) { log(`\nNot sent: the video is a paid call (${costText}). Nothing was spent. Run again with --yes to make it.`); return; }
 
   const cfg = config(process.env, model);
   if (!cfg.ready) die('DASHSCOPE_API_KEY and DASHSCOPE_WORKSPACE_ID are not set (see README). The storyboard and prompt are saved.');
@@ -84,7 +90,7 @@ function die(m) { console.error(`\n${m}`); process.exit(1); }
 
 function parseArgs(a) {
   const o = { _: [] };
-  const flags = new Set(['dry-run', 'no-pov', 'help']);
+  const flags = new Set(['dry-run', 'no-pov', 'help', 'yes']);
   for (let i = 0; i < a.length; i++) {
     const k = a[i];
     if (k === '-h') { o.help = true; continue; }
