@@ -322,8 +322,8 @@ import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/p
     if (draft) { $('#dream').value = draft; msg('Your last dream text is back. Write the storyboard, or pick a sample.'); }
     loadSample(d.samples[d.samples.length - 1].id, d.samples[d.samples.length - 1].label).then(() => { if (draft) $('#dream').value = draft; });
   }).catch(() => {});
-  fetch('api/status').then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d.claude === 'boolean') { api = d; chips(); } }).catch(() => {});
   if (window.claude && window.claude.use) window.claude.use('sample').then(s => { sample = s; chips(); }).catch(() => {});
+  else fetch('api/status').then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d.claude === 'boolean') { api = d; chips(); } }).catch(() => {});
 }
 </script>
 </body>
