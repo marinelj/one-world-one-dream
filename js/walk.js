@@ -1,5 +1,7 @@
 /* Dream walk: first-person dream films.
    One input (hold Space, or hold the picture) moves you forward. The dreamer is never on screen.
+   Look around freely, 360 degrees: arrow keys (up, down, left, right), the small pad, or drag the picture.
+   Looking turns the head only; walking still follows the dream's path.
    A tone value from 0 (sunny) to 1 (eerie) drives sky, fog, light, grading, grain and sound,
    so the whole picture follows the dream's tone (the dream's tag).
    API: window.DreamWalk (see the bottom of this file). One WebGL view is shared and moves
@@ -56,13 +58,23 @@
 @media (pointer:coarse){.dw .touch{display:inline}.dw .keys{display:none}}
 @container (max-width:560px){.dw-hint p{display:none}.dw-hint kbd{padding:4px 26px;margin:0}.dw-hint{top:42%}}
 @media (prefers-reduced-motion:reduce){.dw-cap.on{animation:none;opacity:1;transform:translate(-50%,0)}}
+.dw-look{position:absolute;right:var(--dw-look-r,12px);bottom:var(--dw-look-b,12px);display:grid;grid-template-columns:repeat(3,34px);grid-template-rows:repeat(3,34px);gap:2px;opacity:.62;transition:opacity .2s;z-index:2}
+.dw-look:hover,.dw-look.on{opacity:1}
+.dw-look button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.28);color:#fff;font:600 13px/1 system-ui,sans-serif;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+.dw-look button:hover{background:rgba(255,255,255,.16)}
+.dw-look button.on{background:var(--dw-acc,#ffd36b);color:#111;border-color:var(--dw-acc,#ffd36b)}
+.dw-look button:focus-visible{outline:2px solid var(--dw-acc,#ffd36b);outline-offset:2px}
+.dw-look [data-k=ArrowUp]{grid-area:1/2}.dw-look [data-k=ArrowLeft]{grid-area:2/1}.dw-look [data-c]{grid-area:2/2;font-size:10px}.dw-look [data-k=ArrowRight]{grid-area:2/3}.dw-look [data-k=ArrowDown]{grid-area:3/2}
+.dw-look[hidden]{display:none}
+@container (max-width:420px){.dw-look{grid-template-columns:repeat(3,28px);grid-template-rows:repeat(3,28px)}.dw-look button{width:28px;height:28px}}
 .dwslot{position:relative;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:#05060f;border:1px solid rgba(255,255,255,.12)}
 .dwslot .dw-poster{position:absolute;inset:0;display:grid;place-items:center;border:0;color:#fff;font:500 15px Outfit,system-ui,sans-serif;cursor:pointer;width:100%}`;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const root = document.createElement('div'); root.className = 'dw';
-  root.innerHTML = '<canvas class="dw-c" aria-label="First-person dream. Hold Space, or touch and hold, to move forward."></canvas><canvas class="dw-ov" aria-hidden="true"></canvas>' +
+  root.innerHTML = '<canvas class="dw-c" aria-label="First-person dream. Hold Space, or touch and hold, to move forward. Arrow keys, or drag, to look around."></canvas><canvas class="dw-ov" aria-hidden="true"></canvas>' +
     '<div class="dw-bar" aria-hidden="true"><i></i></div><div class="dw-tag"></div><div class="dw-cap" role="status" aria-live="polite"></div>' +
-    '<div class="dw-hint"><kbd><span class="keys">Space</span><span class="touch">Hold</span></kbd><p><span class="keys">Hold Space to walk into the dream.</span><span class="touch">Touch and hold to walk into the dream.</span></p></div>' +
+    '<div class="dw-hint"><kbd><span class="keys">Space</span><span class="touch">Hold</span></kbd><p><span class="keys">Hold Space to walk into the dream. Arrow keys look around.</span><span class="touch">Touch and hold to walk into the dream. Drag to look around.</span></p></div>' +
+    '<div class="dw-look" role="group" aria-label="Look around"><button type="button" tabindex="-1" data-k="ArrowUp" aria-label="Look up" title="Look up (arrow up)">&#9650;</button><button type="button" tabindex="-1" data-k="ArrowLeft" aria-label="Look left" title="Look left (arrow left)">&#9664;</button><button type="button" tabindex="-1" data-c aria-label="Look straight ahead" title="Look straight ahead">&#9679;</button><button type="button" tabindex="-1" data-k="ArrowRight" aria-label="Look right" title="Look right (arrow right)">&#9654;</button><button type="button" tabindex="-1" data-k="ArrowDown" aria-label="Look down" title="Look down (arrow down)">&#9660;</button></div>' +
     '<div class="dw-wake" hidden><div><p></p><button type="button">Dream it again</button></div></div>';
   const q = s => root.querySelector(s);
   const canvas = q('.dw-c');
@@ -977,7 +989,8 @@
   }
   function start(spec) {
     const key = spec.scene || 'script'; scene.add(dream.group);
-    d = 0; speed = 0; beatIdx = -1; ended = false; drips = []; held = false; lastWet = null;
+    d = 0; speed = 0; beatIdx = -1; ended = false; drips = []; held = false; spaceHeld = false; ptrs.clear(); lastWet = null;
+    look.yaw = look.pitch = look.vy = look.vp = 0; look.home = false;
     Object.assign(fx, { shake: 0, red: 0, flash: 0, dark: 0, ab: 0, lockMove: false, camY: 0, pitch: 0, roll: 0, heart: 0, fogMul: 1, night: 0, autoMove: false });
     const tv = spec.tone == null ? .4 : typeof spec.tone === 'number' ? spec.tone : (TONE_V[spec.tone] != null ? TONE_V[spec.tone] : .4);
     setTone(tv);
@@ -989,16 +1002,54 @@
   wakeEl.querySelector('button').addEventListener('click', e => { load(); e.currentTarget.blur(); });
 
   const typing = el => el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/range|button|checkbox|radio/.test(el.type)) || el.isContentEditable);
+  // a focused slider or list keeps its own arrow keys
+  const ownsArrows = el => el && (typing(el) || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && /range|radio/.test(el.type)) || el.getAttribute('role') === 'slider' || el.getAttribute('role') === 'listbox');
   let inView = true;
   const visible = () => root.isConnected && root.offsetParent !== null && inView;
-  const down = () => { if (!dream) return; if (ended) { load(); return; } held = true; hintEl.hidden = true; if (S.on) { audioStart(); if (S.ctx.state === 'suspended') S.ctx.resume(); } };
-  const up = () => { held = false; };
-  addEventListener('keydown', e => { if (e.code !== 'Space' || !visible() || typing(document.activeElement)) return; e.preventDefault(); if (!e.repeat) down(); });
-  addEventListener('keyup', e => { if (e.code === 'Space') up(); });
-  canvas.addEventListener('pointerdown', e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (x) { } down(); });
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('blur', up);
-  if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(x => { inView = x.isIntersecting; if (!inView) up(); })).observe(root);
+  // Walking: Space or any finger/mouse button held still on the picture. A press that moves turns into a look-drag.
+  const ptrs = new Map(); let spaceHeld = false;
+  const syncHeld = () => { held = spaceHeld || [...ptrs.values()].some(p => p.hold); };
+  const down = () => { if (!dream) return false; if (ended) { load(); return false; } hintEl.hidden = true; if (S.on) { audioStart(); if (S.ctx.state === 'suspended') S.ctx.resume(); } return true; };
+  const up = () => { spaceHeld = false; ptrs.forEach(p => { p.hold = false; }); syncHeld(); };
+  addEventListener('keydown', e => { if (e.code !== 'Space' || !visible() || typing(document.activeElement)) return; e.preventDefault(); if (!e.repeat && down()) { spaceHeld = true; syncHeld(); } });
+  addEventListener('keyup', e => { if (e.code === 'Space') { spaceHeld = false; syncHeld(); } });
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (x) { } const ok = down(); ptrs.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, hold: ok, drag: false }); syncHeld(); });
+  canvas.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    if (!p.drag && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 10) { p.drag = true; p.hold = false; syncHeld(); look.home = false; lookPad.classList.add('on'); hintEl.hidden = true; }
+    if (p.drag) { const k = camera.fov * Math.PI / 180 / Math.max(200, root.clientHeight); look.yaw += (e.clientX - p.x) * k; look.pitch = clamp(look.pitch + (e.clientY - p.y) * k, -LOOK_MAX, LOOK_MAX); }
+    p.x = e.clientX; p.y = e.clientY;
+  });
+  const ptrEnd = e => { ptrs.delete(e.pointerId); syncHeld(); if (![...ptrs.values()].some(p => p.drag)) lookPad.classList.remove('on'); };
+  canvas.addEventListener('pointerup', ptrEnd); canvas.addEventListener('pointercancel', ptrEnd); canvas.addEventListener('contextmenu', e => e.preventDefault());
+  // Looking around: arrow keys and the pad turn the head left/right (a full circle) and up/down; the dot looks straight ahead again.
+  const LOOK_MAX = 1.36, LOOK_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  const look = { yaw: 0, pitch: 0, vy: 0, vp: 0, home: false, keys: {}, pad: {} };
+  const lookPad = q('.dw-look');
+  const lookOn = c => look.keys[c] || look.pad[c];
+  const padShow = () => { lookPad.classList.toggle('on', LOOK_KEYS.some(lookOn)); lookPad.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', !!lookOn(b.dataset.k))); };
+  addEventListener('keydown', e => {
+    if (!LOOK_KEYS.includes(e.code) || API.lookAround === false || !visible() || ownsArrows(document.activeElement) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); look.keys[e.code] = 1; look.home = false; padShow();
+  });
+  addEventListener('keyup', e => { if (LOOK_KEYS.includes(e.code)) { look.keys[e.code] = 0; padShow(); } });
+  lookPad.querySelectorAll('[data-k]').forEach(b => {
+    const on = v => e => { e.preventDefault(); e.stopPropagation(); if (v) { try { b.setPointerCapture(e.pointerId); } catch (x) { } look.home = false; } look.pad[b.dataset.k] = v; padShow(); };
+    b.addEventListener('pointerdown', on(1)); b.addEventListener('pointerup', on(0)); b.addEventListener('pointercancel', on(0)); b.addEventListener('lostpointercapture', on(0));
+    b.addEventListener('click', e => { e.preventDefault(); b.blur(); });
+  });
+  lookPad.querySelector('[data-c]').addEventListener('click', e => { e.preventDefault(); look.home = true; e.currentTarget.blur(); });
+  const lookReset = () => { look.keys = {}; look.pad = {}; padShow(); };
+  addEventListener('blur', () => { up(); ptrs.clear(); lookReset(); });
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(x => { inView = x.isIntersecting; if (!inView) { up(); lookReset(); } })).observe(root);
+  function lookStep(dt) {
+    const kh = (lookOn('ArrowLeft') ? 1 : 0) - (lookOn('ArrowRight') ? 1 : 0), kv = (lookOn('ArrowUp') ? 1 : 0) - (lookOn('ArrowDown') ? 1 : 0);
+    const e = Math.min(1, dt * 9);
+    look.vy += (kh * 1.9 - look.vy) * e; look.vp += (kv * 1.25 - look.vp) * e;
+    look.yaw += look.vy * dt; look.pitch = clamp(look.pitch + look.vp * dt, -LOOK_MAX, LOOK_MAX);
+    look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)); // keep it in one turn; left and right go all the way round
+    if (look.home) { const k = Math.min(1, dt * 4); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; if (Math.abs(look.yaw) + Math.abs(look.pitch) < .002) { look.yaw = look.pitch = 0; look.home = false; } }
+  }
 
   let lastW = 0, lastH = 0;
   function resize() {
@@ -1043,7 +1094,7 @@
     hemi.color.copy(tone.amb); hemi.groundColor.copy(tone.gnd); hemi.intensity = Math.max(outdoor ? .32 : .18, tone.ai * (outdoor ? .5 : .42) * (1 - night * (outdoor ? .45 : .7))) * (1 + hidden * .45);
     sun.color.copy(sunC); sun.intensity = Math.max(outdoor ? .25 + night * .2 : .08, tone.li * (outdoor ? 1.05 : .2) * (1 - night * .6)) * (1 - hidden * .5);
     sun.castShadow = outdoor;
-    sun.position.copy(camera.position).addScaledVector(sd, 60); sun.target.position.set(camera.position.x, 0, camera.position.z - 14); sun.shadow.radius = 2 + hidden * 6;
+    sun.position.copy(camera.position).addScaledVector(sd, 60); sun.target.position.set(camera.position.x - Math.sin(look.yaw) * 14, 0, camera.position.z - Math.cos(look.yaw) * 14); sun.shadow.radius = 2 + hidden * 6;
     const fogC = tone.fog.clone().lerp(C('#141a30'), night * .6); if (wet) fogC.lerp(C('#6a7078').multiplyScalar(1 - night * .7), .4); if (fx.underwater) fogC.set('#0e4a6a');
     renderer.setClearColor(fogC); scene.fog.color.copy(fogC); scene.fog.density = tone.dens * (outdoor ? .8 : 1) * fx.fogMul * (wet ? 1.5 : 1);
     stars.material.opacity = outdoor ? night * (1 - tone.t * .5) * (1 - hidden) : 0; stars.position.copy(camera.position);
@@ -1064,7 +1115,8 @@
     const swayX = Math.sin(stepPh) * .028 * sp * grounded;
     const sh = reduced ? 0 : fx.shake, drift = reduced ? 0 : 1;
     camera.position.set(swayX + rnd(-sh, sh), EYE + fx.camY + bob + rnd(-sh, sh), camZ);
-    camera.rotation.set(fx.pitch + (Math.sin(time * .41) * .008 + Math.sin(time * .93) * .004) * drift - sp * .012, (Math.sin(time * .29) * .014 + Math.sin(time * .67) * .006) * drift, fx.roll + Math.sin(stepPh) * .006 * sp * grounded, 'YXZ');
+    lookStep(dt);
+    camera.rotation.set(fx.pitch + look.pitch + (Math.sin(time * .41) * .008 + Math.sin(time * .93) * .004) * drift - sp * .012, look.yaw + (Math.sin(time * .29) * .014 + Math.sin(time * .67) * .006) * drift, fx.roll + Math.sin(stepPh) * .006 * sp * grounded, 'YXZ');
     const fov = 72 + sp * 3 + fx.heart * 6; if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     sky.position.copy(camera.position);
     let bi = 0; beats.forEach((b, i) => { if (d >= b.at) bi = i; });
@@ -1083,7 +1135,9 @@
     const sv = camera.position.clone().addScaledVector(sd, 400).project(camera), onScr = sv.z < 1 ? 1 - smooth(.9, 1.5, Math.max(Math.abs(sv.x), Math.abs(sv.y))) : 0;
     u.shafts.value = outdoor && !fx.underwater ? onScr * lerp(lerp(.5, .9, smooth(0, .33, tt)), .7, smooth(.33, 1, tt)) * (1 - hidden * .7) * (1 - night * .5) : 0;
     u.shaftCol.value.set(sunC.r, sunC.g, sunC.b); raysM.uniforms.sp.value.set(sv.x * .5 + .5, sv.y * .5 + .5);
-    if (dream.beforeRender) dream.beforeRender({ time, dt, d, speed, moving, tone, outdoor, night });
+    if (dream.beforeRender) dream.beforeRender({ time, dt, d, speed, moving, tone, outdoor, night, look });
+    // a scene's own tilt plus the player's look can pass straight up or down: stop just short, so the view never flips
+    if (Math.abs(camera.rotation.x) > 1.52) camera.rotation.x = clamp(camera.rotation.x, -1.52, 1.52);
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     brightM.uniforms.tD.value = rt.texture; brightM.uniforms.th.value = HDR ? 1.25 : .9; brightM.uniforms.px.value.set(1 / rt.width, 1 / rt.height); blit(brightM, bl[0]);
     for (let i = 1; i < 4; i++) { downM.uniforms.tD.value = bl[i - 1].texture; downM.uniforms.px.value.set(1 / bl[i - 1].width, 1 / bl[i - 1].height); blit(downM, bl[i]); }
@@ -1099,8 +1153,8 @@
   const KIT = { THREE, T, M, C, B, add, rnd, lerp, clamp, smooth, pick, tex, decal, fx, EYE, LOWEND, HDR,
     MODELS, modelGroup, propModel, thing, human, makeActor, animateActor, faceTo, mergeGeos, paint, wob, tuftGeo, grassU,
     waterN, waterMat, FX, FXINFO, flip, fxBase, modelBase, blip, S, audioStart, drip,
-    scene, camera, renderer, sky, skyU, sun, hemi, dust, stars, post: post.uniforms, glowMats,
-    modelsReady: () => modelsReady, get time() { return time; } };
+    scene, camera, renderer, sky, skyU, sun, hemi, dust, stars, post: post.uniforms, rays: raysM.uniforms, glowMats,
+    modelsReady: () => modelsReady, get time() { return time; }, look };
 
   /* Slots: placeholders in the page. The view moves to the visible slot and plays its dream. */
   const specs = new Map(); let nid = 0, host = null;
@@ -1117,7 +1171,11 @@
     mount, slot, setSlot, load,
     setTone,
     sound(on) { S.on = on; if (on) audioStart(); if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); },
-    hold: v => (v ? down() : up()),
+    hold: v => { if (v) { if (down()) spaceHeld = true; } else spaceHeld = false; syncHeld(); },
+    // look around: lookAround = false turns it off; look(yaw, pitch) in radians sets it (left and up are positive)
+    lookAround: true,
+    look(yaw, pitch) { if (yaw != null) look.yaw = yaw; if (pitch != null) look.pitch = clamp(pitch, -LOOK_MAX, LOOK_MAX); look.home = false; return { yaw: look.yaw, pitch: look.pitch }; },
+    showLookPad(on) { lookPad.hidden = !on; },
     state: () => ({ d, ended, len: dream && dream.length, tone: tone.t, beats: beats.length, segs: spec && spec.script && spec.script.beats.map(b => b.place + ':' + b.event).join(' > ') }),
     jump(dist) { d = dist; },
     TONE_V, STOPS: STOPS.map(x => x.name)
