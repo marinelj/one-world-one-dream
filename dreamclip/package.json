@@ -1,0 +1,15 @@
+{
+  "name": "dreamclip",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Dream text -> Claude storyboard -> HappyWan video clip",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "zod": "^4.6.7"
+  }
+}

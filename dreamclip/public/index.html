@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dream to clip</title>
+<meta name="claude:search" content="A storyboard tool that turns a night dream, typed as plain text, into a short film plan. Claude splits the dream into timed shots in the dreamer's own order, each with picture, camera and sound, shown on a film-strip timeline over a dark night background. The shots can be edited, and the plan becomes one prompt for a text-to-video model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool with a hushed night mood
+   IDEA a director's storyboard sheet laid on the night sky of the dream globe
+   PICTURE the 16:9 screen showing the chosen shot (or the finished clip) above a film-strip timeline
+   COLOUR fixed night palette: indigo ground, moon-white ink, one tone colour per dream (sunny, dusk, uncanny, eerie)
+   TYPE Fraunces for titles and the dreamer's words, Inter for working text
+   LAYOUT laptop: dream input left, screen and strip right; phone: title, screen, strip, input, shots */
+:root{color-scheme:dark;--bg:#0d0f26;--panel:#161a3a;--line:#2b3166;--ink:#eef0ff;--soft:#b6bbe6;--accent:#f2c46d;--sunny:#f2c046;--dusk:#e58a62;--uncanny:#8fb3a4;--eerie:#d4384a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:radial-gradient(1200px 500px at 80% -10%,#1e2457 0,transparent 70%),var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:650;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.2vw,46px)}
+h2{font-size:24px;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.top p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--soft);white-space:nowrap}
+.chip.on{border-color:#4f8f6f;color:#bff0d6}
+.first{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;font-weight:600;margin-bottom:6px}
+textarea,select,input[type=range]{font:inherit;color:var(--ink)}
+textarea{width:100%;background:#0f1230;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;line-height:1.5;resize:vertical}
+textarea:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#dream{min-height:190px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.len{display:flex;gap:10px;align-items:center;flex:1 1 220px}
+.len output{white-space:nowrap;font-variant-numeric:tabular-nums;width:4.5em}
+input[type=range]{flex:1;accent-color:var(--accent);height:44px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:#20265a;color:var(--ink);cursor:pointer}
+button:hover{background:#2a3170}
+button.go{background:var(--accent);border-color:var(--accent);color:#1b1630}
+button.go:hover{background:#ffd98f}
+button:disabled{opacity:.5;cursor:not-allowed}
+.samples{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center;color:var(--soft);font-size:14px}
+.samples button{min-height:36px;font-size:14px;font-weight:500;padding:0 12px}
+.msg{min-height:1.5em;margin-top:10px;color:var(--soft);font-size:14px}
+.msg.err{color:#ffb3bb}
+.screen{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#000}
+.frame{position:absolute;inset:0;padding:clamp(16px,3vw,32px);display:flex;flex-direction:column;justify-content:flex-end;gap:10px;background:linear-gradient(160deg,color-mix(in srgb,var(--tone) 45%,#0b0c1e) 0,#07081a 75%)}
+.frame .meta{position:absolute;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;font-size:13px;color:#dfe2ff}
+.frame q{font-family:Fraunces,Georgia,serif;font-size:clamp(19px,2.6vw,30px);line-height:1.2;quotes:"\201C" "\201D"}
+.frame .pic{color:#cfd3f5;font-size:clamp(13px,1.3vw,15px);max-width:70ch;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.screen video{position:absolute;inset:0;width:100%;height:100%;background:#000}
+.strip{display:flex;gap:3px;margin-top:10px;height:58px}
+.strip button{flex:var(--w) 1 0;min-height:0;height:100%;padding:6px 8px;border-radius:6px;text-align:left;font-weight:500;font-size:13px;line-height:1.25;background:color-mix(in srgb,var(--tone) 22%,#151937);border:1px solid color-mix(in srgb,var(--tone) 40%,#2b3166);overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+.strip button[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 55%,#151937);border-color:var(--tone)}
+.strip b{font-size:14px}
+.strip span{white-space:nowrap;color:#dfe2ff;font-variant-numeric:tabular-nums}
+.sbhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;margin-top:16px}
+.sbhead h2{margin:0}
+.tone{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--tone);color:#14122a;font-weight:600;font-size:13px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px;font-size:14px;color:var(--soft)}
+.facts b{display:block;color:var(--ink);font-size:13px;margin-bottom:2px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.shot{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--tone);border-radius:12px;padding:14px}
+.shot.sel{border-color:var(--tone)}
+.shot h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.shot h3 span{color:var(--soft);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.shot blockquote{margin:0 0 10px;font-family:Fraunces,Georgia,serif;font-size:17px;line-height:1.3}
+.shot label{font-size:13px;color:var(--soft);font-weight:500;margin:8px 0 3px}
+.shot textarea{font-size:15px;padding:8px 10px;min-height:64px;field-sizing:content}
+.render{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+select{width:100%;min-height:44px;background:#0f1230;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px}
+.cost{font-size:15px;margin-top:12px;color:var(--soft)}
+.cost b{color:var(--ink);font-size:20px;white-space:nowrap}
+pre{background:#0a0c22;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:360px;overflow:auto;white-space:pre-wrap;font-size:13px;line-height:1.45;margin:8px 0 0}
+.note{font-size:13px;color:var(--soft);margin-top:8px}
+@media(max-width:860px){.first,.render{grid-template-columns:minmax(0,1fr)}.first .view{order:-1}}
+@media(max-width:600px){.facts,.opts{grid-template-columns:minmax(0,1fr)}.strip{height:44px}.strip span{display:none}}
+@media(prefers-reduced-motion:no-preference){.frame{transition:background .5s}}
+</style>
+</head>
+<body>
+<main class="band"><div class="wrap">
+  <div class="top">
+    <div><h1>Dream to clip</h1><p>Type a dream. Claude writes the storyboard in your order, shot by shot; the video model films it in one take.</p></div>
+    <div class="chips"><span class="chip" id="cClaude">Claude: checking</span><span class="chip" id="cVideo">Video: checking</span></div>
+  </div>
+
+  <section class="first">
+    <div class="panel">
+      <label for="dream">Type your dream</label>
+      <textarea id="dream" placeholder="Last night I dreamt that..."></textarea>
+      <div class="row">
+        <div class="len"><label for="secs" style="margin:0">Length</label><input type="range" id="secs" min="5" max="45" step="1" value="20"><output id="secsOut">20 s</output></div>
+        <button class="go" id="write">Write the storyboard</button>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="samples"><span>Sample dreams:</span><span id="samples"></span></div>
+    </div>
+    <div class="view">
+      <div class="screen" id="screen"><div class="frame" id="frame"></div></div>
+      <div class="strip" id="strip" role="group" aria-label="Shots"></div>
+    </div>
+  </section>
+
+  <section id="sb" hidden>
+    <div class="sbhead"><h2 id="title"></h2><span class="tone" id="tone"></span><span class="note" id="sbNote"></span><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button id="play" hidden>Play the clip</button><button id="reset">Undo my edits</button></span></div>
+    <div class="facts"><div><b>Look</b><span id="look"></span></div><div><b>Stays the same</b><span id="world"></span></div><div><b>Sound</b><span id="sound"></span></div></div>
+    <h2 style="margin-top:28px">Shots</h2>
+    <div class="shots" id="shots"></div>
+
+    <h2 style="margin-top:32px">Make the clip</h2>
+    <div class="render">
+      <div class="panel">
+        <div class="opts">
+          <div><label for="model">Model</label><select id="model"></select></div>
+          <div><label for="res">Quality</label><select id="res"></select></div>
+          <div><label for="ratio">Shape</label><select id="ratio"></select></div>
+        </div>
+        <div class="cost" id="cost"></div>
+        <div class="row"><button class="go" id="make">Make the clip</button><button id="copy">Copy the prompt</button></div>
+        <div class="msg" id="vmsg"></div>
+      </div>
+      <div><label>What the video model gets</label><pre id="prompt"></pre></div>
+    </div>
+  </section>
+</div></main>
+
+<script type="module">
+import { samplePrompt, normalize, parseJSON, clampSeconds } from './lib/rules.mjs';
+import { MODELS, DEFAULTS, buildPrompt, fitToModel, estimateCost } from './lib/prompt.mjs';
+{
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const TONE = t => `var(--${['sunny', 'dusk', 'uncanny', 'eerie'].includes(t) ? t : 'dusk'})`;
+  const fmt = n => String(Math.round(n * 10) / 10);
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+  let sb = null, original = null, sel = 0, api = { claude: false, video: false }, sample = null, busy = false, poll = null, clipFor = null, showClip = false;
+
+  const armed = { write: false, make: false };
+  function disarm() { if (armed.write || armed.make) { armed.write = armed.make = false; $('#write').textContent = 'Write the storyboard'; $('#make').textContent = 'Make the clip'; } }
+  const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.classList.toggle('err', !!err); };
+  const vmsg = (t, err) => { const m = $('#vmsg'); m.textContent = t; m.classList.toggle('err', !!err); };
+  const opts = () => ({ model: $('#model').value || DEFAULTS.model, resolution: $('#res').value, ratio: $('#ratio').value });
+  const fitted = () => fitToModel(sb, opts().model);
+
+  function chips() {
+    const c = $('#cClaude'), v = $('#cVideo');
+    const claudeOn = api.claude || !!sample;
+    c.textContent = claudeOn ? (api.claude ? 'Claude: ready' : 'Claude: live in this page') : 'Claude: not available here';
+    c.classList.toggle('on', claudeOn);
+    v.textContent = api.video ? 'Video: ready' : 'Video: needs the clip server';
+    v.classList.toggle('on', api.video);
+    $('#make').disabled = !api.video || !sb || busy;
+  }
+
+  function fillSelects() {
+    const m = $('#model');
+    m.innerHTML = Object.entries(MODELS).map(([id, x]) => `<option value="${esc(id)}">${esc(x.label)}</option>`).join('');
+    m.value = store.get('dc-model') && MODELS[store.get('dc-model')] ? store.get('dc-model') : DEFAULTS.model;
+    modelChanged();
+  }
+  function modelChanged() {
+    const x = MODELS[$('#model').value];
+    const keep = (el, list, d) => { const v = el.value; el.innerHTML = list.map(o => `<option>${esc(o)}</option>`).join(''); el.value = list.includes(v) ? v : (list.includes(d) ? d : list[0]); };
+    keep($('#res'), x.res, DEFAULTS.resolution);
+    keep($('#ratio'), x.ratios, DEFAULTS.ratio);
+    store.set('dc-model', $('#model').value);
+    renderPrompt();
+  }
+
+  function renderFrame() {
+    const scr = $('#screen');
+    const v = scr.querySelector('video');
+    const pl = $('#play');
+    pl.hidden = !clipFor;
+    pl.textContent = showClip ? 'Show the storyboard' : 'Play the clip';
+    if (clipFor && showClip) {
+      if (!v || v.dataset.src !== clipFor) { if (v) v.remove(); const el = document.createElement('video'); el.controls = true; el.playsInline = true; el.preload = 'metadata'; el.src = clipFor; el.dataset.src = clipFor; scr.appendChild(el); }
+      return;
+    }
+    if (v) v.remove();
+    const f = $('#frame');
+    if (!sb) { f.style.setProperty('--tone', 'var(--dusk)'); f.innerHTML = '<q>Your dream, as a storyboard, appears here.</q>'; return; }
+    const s = sb.shots[sel];
+    f.style.setProperty('--tone', TONE(sb.tone));
+    f.innerHTML = `<div class="meta"><span>Shot ${sel + 1} of ${sb.shots.length}, ${esc(s.transition)}</span><span>${fmt(s.start)}-${fmt(s.end)} s</span></div>` +
+      (s.from_dream ? `<q>${esc(s.from_dream)}</q>` : '') + `<div class="pic">${esc(s.picture)}</div>`;
+  }
+
+  function renderStrip() {
+    const st = $('#strip');
+    if (!sb) { st.innerHTML = ''; return; }
+    st.style.setProperty('--tone', TONE(sb.tone));
+    st.innerHTML = sb.shots.map((s, i) => `<button style="--w:${(s.end - s.start).toFixed(2)}" data-i="${i}" aria-pressed="${i === sel}" title="${esc(s.from_dream)}"><b>${i + 1}</b><span>${fmt(s.end - s.start)} s</span></button>`).join('');
+  }
+
+  function renderShots() {
+    const box = $('#shots');
+    box.style.setProperty('--tone', TONE(sb.tone));
+    box.innerHTML = sb.shots.map((s, i) => `<article class="shot${i === sel ? ' sel' : ''}" data-i="${i}">
+      <h3>Shot ${i + 1}, ${esc(s.transition)}<span>${fmt(s.start)}-${fmt(s.end)} s</span></h3>
+      ${s.from_dream ? `<blockquote>${esc(s.from_dream)}</blockquote>` : ''}
+      <label for="p${i}">On screen</label><textarea id="p${i}" data-i="${i}" data-k="picture">${esc(s.picture)}</textarea>
+      <label for="c${i}">Camera</label><textarea id="c${i}" data-i="${i}" data-k="camera">${esc(s.camera)}</textarea>
+      <label for="s${i}">Sound</label><textarea id="s${i}" data-i="${i}" data-k="sound">${esc(s.sound)}</textarea>
+    </article>`).join('');
+  }
+
+  function renderPrompt() {
+    if (!sb) return;
+    const f = fitted(), o = opts();
+    $('#prompt').textContent = buildPrompt(f);
+    const cost = estimateCost(o.model, o.resolution, f.seconds);
+    const cut = f.seconds < sb.seconds ? ` This model stops at ${f.seconds} s, so the shots are squeezed to fit.` : '';
+    $('#cost').innerHTML = `${esc(MODELS[o.model].label)}, ${esc(o.resolution)}, ${f.seconds} s: <b>${cost == null ? 'price not listed' : 'about $' + cost.toFixed(2)}</b>${esc(cut)}`;
+  }
+
+  function show(newSb, note) {
+    sb = newSb; original = JSON.parse(JSON.stringify(newSb)); sel = 0; clipFor = null; showClip = false;
+    $('#sb').hidden = false;
+    $('#title').textContent = sb.title;
+    $('#tone').textContent = sb.tone; $('#tone').style.setProperty('--tone', TONE(sb.tone));
+    $('#sbNote').textContent = note || '';
+    $('#look').textContent = sb.look; $('#world').textContent = sb.world; $('#sound').textContent = sb.sound;
+    $('#secs').value = sb.seconds; $('#secsOut').textContent = sb.seconds + ' s';
+    renderFrame(); renderStrip(); renderShots(); renderPrompt(); chips();
+  }
+
+  function pick(i) {
+    sel = i; showClip = false;
+    renderFrame();
+    document.querySelectorAll('#strip button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === i));
+    document.querySelectorAll('.shot').forEach(a => a.classList.toggle('sel', +a.dataset.i === i));
+  }
+
+  async function writeStoryboard() {
+    const text = $('#dream').value.trim();
+    const secs = clampSeconds($('#secs').value);
+    if (text.length < 12) { msg('Write a little more of the dream first.', true); return; }
+    if (busy) return;
+    busy = true; $('#write').disabled = true; chips();
+    try {
+      if (api.claude) {
+        if (!armed.write) { armed.write = true; $('#write').textContent = 'Yes, spend about $0.10'; msg('Writing the storyboard is a paid Claude API call, about $0.05 to $0.10. Press again to go ahead.'); return; }
+        disarm();
+        msg('Claude is writing the storyboard...');
+        const r = await fetch('api/storyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dream: text, seconds: secs, confirmCost: true }) });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Claude could not write it.');
+        show(d.storyboard, 'Written by Claude just now.');
+      } else if (sample) {
+        msg('Claude is reading your dream...');
+        const r = await sample(samplePrompt(text, secs), { modelTier: 'default', onText: e => { const n = ((e.text || '').match(/"picture"\s*:/g) || []).length; msg(n ? `Claude is writing the storyboard: ${n} shot${n > 1 ? 's' : ''} so far...` : 'Claude is reading your dream...'); } });
+        const s = normalize(parseJSON(r.text), secs);
+        s.dream = text;
+        show(s, 'Written by Claude just now.');
+      } else {
+        throw new Error('Claude is not available in this view, so only the sample storyboards can be shown.');
+      }
+      msg(`Done: ${sb.shots.length} shots, ${sb.seconds} s. Edit any shot below, then make the clip.`);
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'not_granted') { sample = null; msg('Claude is switched off for this page.', true); }
+      else if (code === 'rate_limited') msg('Claude is busy. Try again in a minute.', true);
+      else msg(e.message || 'Claude could not write this storyboard. Try again.', true);
+    } finally { busy = false; $('#write').disabled = false; chips(); }
+  }
+
+  async function makeClip() {
+    if (!api.video || !sb || busy) return;
+    if (!armed.make) {
+      const f = fitted(), o = opts(), c = estimateCost(o.model, o.resolution, f.seconds);
+      armed.make = true; $('#make').textContent = c == null ? 'Yes, make it (price not listed)' : `Yes, spend about $${c.toFixed(2)}`;
+      vmsg(`This is a paid call to ${MODELS[o.model].label}: ${f.seconds} s at ${o.resolution}, ${c == null ? 'price not listed here, check the console' : 'about $' + c.toFixed(2)}. Press again to go ahead, or change anything to cancel.`);
+      return;
+    }
+    disarm();
+    busy = true; chips();
+    try {
+      vmsg('Sending the storyboard to the video model...');
+      const r = await fetch('api/clip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storyboard: sb, ...opts(), confirmCost: true }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'The video model refused the request.');
+      const t0 = Date.now();
+      const tick = async () => {
+        const q = await (await fetch('api/clip/' + encodeURIComponent(d.taskId))).json();
+        const sec = Math.round((Date.now() - t0) / 1000);
+        if (q.status === 'SUCCEEDED' && q.video) { clipFor = q.video.replace(/^\//, ''); showClip = true; busy = false; vmsg(`Clip ready after ${sec} s. It plays above.`); renderFrame(); chips(); $('#screen').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        if (['FAILED', 'CANCELED', 'UNKNOWN'].includes(q.status) || q.error) { busy = false; chips(); vmsg(`The video model stopped: ${q.code || q.status} ${q.message || q.error || ''}`, true); return; }
+        vmsg(`Filming your dream: ${q.status.toLowerCase()}, ${Math.floor(sec / 60)} min ${sec % 60} s (usually 1 to 5 minutes).`);
+        poll = setTimeout(tick, 10000);
+      };
+      poll = setTimeout(tick, 3000);
+    } catch (e) { busy = false; chips(); vmsg(e.message, true); }
+  }
+
+  async function loadSample(id, label, clip) {
+    try {
+      const s = await (await fetch(`storyboards/${encodeURIComponent(id)}.json`)).json();
+      $('#dream').value = s.dream || '';
+      show(normalize(s, null), clip ? 'Sample: storyboard by Claude, clip filmed by HappyWan (720P, 20 s).' : 'Sample storyboard, written by Claude from this sample dream.');
+      if (clip) { clipFor = clip; showClip = true; renderFrame(); }
+      msg(`Loaded the sample "${label}".`);
+    } catch { msg('Could not load that sample.', true); }
+  }
+
+  $('#write').addEventListener('click', writeStoryboard);
+  $('#make').addEventListener('click', makeClip);
+  $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#prompt').textContent); vmsg('Prompt copied.'); } catch { vmsg('Copy was blocked here; select the text and copy it.', true); } });
+  $('#strip').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
+  $('#shots').addEventListener('focusin', e => { const a = e.target.closest('.shot'); if (a && +a.dataset.i !== sel) pick(+a.dataset.i); });
+  $('#shots').addEventListener('input', e => { const t = e.target; if (!t.dataset.k) return; sb.shots[+t.dataset.i][t.dataset.k] = t.value; renderFrame(); renderPrompt(); });
+  $('#play').addEventListener('click', () => { showClip = !showClip; renderFrame(); });
+  $('#reset').addEventListener('click', () => { if (original) show(JSON.parse(JSON.stringify(original)), 'Your edits were undone.'); });
+  $('#secs').addEventListener('input', () => { const v = clampSeconds($('#secs').value); $('#secsOut').textContent = v + ' s'; if (sb) { sb = { ...normalize(sb, v), dream: sb.dream }; renderFrame(); renderStrip(); renderShots(); renderPrompt(); } });
+  ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (e.target.matches('textarea,select,input')) { if (armed.make) vmsg('Cancelled: nothing was spent.'); if (armed.write) msg('Cancelled: nothing was spent.'); disarm(); } }, true));
+  $('#model').addEventListener('change', modelChanged);
+  $('#res').addEventListener('change', renderPrompt);
+  $('#ratio').addEventListener('change', renderPrompt);
+  $('#dream').addEventListener('input', () => store.set('dc-dream', $('#dream').value));
+  document.addEventListener('keydown', e => { if (!sb || e.target.matches('textarea,select,input')) return; if (e.key === 'ArrowRight') pick(Math.min(sb.shots.length - 1, sel + 1)); if (e.key === 'ArrowLeft') pick(Math.max(0, sel - 1)); });
+
+  fillSelects(); renderFrame(); chips();
+
+  // Samples, then the server (local run) or Claude in the page (artifact).
+  fetch('storyboards/index.json').then(r => r.json()).then(d => {
+    const box = $('#samples');
+    box.innerHTML = d.samples.map(s => `<button data-id="${esc(s.id)}" data-l="${esc(s.label)}" data-clip="${/^clips\/[\w-]+\.mp4$/.test(s.clip || '') ? esc(s.clip) : ''}">${esc(s.label)}</button>`).join('');
+    box.addEventListener('click', e => { const b = e.target.closest('button'); if (b) loadSample(b.dataset.id, b.dataset.l, b.dataset.clip || null); });
+    const draft = store.get('dc-dream');
+    if (draft) { $('#dream').value = draft; msg('Your last dream text is back. Write the storyboard, or pick a sample.'); }
+    const last = box.lastElementChild;
+    loadSample(last.dataset.id, last.dataset.l, last.dataset.clip || null).then(() => { if (draft) $('#dream').value = draft; });
+  }).catch(() => {});
+  if (window.claude && window.claude.use) window.claude.use('sample').then(s => { sample = s; chips(); }).catch(() => {});
+  else fetch('api/status').then(r => r.ok ? r.json() : null).then(d => { if (d && typeof d.claude === 'boolean') { api = d; chips(); } }).catch(() => {});
+}
+</script>
+</body>
+</html>
