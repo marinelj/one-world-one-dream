@@ -91,6 +91,8 @@ export function normalize(sb, seconds) {
     seconds: total
   };
   if (str(sb.dream)) o.dream = str(sb.dream);
+  // Optional: a dream whose mood changes on the way (a happy morning that turns strange) can say so in its own words.
+  if (str(sb.mood)) o.mood = str(sb.mood);
   return o;
 }
 

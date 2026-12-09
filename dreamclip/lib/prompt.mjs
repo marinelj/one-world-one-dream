@@ -38,7 +38,7 @@ export function buildPrompt(sb, opts = {}) {
   const lines = [];
   lines.push(`A dream${pov ? ', seen through the dreamer\'s own eyes' : ''}. One continuous dream film, ${sb.shots.length} shot${sb.shots.length > 1 ? 's' : ''}, ${sb.seconds} seconds in total.`);
   if (sb.look) lines.push(`Look: ${sb.look}`);
-  lines.push(`Mood (${sb.tone}): ${TONES[sb.tone] || ''}`);
+  lines.push(sb.mood ? `Mood: ${sb.mood}` : `Mood (${sb.tone}): ${TONES[sb.tone] || ''}`);
   if (sb.world) lines.push(`Keep the same in every shot: ${sb.world}`);
   if (pov) lines.push('Camera: first-person point of view at eye height, like the dreamer\'s own eyes. The dreamer\'s face and body are never shown; only their hands, when they touch or hold something.');
   if (sb.sound) lines.push(`Sound: ${sb.sound}`);
