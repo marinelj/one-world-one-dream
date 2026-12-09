@@ -120,11 +120,11 @@
   function blit(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(postScene, postCam); }
 
   // Sky: gradient, haze at the horizon, sun or moon disc, slow clouds.
-  const skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, .3, -1).normalize() }, sunCol: { value: new THREE.Color(1, .9, .7) }, sunSize: { value: 1 }, cloud: { value: .5 }, cloudCol: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 }, night: { value: 0 } };
+  const skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, .3, -1).normalize() }, sunCol: { value: new THREE.Color(1, .9, .7) }, sunSize: { value: 1 }, cloud: { value: .5 }, cloudCol: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 }, night: { value: 0 }, cdark: { value: 0 } };
   const skyM = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform vec3 top,bot,sunDir,sunCol,cloudCol;uniform float sunSize,cloud,time,night;varying vec3 p;
+    fragmentShader: `uniform vec3 top,bot,sunDir,sunCol,cloudCol;uniform float sunSize,cloud,time,night,cdark;varying vec3 p;
       float hs(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
       float ns(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 q){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*ns(q);q=q*2.03+vec2(1.7,9.2);a*=.5;}return v;}
@@ -134,7 +134,7 @@
         c+=sunCol*(pow(s,6.)*.35+pow(s,48.)*.6)*(1.-night*.6);
         c=mix(c,bot,exp(-max(y,0.)*12.)*.4);
         if(y>0.){vec2 q=d.xz/(y+.12)*1.4+vec2(time*.012,time*.004);float cl=smoothstep(.55-cloud*.35,.95,fbm(q));
-          vec3 cc=mix(cloudCol,sunCol*1.3,pow(s,4.)*.6)*(1.-night*.75);cc=mix(cc,top*.6,.25);
+          vec3 cc=mix(cloudCol,sunCol*1.3,pow(s,4.)*.6)*(1.-night*.75);cc=mix(cc,top*.6,.25);cc*=1.-cdark*smoothstep(.38,.78,fbm(q*.55+vec2(3.1,7.7)));
           c=mix(c,cc*(.75+.35*fbm(q*2.3+1.)),cl*smoothstep(0.,.18,y)*.9);}
         c+=sunCol*smoothstep(.9994-.0006*sunSize,.99975-.0004*sunSize,s)*(night>.5?2.2:9.);
         gl_FragColor=vec4(c,1.);}`
@@ -263,7 +263,7 @@
   }
   function audioTone(tone, extra) {
     if (!S.ctx) return; const now = S.ctx.currentTime;
-    S.drone.gain.setTargetAtTime(S.on ? .025 + tone.t * .07 + (extra || 0) * .08 : 0, now, .3);
+    S.drone.gain.setTargetAtTime(S.on && !(dream && dream.noDrone) ? .025 + tone.t * .07 + (extra || 0) * .08 : 0, now, .3);
     S.lp.frequency.setTargetAtTime(900 - tone.t * 650, now, .3);
     S.osc.forEach((o, i) => o.frequency.setTargetAtTime([55, 55.6, 82.4][i] * (1 - tone.t * .22) * (i === 2 ? lerp(1, .94, tone.t) : 1), now, .3));
   }
@@ -385,7 +385,7 @@
     mat.customProgramCacheKey = () => 'wind' + amt;
   }
   function loadModels() {
-    if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), plants = ['tree_oak_1', 'tree_oak_2', 'tree_pine_1', 'tree_pine_2', 'tree_birch_1', 'bush_1'].concat(USE_CLUMPS ? ['grass_clump'] : []), ids = plants.concat(PROPS); let n = 0;
+    if (!THREE.GLTFLoader) return; const L = new THREE.GLTFLoader(), plants = ['tree_oak_1', 'tree_oak_2', 'tree_pine_1', 'tree_pine_2', 'tree_birch_1', 'bush_1'].concat(USE_CLUMPS ? ['grass_clump'] : []), only = window.DW_ONLY_MODELS, ids = plants.concat(PROPS).filter(id => !only || only.includes(id)); let n = 0; if (!ids.length) { modelsReady = true; return; }
     const done = () => { if (++n < ids.length) return; modelsReady = true; window.__dwq && (window.__dwq.models = Object.keys(MODELS)); if (dream && d < 3) load(spec); };
     ids.forEach(id => L.load((window.DW_MODELS && window.DW_MODELS[id]) || modelBase + id + '.glb', gl => { const parts = []; gl.scene.updateMatrixWorld(true); gl.scene.traverse(o => { if (!o.isMesh) return; const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.computeBoundingSphere(); const mat = o.material;
         if (plants.includes(id)) windify(mat, id === 'grass_clump' ? .1 : id === 'bush_1' ? .08 : .28); else { mat.envMapIntensity = .5; const gm = GLOW_MAT[mat.name]; if (gm) glowMats.push(Object.assign({ m: mat }, gm)); }
@@ -411,7 +411,7 @@
   // Flipbook effects from T5 (8 x 8 frames, frame 1 top-left). Png files are served as they are.
   const FX = {}, FXINFO = { fire: { fps: 24 }, smoke: { fps: 20 }, rain_splash: { fps: 30, once: 1 }, blood_splatter: { fps: 30, once: 1 } }, flips = [];
   const fxBase = document.currentScript && document.currentScript.src ? new URL('../assets/fx/', document.currentScript.src).href : 'assets/fx/';
-  function loadFx() { const L = new THREE.TextureLoader(); Object.keys(FXINFO).forEach(id => L.load(fxBase + id + '_8x8.png', t => { t.repeat.set(1 / 8, 1 / 8); t.anisotropy = 4; FX[id] = t; })); }
+  function loadFx() { const L = new THREE.TextureLoader(), only = window.DW_ONLY_FX; Object.keys(FXINFO).filter(id => !only || only.includes(id)).forEach(id => L.load(fxBase + id + '_8x8.png', t => { t.repeat.set(1 / 8, 1 / 8); t.anisotropy = 4; FX[id] = t; })); }
   function flip(id, ph) { const t = FX[id].clone(); t.needsUpdate = true; const f = { t, id, t0: time, ph: ph || 0 }; flips.push(f); setFrame(t, 0); return f; }
   function setFrame(t, f) { t.offset.set((f % 8) / 8, 1 - (Math.floor(f / 8) + 1) / 8); }
   function runFlips() { for (let i = flips.length - 1; i >= 0; i--) { const f = flips[i], info = FXINFO[f.id]; let n = Math.floor((time - f.t0) * info.fps + f.ph * 64); if (info.once) { if (n >= 63) { n = 63; if (f.done) { flips.splice(i, 1); continue; } f.done = !f.restart; if (f.restart) { f.restart(); f.t0 = time; n = 0; } } } else n = ((n % 64) + 64) % 64; setFrame(f.t, n); } }
@@ -961,17 +961,22 @@
   /* ---------- Engine state, loop and API ---------- */
   const capEl = q('.dw-cap'), hintEl = q('.dw-hint'), wakeEl = q('.dw-wake'), barEl = q('.dw-bar i'), tagEl = q('.dw-tag');
   let tone = toneAt(.5), dream = null, spec = null, d = 0, speed = 0, held = false, time = 0, beatIdx = -1, ended = false, beats = [];
-  const API = { on: {}, fixedTone: false };
+  const API = { on: {}, fixedTone: false, scenes: {} };
   function setTone(v) {
     tone = toneAt(v); root.style.setProperty('--dw-acc', '#' + tone.accent.getHexString());
     if (API.on.tone) API.on.tone(v, STOPS[Math.round(clamp(v, 0, 1) * (STOPS.length - 1))].name);
   }
   function load(sp) {
     spec = sp || spec || {};
-    if (dream) { scene.remove(dream.group); dream.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    if (dream) { if (dream.dispose) dream.dispose(); scene.remove(dream.group); dream.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    const custom = spec.scene && API.scenes[spec.scene];
+    if (custom) { dream = custom(KIT, spec); return start(spec); }
     if (!spec.script) { const DS = window.DreamScript; const sc = DS ? DS.readText(spec.text || '') : { beats: [{ s: [0, 0], place: 'field', time: 'night', event: 'walk', people: [], things: [] }] }; spec.script = sc; }
     if (!spec.captions) spec.captions = window.DreamScript ? DreamScript.splitSentences(spec.text || '') : [];
-    const key = 'script'; dream = Script(spec); scene.add(dream.group);
+    dream = Script(spec); start(spec);
+  }
+  function start(spec) {
+    const key = spec.scene || 'script'; scene.add(dream.group);
     d = 0; speed = 0; beatIdx = -1; ended = false; drips = []; held = false; lastWet = null;
     Object.assign(fx, { shake: 0, red: 0, flash: 0, dark: 0, ab: 0, lockMove: false, camY: 0, pitch: 0, roll: 0, heart: 0, fogMul: 1, night: 0, autoMove: false });
     const tv = spec.tone == null ? .4 : typeof spec.tone === 'number' ? spec.tone : (TONE_V[spec.tone] != null ? TONE_V[spec.tone] : .4);
@@ -986,7 +991,7 @@
   const typing = el => el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/range|button|checkbox|radio/.test(el.type)) || el.isContentEditable);
   let inView = true;
   const visible = () => root.isConnected && root.offsetParent !== null && inView;
-  const down = () => { if (!dream) return; if (ended) { load(); return; } held = true; hintEl.hidden = true; if (S.on) audioStart(); };
+  const down = () => { if (!dream) return; if (ended) { load(); return; } held = true; hintEl.hidden = true; if (S.on) { audioStart(); if (S.ctx.state === 'suspended') S.ctx.resume(); } };
   const up = () => { held = false; };
   addEventListener('keydown', e => { if (e.code !== 'Space' || !visible() || typing(document.activeElement)) return; e.preventDefault(); if (!e.repeat) down(); });
   addEventListener('keyup', e => { if (e.code === 'Space') up(); });
@@ -1078,6 +1083,7 @@
     const sv = camera.position.clone().addScaledVector(sd, 400).project(camera), onScr = sv.z < 1 ? 1 - smooth(.9, 1.5, Math.max(Math.abs(sv.x), Math.abs(sv.y))) : 0;
     u.shafts.value = outdoor && !fx.underwater ? onScr * lerp(lerp(.5, .9, smooth(0, .33, tt)), .7, smooth(.33, 1, tt)) * (1 - hidden * .7) * (1 - night * .5) : 0;
     u.shaftCol.value.set(sunC.r, sunC.g, sunC.b); raysM.uniforms.sp.value.set(sv.x * .5 + .5, sv.y * .5 + .5);
+    if (dream.beforeRender) dream.beforeRender({ time, dt, d, speed, moving, tone, outdoor, night });
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     brightM.uniforms.tD.value = rt.texture; brightM.uniforms.th.value = HDR ? 1.25 : .9; brightM.uniforms.px.value.set(1 / rt.width, 1 / rt.height); blit(brightM, bl[0]);
     for (let i = 1; i < 4; i++) { downM.uniforms.tD.value = bl[i - 1].texture; downM.uniforms.px.value.set(1 / bl[i - 1].width, 1 / bl[i - 1].height); blit(downM, bl[i]); }
@@ -1088,6 +1094,13 @@
   }
   loadModels(); loadFx();
   requestAnimationFrame(frame);
+
+  /* Kit for custom scenes (DreamWalk.scenes): the engine's own parts, so a scene reuses the models, effects, people and sound. */
+  const KIT = { THREE, T, M, C, B, add, rnd, lerp, clamp, smooth, pick, tex, decal, fx, EYE, LOWEND, HDR,
+    MODELS, modelGroup, propModel, thing, human, makeActor, animateActor, faceTo, mergeGeos, paint, wob, tuftGeo, grassU,
+    waterN, waterMat, FX, FXINFO, flip, fxBase, modelBase, blip, S, audioStart, drip,
+    scene, camera, renderer, sky, skyU, sun, hemi, dust, stars, post: post.uniforms, glowMats,
+    modelsReady: () => modelsReady, get time() { return time; } };
 
   /* Slots: placeholders in the page. The view moves to the visible slot and plays its dream. */
   const specs = new Map(); let nid = 0, host = null;

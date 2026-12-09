@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cliff dream</title>
+<meta name="claude:search" content="A short first-person 3D dream game made from an AI video clip of a recurring nightmare: you walk to the edge of a sea cliff, the ground gives way, you fall for a long time, then stand on a grey beach in a line of silent people while a wave taller than any building rises. Hold Space or hold the screen to move. Cold, misty, overcast look with the clip's own wind and sea sound, and the clip's shots shown beside the game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;600&family=Noto+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a quiet film set: the dream fills the screen, the controls sit at the edges like a director's monitor.
+IDEA: the clip's storyboard strip, shot by shot, next to the playable dream, so you can check one against the other.
+PICTURE: the full-screen dream; the five clip stills and a small clip monitor are the only other pictures.
+COLOUR and TYPE: the clip's own cold blue-grey and sea green; Outfit for titles, Noto Sans for text.
+LAYOUT: stage full screen, title and switches top left, shot strip on the right, tone strip at the bottom.
+*/
+:root{color-scheme:dark;--acc:#9cc6cc;--ink:#eef3f3;--dim:#a9b6b8;--glass:rgba(10,15,17,.62);--line:rgba(220,235,235,.16)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b1011;color:var(--ink);font:15px/1.5 "Noto Sans",system-ui,sans-serif;overflow:hidden}
+h1,h2{font-family:Outfit,system-ui,sans-serif}
+#stage{position:fixed;inset:0}
+#stage .dw-cap{bottom:120px}
+#stage .dw-bar{z-index:3}
+.ui{position:fixed;z-index:2}
+#top{left:14px;top:12px;right:340px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none}
+#top>*{pointer-events:auto}
+h1{font-size:19px;font-weight:500;margin:0 8px 0 0;letter-spacing:.01em}
+h1 small{display:block;font:300 13px Outfit,system-ui,sans-serif;color:var(--dim)}
+button{font:500 14px Outfit,system-ui,sans-serif;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:7px 15px;cursor:pointer;min-height:36px;backdrop-filter:blur(6px)}
+button:hover{background:rgba(255,255,255,.1)}
+button[aria-pressed="true"]{background:var(--acc);color:#0b1416;border-color:var(--acc)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#side{right:14px;top:12px;width:312px;max-height:calc(100% - 120px);overflow:auto;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
+#side summary{font:500 15px Outfit,sans-serif;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px}
+#side summary::after{content:"Hide";color:var(--dim);font-size:13px}
+#side:not([open]) summary::after{content:"Show"}
+#shots{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+#shots li{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:start;opacity:.55;transition:opacity .3s}
+#shots li.now{opacity:1}
+#shots img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;border:2px solid transparent;display:block}
+#shots li.now img{border-color:var(--acc)}
+#shots b{display:block;font-weight:600;font-size:13.5px;line-height:1.35}
+#shots span{display:block;font-size:13px;color:var(--dim);margin-top:2px}
+.note{margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
+.note p{margin:0 0 6px}
+.note b{color:var(--ink)}
+#monitor{left:14px;bottom:86px;width:min(300px,42vw);background:#000;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#monitor[hidden]{display:none}
+#monitor video{display:block;width:100%;aspect-ratio:16/9}
+#monitor p{margin:0;padding:5px 9px;font:500 12.5px Outfit,sans-serif;color:var(--dim);background:var(--glass)}
+#tonebox{left:50%;bottom:14px;transform:translateX(-50%);width:min(600px,calc(100% - 28px));background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:9px 14px 11px;backdrop-filter:blur(8px)}
+#tonebox .row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#tonebox label{font:500 14px Outfit,sans-serif}
+#toneName{color:var(--acc);font-weight:600}
+.presets{display:flex;gap:4px;flex-wrap:wrap}
+.preset{font-size:13px;padding:4px 11px;min-height:32px;background:transparent}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:14px;border-radius:999px;margin:9px 0 0;cursor:pointer;
+  background:linear-gradient(90deg,#6ec3ff,#fff2c4 18%,#f49a6c 36%,#33397f 50%,#9aa39a 66%,#6f8a90 78%,#3a0508 90%,#040102)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--acc);box-shadow:0 2px 8px rgba(0,0,0,.5)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--acc)}
+@media(max-width:820px){#top{right:14px}#side{top:auto;bottom:96px;left:14px;right:14px;width:auto;max-height:36vh}#side:not([open]){width:auto}#monitor{bottom:auto;top:96px;width:min(220px,46vw)}#stage .dw-cap{bottom:auto;top:30%}}
+@media(prefers-reduced-motion:reduce){#shots li{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="top" class="ui">
+  <h1>Cliff dream <small>A sample game made from the dream clip</small></h1>
+  <button id="sound" aria-pressed="true">Sound on</button>
+  <button id="clipBtn" aria-pressed="false">Show the clip</button>
+</div>
+
+<details id="side" class="ui" open>
+  <summary>The clip, shot by shot</summary>
+  <ol id="shots"></ol>
+  <div class="note">
+    <p><b>You are the camera.</b> Hold Space, or hold the picture, to walk. Let go to stop.</p>
+    <p><b>Same dream, same order.</b> Each shot of the clip is one moment of the game, with the dreamer's own words.</p>
+    <p><b>Same atmosphere.</b> The light, sky, mist and colours were measured from the clip, and the sound is the clip's own wind, fall, wave and heartbeat.</p>
+  </div>
+</details>
+
+<div id="monitor" class="ui" hidden>
+  <video id="clip" src="assets/cliff/clip-480.mp4" muted playsinline preload="metadata"></video>
+  <p id="clipLabel">The clip, shot 1</p>
+</div>
+
+<div id="tonebox" class="ui">
+  <div class="row">
+    <label for="tone">Dream tone: <span id="toneName">Clip</span></label>
+    <div class="presets" role="group" aria-label="Tone presets">
+      <button class="preset" data-v="0">Sunny</button><button class="preset" data-v="0.333">Dusk</button><button class="preset" data-v="0.78">Clip</button><button class="preset" data-v="1">Eerie</button>
+    </div>
+  </div>
+  <input id="tone" type="range" min="0" max="100" value="78" aria-label="Dream tone, from sunny to eerie; the clip's look sits near the right">
+</div>
+
+<script>window.DW_ONLY_MODELS = ['grass_clump', 'bush_1', 'house_1', 'house_2', 'street_lamp', 'bench', 'car_1', 'bed', 'door']; window.DW_ONLY_FX = [];</script>
+<script src="js/three.min.js"></script>
+<script src="js/GLTFLoader.js"></script>
+<script src="js/model-urls.js"></script>
+<script src="js/walk.js"></script>
+<script src="js/cliff-audio.js"></script>
+<script src="js/cliffdream.js"></script>
+<script>
+{
+  const W = DreamWalk, $ = s => document.querySelector(s);
+  const SHOTS = [
+    { t: [0, 4], img: 'shot1.jpg', words: 'I was standing at the edge of a cliff', you: 'Hold Space to walk to the edge, and look down.' },
+    { t: [4, 6.5], img: 'shot2.jpg', words: 'and the ground just gave way.', you: 'Cracks run through the turf and the edge breaks off.' },
+    { t: [6.5, 11.5], img: 'shot3.jpg', words: 'I fell for a very long time.', you: 'You fall along the cliff wall. The sea never gets closer.' },
+    { t: [11.5, 17], img: 'shot4.jpg', words: 'Then, a huge wave rose from the sea, taller than any building, and everyone on the beach just watched.', you: 'Hold Space to join the line of people.' },
+    { t: [17, 20], img: 'shot5.jpg', words: 'My whole body jerked and I woke up. I woke up with my heart racing.', you: 'You wake up in the dark.' }
+  ];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  $('#shots').innerHTML = SHOTS.map((s, i) => `<li data-i="${i}"><img src="assets/cliff/${s.img}" alt="Clip shot ${i + 1}, ${s.t[0]} to ${s.t[1]} seconds"><div><b>${i + 1}. ${esc(s.words)}</b><span>${esc(s.you)}</span></div></li>`).join('');
+  const video = $('#clip'); let shot = 0;
+  function showShot(i) {
+    shot = i; document.querySelectorAll('#shots li').forEach(li => li.classList.toggle('now', +li.dataset.i === i));
+    $('#clipLabel').textContent = 'The clip, shot ' + (i + 1) + ' of 5';
+    if (!$('#monitor').hidden) { try { video.currentTime = SHOTS[i].t[0]; video.play().catch(() => {}); } catch (e) { } }
+  }
+  video.addEventListener('timeupdate', () => { const s = SHOTS[shot]; if (video.currentTime >= s.t[1] - .05 || video.currentTime < s.t[0] - .3) video.currentTime = s.t[0]; });
+  W.on.shot = showShot;
+  W.on.load = () => showShot(0);
+  const CLIP = .78;
+  W.on.tone = v => {
+    $('#tone').value = Math.round(v * 100);
+    const near = [[0, 'Sunny'], [.333, 'Dusk'], [CLIP, 'Clip'], [1, 'Eerie']].reduce((a, b) => Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a);
+    $('#toneName').textContent = Math.abs(near[0] - v) < .03 ? near[1] : (v < CLIP ? 'between ' + (v < .2 ? 'sunny' : v < .55 ? 'dusk' : 'dusk and the clip') : 'between the clip and eerie');
+    document.querySelectorAll('.preset').forEach(b => b.setAttribute('aria-pressed', Math.abs(+b.dataset.v - v) < .03));
+  };
+  $('#tone').addEventListener('input', () => W.setTone($('#tone').value / 100));
+  document.querySelectorAll('.preset').forEach(b => b.addEventListener('click', () => { W.setTone(+b.dataset.v); b.blur(); }));
+  W.sound(true);
+  $('#sound').addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; W.sound(on); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Sound on' : 'Sound off'; e.currentTarget.blur(); });
+  $('#clipBtn').addEventListener('click', e => { const on = $('#monitor').hidden; $('#monitor').hidden = !on; e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Hide the clip' : 'Show the clip'; if (on) showShot(shot); else video.pause(); e.currentTarget.blur(); });
+  if (matchMedia('(max-width: 820px)').matches) $('#side').open = false;
+  W.mount($('#stage'), { scene: 'cliff-wave', tone: CLIP });
+  window.__walk = { hold: W.hold, state: W.state, setTone: W.setTone, scene: () => W.scenes['cliff-wave'].current };
+}
+</script>
+</body>
+</html>
