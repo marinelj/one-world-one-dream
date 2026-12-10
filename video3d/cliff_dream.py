@@ -941,7 +941,7 @@ class BeachWorld:
         tval = n.new("ShaderNodeValue")
         tval.name = "TIME"
         streak = n.noise(n.vmul(obj, (0.25, 0.25, 0.018)), 1.0, 6.0, 0.62, 0.3, dims="4D", w=n.math("MULTIPLY", tval.outputs[0], 0.3))
-        sfac = n.maprange(streak.outputs["Fac"], 0.45, 0.68, 0, 1)
+        sfac = n.maprange(streak.outputs["Fac"], 0.5, 0.62, 0, 1)
         blot = n.noise(obj, 0.05, 5.0, 0.6, 0.0, dims="4D", w=tval.outputs[0])
         bfac = n.maprange(blot.outputs["Fac"], 0.35, 0.7, 0.2, 1.0)
         foam = n.math("MULTIPLY", n.math("MULTIPLY", sfac, bfac), fw, clamp=True)
@@ -949,11 +949,12 @@ class BeachWorld:
         deep = (0.004, 0.016, 0.012)
         thin = (0.018, 0.07, 0.05)
         col = n.mix(n.maprange(hf, 0.45, 0.85, 0, 1, interp="SMOOTHSTEP"), deep, thin)
-        col = n.mix(foam, col, (0.36, 0.40, 0.40))
+        col = n.mix(foam, col, (0.5, 0.54, 0.54))
         rough = n.maprange(foam, 0, 1, 0.08, 0.6)
         rip = n.noise(obj, 0.35, 6.0, 0.6, 0.0, dims="4D", w=n.math("MULTIPLY", tval.outputs[0], 0.5))
-        nrm = n.bump(rip.outputs["Fac"], 0.25, 1.0)
-        p = dk.principled(n, col, rough, 0.5, nrm)
+        nrm = n.bump(rip.outputs["Fac"], 0.2, 1.0)
+        nrm = n.bump(streak.outputs["Fac"], 0.5, 2.0, nrm)  # water sheeting down the face
+        p = dk.principled(n, col, rough, 0.7, nrm)
         # light glowing through the thin water near the crest
         em = n.maprange(hf, 0.55, 0.9, 0, 1, interp="SMOOTHSTEP")
         p.inputs["Emission Color"].default_value = (0.012, 0.045, 0.032, 1)
@@ -1030,13 +1031,13 @@ class BeachWorld:
         t = (f - 276) / FPS  # 0 at the start of shot 4
         if t <= 5.5:
             k = t / 5.5
-            Hw = 46 + 50 * k ** 1.2
-            Y0 = 700 - 330 * k
+            Hw = 52 + 58 * k ** 1.1
+            Y0 = 470 - 290 * k
             curl = 0.05 + 0.25 * k
         else:
             k = min((t - 5.5) / 1.0, 1.2)
-            Hw = 96 + 12 * k
-            Y0 = 370 - 330 * (k ** 1.15)
+            Hw = 110 + 8 * k
+            Y0 = 180 - 190 * (k ** 1.1)
             curl = 0.3 + 0.75 * k
         return Hw, Y0, curl
 
@@ -1045,7 +1046,7 @@ class BeachWorld:
         t = f / FPS
         nx = len(self.wx)
         x = self.wx
-        var = 1 + 0.07 * fbm(x / 260, 0.3, 3, 401) - 0.25 * smoothstep(700, 2600, np.abs(x))
+        var = 1 + 0.16 * fbm(x / 240, 0.3, 3, 401) + 0.05 * fbm(x / 45, 0.9, 2, 407) - 0.25 * smoothstep(700, 2600, np.abs(x))
         V = np.zeros((nx, self.nprof, 3))
         hf = np.zeros((nx, self.nprof))
         fw = np.zeros((nx, self.nprof))
@@ -1070,7 +1071,7 @@ class BeachWorld:
         u = self.u[None, :].repeat(nx, 0)
         # foam: at the trough, on the crest and lip, and down the face
         lip = smoothstep(0.30, 0.42, u) * (1 - smoothstep(0.58, 0.68, u))
-        fw = np.clip(0.9 * (zr < 0.06) + 0.55 * smoothstep(0.6, 0.95, zr) + lip * 1.0 + 0.35, 0, 1)
+        fw = np.clip(0.9 * (zr < 0.06) + 1.0 * smoothstep(0.74, 0.93, zr) + lip * 1.0 + 0.55, 0, 1)
         dk.set_verts(self.wave, V.reshape(-1, 3))
         me = self.wave.data
         me.attributes["hfrac"].data.foreach_set("value", hf.ravel().astype(np.float32))
@@ -1083,7 +1084,7 @@ class BeachWorld:
         for k, ob in enumerate(self.mist):
             ob.location = (0, Y0 + 0.2 * Hw + k * 18, Hw * (0.82 + 0.08 * k))
             ob.scale = (1, 1, Hw / 60)
-            ob.data.attributes["mistop"].data.foreach_set("value", np.full(4, (0.5 - 0.08 * k) * near, np.float32))
+            ob.data.attributes["mistop"].data.foreach_set("value", np.full(4, (0.24 - 0.04 * k) * near, np.float32))
         return Hw, Y0, curl
 
     def build_mist(self):
@@ -1184,7 +1185,7 @@ class Bedroom:
         ld = bpy.data.lights.new("WIN", "AREA")
         ld.shape = "RECTANGLE"
         ld.size, ld.size_y = 1.6, 1.25
-        ld.energy = 55
+        ld.energy = 20
         ld.color = (0.55, 0.65, 0.78)
         ob = bpy.data.objects.new("WIN", ld)
         ob.location = (W / 2 + 0.3, 0.1, 1.55)
@@ -1268,7 +1269,7 @@ def cam_room(f):
     sh = dk.shake(t * 6, 1.0, 1.0, 23) * jolt * 6
     br = math.sin(t * 2 * math.pi * 1.35)
     hb = math.sin(t * 2 * math.pi * 2.2) ** 8
-    loc = (-0.35 + 0.01 * br, -0.6, 0.62 + 0.012 * br + 0.004 * hb)
+    loc = (-0.05 + 0.01 * br, -0.15, 0.62 + 0.012 * br + 0.004 * hb)
     pitch = 88 + 0.8 * br + sh[0] + 0.25 * hb
     yaw = -15 + sh[1]
     roll = 8 + sh[2] + 0.4 * br
@@ -1334,6 +1335,9 @@ def main():
             grass.update(t, xf)
 
     elif shot == 3:
+        # the fall is all motion blur: 3/4 resolution and fewer samples cost nothing visible and halve the time
+        args.res = min(args.res, 720)
+        args.samples = min(args.samples, 8)
         sc = reset_scene(args, motion_blur=True)
         dk.FOG = dk.Fog(srgb("6d7d82"), dist=1100.0, maxf=0.95)
         make_sky(srgb("55666c"), srgb("7f9095"), cloud=0.7, strength=1.5)
@@ -1360,7 +1364,7 @@ def main():
 
     elif shot in (4, 5):
         sc = reset_scene(args, motion_blur=False)
-        dk.FOG = dk.Fog(srgb("66787e"), dist=1700.0, maxf=0.93)
+        dk.FOG = dk.Fog(srgb("66787e"), dist=2400.0, maxf=0.85)
         sc.view_settings.exposure = 0.5
         make_sky(srgb("2e3d44"), srgb("5b6c73"), cloud=0.6, strength=1.0)
         sun = make_sun((30, 200), 0.5)
@@ -1390,7 +1394,7 @@ def main():
         Bedroom()
         cam = make_camera(20)
         dk.key_camera(cam, range(SHOTS[6][0] - 1, SHOTS[6][1] + 2), cam_room)
-        sc.view_settings.exposure = -0.3
+        sc.view_settings.exposure = -0.4
 
         def pf(f):
             pass
