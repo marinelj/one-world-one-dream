@@ -40,17 +40,17 @@ def main():
         k = 1.0
         if 418 <= f <= 431:  # the crest closes over: everything goes dark
             k = 1.0 - 0.97 * ((f - 417) / 14.0) ** 1.4
-        if 438 <= f <= 442:  # eyes open on the ceiling
-            k = [0.25, 0.5, 0.72, 0.88, 0.96][f - 438]
+        if f >= 438:  # eyes open on a dim ceiling
+            k = 0.62 * ([0.25, 0.5, 0.72, 0.88, 0.96][f - 438] if f <= 442 else 1.0)
         if k < 1.0:
             im = Image.fromarray(np.clip(np.asarray(im, np.float32) * k, 0, 255).astype(np.uint8))
         im.save(dst, compress_level=1)
-    vf = ("eq=saturation=0.84:contrast=1.05:gamma=0.97,"
+    vf = ("eq=saturation=0.86:contrast=1.02:gamma=1.15,"
           "colorbalance=rs=-0.02:bs=0.03:rm=-0.015:bm=0.02,"
-          "vignette=angle=PI/4.6,"
+          "vignette=angle=PI/5.5,"
           "noise=c0s=7:c0f=t+u:c1s=2:c2s=2:c1f=t:c2f=t")
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", "24", "-i", os.path.join(seq, "f_%04d.png"),
-           "-i", a.sound, "-vf", vf, "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
+           "-i", a.sound, "-vf", vf, "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p",
            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", a.out]
     subprocess.run(cmd, check=True)
     print("wrote", a.out)
