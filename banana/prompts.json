@@ -1,0 +1,26 @@
+{
+  "model": "gemini-nano-banana-3",
+  "aspect_ratio": "16:9",
+  "image_size": "2K",
+  "style": "Photoreal cinematic film still from a nightmare, seen through the dreamer's own eyes (first-person, eye height). Cold desaturated blue-grey palette, low overcast late-afternoon light, drifting sea mist, wide 24 mm lens, fine film grain, deep shadows, slow dread. One coastline throughout: a tall dark-grey basalt cliff with wind-flattened green grass on top, a wide grey sand beach, a dark green-grey sea. The dreamer's face, body, legs and feet are never shown; only their hands, and only when written below. No text, no captions, no logos, no watermark.",
+  "shots": [
+    {
+      "id": "shot1-edge",
+      "ref": "refs/shot1-edge.png",
+      "from_clip": "3.0 s (shot 1, the edge)",
+      "prompt": "Remaster the reference frame as a sharper, richer 2K still, keeping its camera angle and layout. Standing at the grassy edge of the cliff, looking straight down a sheer hundred-metre drop: the black basalt wall falls away on the left, and far below the dark sea churns white against black rocks. Wind flattens the grass in the foreground in waves. More detail in the rock layers, the foam and the mist. No people, no hands, no body."
+    },
+    {
+      "id": "shot2-fall",
+      "ref": "refs/shot2-fall.png",
+      "from_clip": "7.5 s (shot 3, the fall)",
+      "prompt": "Use the reference frame for palette, light and motion feel, and fix it: falling face-down along one endless black cliff wall that fills the left side of the view, rock streaking upward in a motion blur, loose stones and dirt tumbling alongside, and the grey sea and white surf far, far below that never gets closer. Only the dreamer's two hands are visible at the lower corners, fingers spread, reaching out into the wind. Remove the legs and feet completely. Strong sense of speed and vertigo."
+    },
+    {
+      "id": "shot3-wave",
+      "ref": "refs/shot3-wave.png",
+      "from_clip": "15.5 s (shot 4, the wave)",
+      "prompt": "Remaster the reference frame as a sharper, richer 2K still, keeping its camera angle and layout. On the wide grey beach, about forty adults and children in ordinary coats, jeans and sweaters stand completely still in one long line, faces calm and blank. Behind them a single dark green wall of water, taller than any building, rises out of the sea, its crest breaking into white spray and lost in mist, blotting out the sky. Footprints in the wet sand in front. Faces and hands natural and correct, no duplicated people. No body of the dreamer."
+    }
+  ]
+}
