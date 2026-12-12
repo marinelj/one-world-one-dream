@@ -1,0 +1,124 @@
+# OneDream website (phase 1: foundation)
+
+The real website for One World, One Dream: **Next.js on Vercel** with **Supabase** for sign-in and the dream database.
+The game itself (globe, composer, dream walk) is not rewritten. It stays in `../js`, `../data` and `../assets`, the same
+files the Claude artifacts use, and `scripts/sync-game.mjs` copies it into `public/` on every build.
+
+Phase 1 is done when you can **sign up, write a dream, and see it on the globe**. It costs $0: Vercel Hobby and Supabase Free.
+Nothing here calls a paid API. Claude features ("Dream it", translation, Claude-built dream walks) use their free local
+versions on the website until the paid phase.
+
+## Pages
+
+| Address | What it is |
+| --- | --- |
+| `/` | The dream globe, with accounts and the shared database |
+| `/login` | Sign in, create an account, or get a sign-in link by email |
+| `/setup` | Checklist for whoever runs the site; loads the 1,000 sample dreams |
+| `/walk` | Dream walk (storyboard v2) |
+| `/cliff`, `/street` | The two sample dream games (cliff, masked street) |
+
+## Set it up (about 20 minutes, all free)
+
+Do Supabase first, then Vercel, then the last Supabase step.
+
+### A. Supabase (the database and sign-in)
+
+1. Go to [supabase.com](https://supabase.com), press **Start your project**, and sign in with GitHub.
+2. Press **New project**. Name: `onedream`. Make a database password and keep it in your password manager.
+   Region: the one closest to most of your users. Plan: **Free**. Press **Create new project** and wait about 2 minutes.
+3. Open **SQL Editor**, press **New query**. Open
+   [`supabase/migrations/20261212000000_foundation.sql`](../supabase/migrations/20261212000000_foundation.sql) on GitHub,
+   press **Copy raw file**, paste it into the editor, and press **Run**. You should see "Success. No rows returned".
+4. Open **Settings > API Keys** and keep this tab open. You need the **publishable key** (starts with `sb_publishable_`)
+   and a **secret key** (starts with `sb_secret_`). If you only see `anon` and `service_role`, use those instead.
+   The **Project URL** (`https://xxxx.supabase.co`) is in the **Connect** dialog at the top of the project page.
+
+### B. Vercel (the website)
+
+1. Go to [vercel.com/signup](https://vercel.com/signup), choose **Hobby**, and continue with GitHub.
+2. Press **Add New > Project** and import `marinelj/one-world-one-dream`. If the repo is not listed, give Vercel access to it.
+3. Next to **Root Directory**, press **Edit** and pick **`web`**. Vercel then sees Next.js by itself.
+4. Open **Environment Variables** and add these three:
+
+   | Name | Value |
+   | --- | --- |
+   | `NEXT_PUBLIC_SUPABASE_URL` | the Project URL |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key |
+   | `SUPABASE_SECRET_KEY` | the secret key (server only; never put it in a `NEXT_PUBLIC_` name) |
+
+5. Press **Deploy** and wait about 2 minutes. Vercel gives you an address like `https://one-world-one-dream.vercel.app`.
+
+### C. Back in Supabase: tell sign-in where your site is
+
+1. Open **Authentication > URL Configuration**.
+2. **Site URL**: your Vercel address, for example `https://one-world-one-dream.vercel.app`.
+3. **Redirect URLs**: add `https://one-world-one-dream.vercel.app/**` (your address plus `/**`).
+   To also sign in on Vercel preview links, add `https://*-<your-vercel-team>.vercel.app/**`.
+
+### D. Check it
+
+1. Open `https://<your-site>/setup`. Each line says what is done and what to do.
+2. Create your account at `/login`. Use the same email as your Supabase account: until you add your own email
+   service, Supabase sends only about 2 emails an hour, and may send only to people on your Supabase team.
+3. Back on `/setup`, press **Load the 1,000 sample dreams** once.
+4. Open `/`, go to **Share**, write a dream, tick the consent box, and press **Release my dream**. It is on the globe.
+
+Before inviting friends: add your own email service (for example Resend's free plan) under
+**Authentication > Emails > SMTP Settings**, so sign-up emails reach everyone.
+
+## How it works
+
+- **Accounts**: Supabase Auth (email + password, or a sign-in link). The session is a cookie shared by the browser
+  and the server; `proxy.ts` refreshes it on each request. We never see or store passwords.
+- **The game in Next.js**: `components/GamePage.tsx` reads each game page (`../index.html`, `../dreamwalk.html`, ...)
+  at build time and shows its styles, markup and scripts in their original order. On `/`, `lib/site-bridge.ts` takes over
+  the game's `Store` (see `../js/store.js`), so likes, comments, messages and connections go to Supabase. The same
+  `js/*.js` files still work as a plain static page and in the Claude artifacts.
+- **Fonts** are served from `public/fonts` (made once by `scripts/fetch-fonts.mjs`), so pages never wait for Google Fonts.
+
+### Database (`../supabase/migrations/`)
+
+| Table | Holds | Who can read |
+| --- | --- | --- |
+| `profiles` | anonymous dream name, birth year, gender, job, ethnicity (optional, never shown), consent time | the owner |
+| `dreams` | the 1,000 samples and posted dreams; private by default | everyone if public or a sample; else the owner |
+| `likes` | one like per person per dream; totals in `dreams.like_count` | the owner (totals are public) |
+| `comments` | comments on dreams | whoever can see the dream |
+| `messages` | messages to a dream's owner | sender and receiver |
+| `links` | "Connect": one of your dreams to another dream | whoever can see both dreams |
+| `credit_ledger` | dream credits: +1 free at sign-up, -1 per dream video | the owner |
+| `orders` | credit packs, 10 dreams for 99 CNY (no payments yet) | the owner |
+
+Row Level Security is on for every table. Triggers fill in who posted, the dream name and the dates, so a browser cannot
+fake them. Credits can only change on the server: `spend_dream_credit(dream_id)` (secret key only) charges a dream once,
+and fails with `no_dream_credits` when the balance is 0.
+
+## Work on it
+
+```bash
+cd web
+cp .env.example .env.local   # fill in the three values
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+Tests (they need a local Supabase, never the real one):
+
+```bash
+bash tests/local-supabase/start.sh          # Docker: Postgres + Auth + REST, applies the migrations
+set -a; source /tmp/onedream-local.env; set +a
+npm run test:db                             # 13 tests of the safety rules
+# Browser test: put the same values in .env.local as NEXT_PUBLIC_..., then
+npm run build && npm start &                # and in another terminal:
+node tests/e2e.cjs                          # needs Playwright
+```
+
+On a normal computer you can use the Supabase CLI instead (`npx supabase init`, then `npx supabase start`); it reads the
+same `supabase/migrations` folder.
+
+## Next phases
+
+Similar Dream search with embeddings (phase 2), the storyboard + video + 3D pipeline that spends dream credits (phase 3),
+then payments for credit packs, Google sign-in, account deletion and launch checks. See the
+[product plan](https://claude.ai/artifact/E23BNgZhGzf7n3ydwTzxyV).

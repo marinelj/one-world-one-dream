@@ -1,5 +1,6 @@
 // Store: shared mode uses the artifact database (all visitors see the same dreams, likes,
-// comments, messages and connections). Outside Claude it falls back to this browser only.
+// comments, messages and connections). Site mode is the OneDream website (accounts + Supabase).
+// Anywhere else it falls back to this browser only.
 (function () {
   const LS = 'owod.v1';
   const listeners = new Set();
@@ -23,6 +24,14 @@
   save();
 
   async function connect(onStatus) {
+    // On the OneDream website (web/), accounts and the shared database come from Supabase:
+    // the site's bridge takes over this Store (see web/lib/site-bridge.ts).
+    const site = window.OneDreamSite;
+    if (site && typeof site.attachStore === 'function') {
+      try { await site.attachStore({ state, emit, onStatus, api: window.Store }); }
+      catch (e) { console.error(e); onStatus && onStatus('error'); }
+      return;
+    }
     if (!window.claude || typeof window.claude.use !== 'function') return;
     try {
       db = await window.claude.use('db');
