@@ -1,0 +1,32 @@
+{
+  "about": "Test: Nano Banana 3 shots as start frames for HappyWan (cliff dream). 3 first-frame clips joined with hard cuts, same 20 s storyboard as dreamclip/storyboards/cliff-wave.json.",
+  "model": "happywan",
+  "resolution": "480P",
+  "price_cny_per_s": 0.30,
+  "price_source": "Model Studio pricing page, China mainland (Beijing), happywan 480P $0.041256/s = 0.30 CNY/s, output seconds only, failed tasks not billed",
+  "parameters": { "reference_task_type": "auto", "resolution": "480P", "ratio": "adaptive", "audio": true, "watermark": false },
+  "style": "A dream, seen through the dreamer's own eyes: first-person point of view at eye height. Cinematic and photoreal, cold desaturated blue-grey palette, low overcast late-afternoon light, drifting sea mist, wide 24 mm lens, fine grain. Mood: nightmare, deep shadows, slow dread. One coastline: a tall dark-grey basalt cliff with wind-flattened green grass on top, a wide grey sand beach, a dark green-grey sea. The dreamer's face, body, legs and feet are never shown; only their hands, and only when written below. Keep the look, light and layout of the start frame. No music, no subtitles, no captions, no on-screen text, no logos.",
+  "segments": [
+    {
+      "id": "seg1-edge",
+      "image": "frames/shot1-edge.jpg",
+      "duration": 7,
+      "storyboard_shots": "1-2 (0-6.5 s)",
+      "prompt": "The video starts on this exact frame: standing at the grassy edge of the cliff, looking straight down the sheer hundred-metre drop. 0-4 s: the view holds still, then tilts slowly further down into the drop; wind flattens the grass in waves; far below, the dark sea churns white against black rocks. 4-7 s: cracks race through the turf right under the view; the edge breaks off in a slab of earth and stone and tips forward into the drop; the view lurches forward and down as the ground goes. Sound: strong gusting wind and surf booming far below, then a sharp crack, a rumble of falling rock and a short gasp."
+    },
+    {
+      "id": "seg2-fall",
+      "image": "frames/shot2-fall.jpg",
+      "duration": 5,
+      "storyboard_shots": "3 (6.5-11.5 s)",
+      "prompt": "The video starts on this exact frame: falling face-down along the endless black cliff wall on the left. Continuous fall with a slow spin: rock streams upward past the view in a motion blur, loose stones and dirt tumble alongside, and the grey sea and white surf far below never get any closer. Only the dreamer's two hands stay at the lower corners, fingers spread in the rushing wind; no legs, no feet, no body. Sound: a roaring wind that never changes pitch."
+    },
+    {
+      "id": "seg3-wave",
+      "image": "frames/shot3-wave.jpg",
+      "duration": 8,
+      "storyboard_shots": "4-5 (11.5-20 s)",
+      "prompt": "The video starts on this exact frame: on the wide grey beach, a long line of adults and children stand completely still, faces calm and blank, and behind them a single dark green wall of water, taller than any building, keeps rising, its crest lost in mist. 0-5 s: nobody moves and nobody runs; the view tilts slowly up the face of the wave as it grows and blots out the sky. 5-6.5 s: the crest curls over the view and everything goes dark, with a violent jolt. 6.5-8 s: a dim bedroom ceiling in grey pre-dawn light, the view shaking slightly with each fast breath. Sound: a deep roar of water growing louder and lower while the people make no sound; a crash of water cut off into silence; then a fast pounding heartbeat and heavy breathing."
+    }
+  ]
+}

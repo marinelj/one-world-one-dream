@@ -1,0 +1,53 @@
+{
+ "seg1-edge": {
+  "task_id": "743592f5-0299-4187-9763-affea58cccbc",
+  "status": "SUCCEEDED",
+  "usage": {
+   "duration": 7,
+   "SR": 480,
+   "video_count": 1,
+   "output_video_duration": 7,
+   "input_video_duration": 0,
+   "fps": 24,
+   "ratio": "16:9"
+  },
+  "code": null,
+  "message": null,
+  "file": "out/seg1-edge.mp4",
+  "download_http": 200
+ },
+ "seg2-fall": {
+  "task_id": "fdcdc84a-720b-4753-bdf6-52cc2b577aa1",
+  "status": "SUCCEEDED",
+  "usage": {
+   "duration": 5,
+   "SR": 480,
+   "video_count": 1,
+   "output_video_duration": 5,
+   "input_video_duration": 0,
+   "fps": 24,
+   "ratio": "16:9"
+  },
+  "code": null,
+  "message": null,
+  "file": "out/seg2-fall.mp4",
+  "download_http": 200
+ },
+ "seg3-wave": {
+  "task_id": "7197b614-d4f4-4e1c-96bc-3b706dd5a04a",
+  "status": "SUCCEEDED",
+  "usage": {
+   "duration": 8,
+   "SR": 480,
+   "video_count": 1,
+   "output_video_duration": 8,
+   "input_video_duration": 0,
+   "fps": 24,
+   "ratio": "16:9"
+  },
+  "code": null,
+  "message": null,
+  "file": "out/seg3-wave.mp4",
+  "download_http": 200
+ }
+}
