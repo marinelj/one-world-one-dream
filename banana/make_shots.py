@@ -9,14 +9,32 @@ URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
 def find_images(node, out):
     if isinstance(node, dict):
-        if node.get("type") == "image" and isinstance(node.get("data"), str) and len(node["data"]) > 1000:
-            out.append(node)
+        mime = str(node.get("mime_type") or node.get("mimeType") or "")
+        if isinstance(node.get("data"), str) and len(node["data"]) > 1000 and (node.get("type") == "image" or mime.startswith("image/")):
+            out.append({"mime_type": mime or "image/png", "data": node["data"]})
         for v in node.values():
             find_images(v, out)
     elif isinstance(node, list):
         for v in node:
             find_images(v, out)
     return out
+
+def via_curl(body, key):
+    import subprocess, tempfile
+    with tempfile.TemporaryDirectory() as td:
+        os.chmod(td, 0o700)
+        hdr, bod = os.path.join(td, "h"), os.path.join(td, "b")
+        open(hdr, "w").write("x-goog-api-key: %s\nContent-Type: application/json\nApi-Revision: 2026-05-20\n" % key)
+        open(bod, "w").write(json.dumps(body))
+        r = subprocess.run(["curl", "-sS", "-m", "300", "-X", "POST", "-H", "@" + hdr, "--data-binary", "@" + bod, URL],
+                           capture_output=True, text=True)
+    try:
+        resp = json.loads(r.stdout)
+    except ValueError:
+        print("curl output not JSON:", r.stdout[:400], r.stderr[:400]); return None
+    if "error" in resp:
+        print("API error:", json.dumps(resp["error"])[:800]); return None
+    return resp
 
 def main():
     cfg = json.load(open(os.path.join(HERE, "prompts.json")))
@@ -44,6 +62,12 @@ def main():
             resp = json.load(urllib.request.urlopen(req, timeout=300))
         except urllib.error.HTTPError as e:
             print(s["id"], "HTTP", e.code, e.read().decode()[:800]); continue
+        except urllib.error.URLError as e:
+            if "CERTIFICATE" not in str(e.reason).upper():
+                raise
+            resp = via_curl(body, key)  # python without CA certs: let system curl do TLS
+            if resp is None:
+                print(s["id"], "curl call failed"); continue
         imgs = find_images(resp, [])
         usage = resp.get("usage") or resp.get("usage_metadata") or resp.get("usageMetadata")
         if not imgs:
