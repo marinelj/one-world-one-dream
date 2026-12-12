@@ -1,0 +1,21 @@
+{
+  "samples": [
+    {
+      "id": "grandmother-flying",
+      "label": "Grandmother's kitchen, then flying",
+      "tone": "dusk",
+      "clip": "clips/grandmother-flying.mp4"
+    },
+    {
+      "id": "cliff-wave",
+      "label": "Falling from a cliff, a giant wave",
+      "tone": "eerie",
+      "clip": "clips/cliff-wave.mp4"
+    },
+    {
+      "id": "masked-street",
+      "label": "Masked street, empty subway",
+      "tone": "uncanny"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "onedream-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OneDream website: Next.js + Supabase. The game itself stays in ../js and is copied into public/ at build time.",
+  "scripts": {
+    "sync": "node scripts/sync-game.mjs",
+    "predev": "node scripts/sync-game.mjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/sync-game.mjs",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "node scripts/sync-game.mjs && tsc --noEmit",
+    "test:db": "node --test tests/db.test.mjs"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

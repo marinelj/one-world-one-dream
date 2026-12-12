@@ -36,6 +36,33 @@
   const LS_PROF = 'owod.profile';
   let profile = (() => { try { return JSON.parse(localStorage.getItem(LS_PROF)) || {}; } catch (e) { return {}; } })();
   const profLine = d => [d.age, d.gender, d.job].filter(Boolean).join(' · ');
+
+  // ---------- Website mode (web/: accounts and the shared Supabase database) ----------
+  // window.OneDreamSite exists only on the OneDream website; the artifact and local copies never see it.
+  const site = window.OneDreamSite || null;
+  const onSite = () => Store.state.mode === 'site';
+  const acct = () => (onSite() && Store.state.account) || null;
+  const ageFromYear = y => { if (!y) return ''; const a = new Date().getFullYear() - y; return a < 18 ? AGES[0] : a < 25 ? AGES[1] : a < 35 ? AGES[2] : a < 45 ? AGES[3] : a < 55 ? AGES[4] : a < 65 ? AGES[5] : AGES[6]; };
+  function syncProfile() { const a = acct(); if (a) profile = { age: ageFromYear(a.birthYear), gender: a.gender, job: a.occupation, birthYear: a.birthYear }; }
+  const login = () => { try { site.goLogin(); } catch (e) { /* leaving the page */ } };
+  document.addEventListener('click', e => { if (site && e.target.closest('[data-login]')) { e.preventDefault(); login(); } });
+  const siteStatus = st => st === 'error' ? 'The dream database is not ready yet. If you run this site, open <a href="/setup" style="color:var(--teal)">/setup</a>.'
+    : acct() ? `Signed in as <b>${esc(acct().name)}</b>. Your dreams are private unless you make them public.`
+    : 'You are looking around. <button class="linkbtn" data-login>Sign in</button> to share a dream, like and comment.';
+  let siteBoxSig = '';
+  function renderSiteBox(force) {
+    const box = $('#siteBox'); if (!box) return;
+    if (!onSite()) { box.hidden = true; return; }
+    const a = acct(), sig = a ? a.id + '|' + (a.consentAt || '') : 'out';
+    if (!force && sig === siteBoxSig) return;
+    siteBoxSig = sig;
+    const pub = box.querySelector('input[name=vis][value=public]'), wasPublic = !!(pub && pub.checked);
+    box.hidden = false;
+    box.innerHTML = `<label class="f">Who can see this dream?</label>
+      <div class="row" role="radiogroup" aria-label="Who can see this dream"><label class="row" style="gap:6px"><input type="radio" name="vis" value="private"${wasPublic ? '' : ' checked'}> Only me</label><label class="row" style="gap:6px"><input type="radio" name="vis" value="public"${wasPublic ? ' checked' : ''}> Everyone, on the world globe</label></div>
+      ${a && !a.consentAt ? '<label class="note" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="cConsent" style="margin-top:3px"><span>I agree that OneDream keeps my dream text to show it to me, and to everyone if I make it public. I can delete it at any time.</span></label>' : ''}
+      ${a ? '' : '<p class="note">Sharing needs a free account, and your first dream video is free. <button class="linkbtn" data-login>Sign in or sign up</button></p>'}`;
+  }
   const toneName = k => (TONES.find(x => x.id === k) || TONES[0]).name;
   // The dream walk: first person, tone from the dream's tag, captions from its own sentences.
   // Sample dreams have an exact script from their phrase parts; posted dreams carry the script Claude
@@ -74,7 +101,7 @@
   // ---------- Data ----------
   let mock = [], all = [], byId = new Map(), lastQuery = null, current = null;
   const S = Store.state;
-  const likeCount = d => (d.likes || 0) + S.likes.filter(l => l.dreamId === d.id).length;
+  const likeCount = d => Store.likeTotal ? Store.likeTotal(d) : (d.likes || 0) + S.likes.filter(l => l.dreamId === d.id).length;
   const iLiked = d => S.likes.some(l => l.dreamId === d.id && l.uid === S.uid);
   const mine = d => d.authorId === S.uid;
   const myDreams = () => S.dreams.filter(mine).sort((a, b) => b.ts.localeCompare(a.ts));
@@ -196,12 +223,13 @@
         <button class="iconbtn" id="like" aria-pressed="${iLiked(d)}">${ICON.heart} <span>${likeCount(d)}</span></button>
         <button class="iconbtn" id="sameBtn">${ICON.same} Same dream</button>
         <button class="iconbtn" id="connBtn" title="Connect to one of your dreams">${ICON.link} Connect</button>
-        ${!mine(d) ? `<button class="iconbtn" id="msgBtn">${ICON.msg} Message</button>` : ''}
+        ${!mine(d) && !(onSite() && d.mock) ? `<button class="iconbtn" id="msgBtn">${ICON.msg} Message</button>` : ''}
       </div>
       <div id="connBox" hidden class="card"><label class="f" style="margin-top:0" for="connSel">Connect this dream to one of your dreams</label>
         ${mineList.length ? `<select id="connSel">${mineList.map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 60))}… (${esc(ago(x.ts))})</option>`).join('')}</select><div class="row" style="margin-top:8px"><button class="btn sm" id="connGo">Connect</button></div>` : '<p class="lead">You have not shared a dream yet. Share one first, then connect it here.</p>'}</div>
       <div id="msgBox" hidden class="card"><label class="f" style="margin-top:0" for="msgTxt">Message to ${esc(d.author || 'the dreamer')}</label><textarea id="msgTxt" maxlength="500" style="min-height:70px" placeholder="I had this dream too…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="msgGo">Send</button></div><p class="note">Messages appear in the dreamer's "Me" tab. Be kind; do not share contact details.</p></div>
       <div class="counter" title="How many times the dreamer has had this dream">Dreamt <b>${esc(d.count || 1)}</b> time${(d.count || 1) > 1 ? 's' : ''}${mine(d) ? ' <button class="btn sm ghost" id="again">I had it again +1</button>' : ''}</div>
+      ${onSite() && mine(d) ? `<div class="row" style="margin-top:10px"><span class="meta">${d.isPublic ? 'Public: everyone can see it on the globe.' : 'Private: only you can see it.'}</span><button class="btn sm ghost" id="visBtn">${d.isPublic ? 'Make private' : 'Make public'}</button><button class="btn sm ghost" id="delBtn">Delete</button></div>` : ''}
       ${(d.symbols || [])[0] && Toons.DREAMLINGS[d.symbols[0]] ? `<div class="meet">${Toons.dreamling(d.symbols[0], 56)}<div>This dream's Dreamling is <b>${esc(Toons.DREAMLINGS[d.symbols[0]].name)}</b>, ${esc(Toons.DREAMLINGS[d.symbols[0]].line)}.<br><a href="#" data-kb="${esc(d.symbols[0])}" style="color:var(--teal)">What ${esc(symName(d.symbols[0]).toLowerCase())} means around the world</a></div></div>` : ''}
       <h3 style="margin:16px 0 6px">Dream stage</h3>
       <div class="chips">${(d.symbols || []).map(x => `<button class="chip sym" data-kb="${esc(x)}">${esc(symName(x))}</button>`).join('')}${(d.figures || []).map(x => `<span class="chip">${esc(x)}</span>`).join('')}${(d.objects || []).map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>
@@ -212,10 +240,10 @@
       ${sim.length ? sim.map(x => item(x.d, x.sc)).join('') : '<p class="lead">No close match yet.</p>'}
       <h3 style="margin:16px 0 6px">Comments (${cm.length})</h3>
       ${cm.map(c => `<div class="cmt"><div class="meta"><span class="who">${Toons.avatar(c.author, 22)}<b style="color:var(--ink)">${esc(c.author)}</b></span> · ${esc(ago(c.ts))}</div>${esc(c.text)}</div>`).join('') || '<p class="lead">No comments yet.</p>'}
-      ${S.canWrite ? `<textarea id="cmTxt" maxlength="400" style="min-height:60px;margin-top:8px" placeholder="Say something kind…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="cmGo">Comment as ${esc(S.nick)}</button></div>` : '<p class="note">You can read here, but your access does not allow posting.</p>'}
+      ${onSite() && !acct() ? '<button class="btn sm" data-login style="margin-top:8px">Sign in to comment</button>' : S.canWrite ? `<textarea id="cmTxt" maxlength="400" style="min-height:60px;margin-top:8px" placeholder="Say something kind…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="cmGo">Comment as ${esc(S.nick)}</button></div>` : '<p class="note">You can read here, but your access does not allow posting.</p>'}
       <div id="dErr" class="err" role="alert"></div>`;
     const err = m => { $('#dErr').textContent = m; };
-    const guard = fn => async () => { try { await fn(); } catch (e) { err(e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : 'That did not save. Please try again.'); } };
+    const guard = fn => async () => { try { await fn(); } catch (e) { err(e && e.userMessage ? e.userMessage : e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : 'That did not save. Please try again.'); } };
     $('#back').onclick = () => { current = null; show(prevView); };
     $('#like').onclick = guard(async () => { await Store.toggleLike(d.id); });
     $('#sameBtn').onclick = () => showSame(d);
@@ -224,6 +252,8 @@
     if ($('#msgBtn')) $('#msgBtn').onclick = () => { $('#msgBox').hidden = !$('#msgBox').hidden; };
     if ($('#msgGo')) $('#msgGo').onclick = guard(async () => { const t = $('#msgTxt').value.trim(); const bad = check(t); if (bad) return err(bad); if (t) { await Store.message(d, t); $('#msgBox').innerHTML = '<p class="lead">Message sent.</p>'; } });
     if ($('#again')) $('#again').onclick = guard(async () => { await Store.bumpCount(S.dreams.find(x => x.id === d.id)); });
+    if ($('#visBtn')) $('#visBtn').onclick = guard(async () => { await Store.setPublic(d.id, !d.isPublic); });
+    if ($('#delBtn')) $('#delBtn').onclick = guard(async () => { if (!confirm('Delete this dream for good? Its comments, likes and links go too.')) return; const id = d.id; current = null; await Store.deleteDream(id); show(prevView); });
     if ($('#cmGo')) $('#cmGo').onclick = guard(async () => { const t = $('#cmTxt').value.trim(); const bad = check(t); if (bad) return err(bad); if (t) await Store.comment(d.id, t); });
     if (!d.p && !(d.script && d.script.beats) && sample && !scriptCache.has(s.text)) buildScript(s.text).then(sc => { const el = $('#v-dream .dwslot'); if (sc && current === d && el) DreamWalk.setSlot(el, walkSpec(d, s.text)); });
     if (s.need && sample && readLang !== 'orig') translate(d).then(t => { if (current === d && t) renderDream(); }).catch(() => { const l = $('#trLine'); if (l) l.textContent = 'Translation is not available right now.'; });
@@ -273,7 +303,7 @@
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
-  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const tone = comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
+  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = onSite() && !acct() ? 'You post with an anonymous dream name, never your email.' : `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const tone = comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
     document.querySelectorAll('#cTone .chip').forEach(b => { const auto = !comp.tone && b.dataset.id === tone; b.classList.toggle('auto', auto); b.title = auto ? 'Picked for you from your feelings. Tap a tone to choose it yourself.' : TONES.find(k => k.id === b.dataset.id).hint; });
     const text = $('#cText').value.trim();
     let spec;
@@ -371,7 +401,9 @@
   }
   $('#post').onclick = async () => {
     const text = $('#cText').value.trim(); const er = $('#postErr'); er.textContent = '';
+    if (onSite() && !acct()) return login();
     if (text.length < 15) return er.textContent = 'Please describe your dream in a few more words.';
+    if (onSite() && !acct().consentAt && !($('#cConsent') && $('#cConsent').checked)) return er.textContent = 'Please tick the consent box above first. It says what we keep.';
     const bad = check(text); if (bad) return er.textContent = bad;
     if (!comp.symbols.size) { const t = Match.tag(text); applyTags(t); }
     const c = CITIES[+$('#cCity').value] || CITIES[0];
@@ -384,13 +416,14 @@
     $('#post').disabled = true;
     try {
       d.script = scriptCache.get(text) || (await buildScript(text)) || DreamScript.readText(text);
+      if (onSite()) { if (!acct().consentAt) await Store.giveConsent(); const vis = document.querySelector('#siteBox input[name=vis]:checked'); d.isPublic = !!(vis && vis.value === 'public'); }
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
       $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer();
       const wait = Date.now();
       const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();
-    } catch (e) { er.textContent = e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : S.canWrite ? 'Your dream did not save. Please try again.' : 'Your access to this page is read-only, so you cannot post.'; }
+    } catch (e) { er.textContent = e && e.userMessage ? e.userMessage : e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : S.canWrite ? 'Your dream did not save. Please try again.' : 'Your access to this page is read-only, so you cannot post.'; }
     $('#post').disabled = false;
   };
 
@@ -425,10 +458,19 @@
     const my = myDreams();
     const inbox = S.messages.filter(m => m.toAuthorId === S.uid).sort((a, b) => b.ts.localeCompare(a.ts));
     const myLinks = S.links.filter(l => l.authorId === S.uid);
-    $('#v-me').innerHTML = `<div class="meet">${Toons.avatar(S.nick, 72)}<h2>${esc(S.nick)}</h2></div><p class="lead">Your anonymous dream name. ${S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
+    const a = acct(), years = []; for (let y = new Date().getFullYear(); y >= 1920; y--) years.push(y);
+    if (onSite() && !a) {
+      $('#v-me').innerHTML = `<div class="meet">${Toons.snoozy(64, 'calm')}<h2>Your dreams, on every device</h2></div><p class="lead">Sign in to share dreams, like, comment and get messages from people who had the same dream. You get an anonymous dream name; your email is never shown.</p><button class="btn" data-login>Sign in or sign up</button><p class="note">Your first dream video is free.</p>`;
+      return;
+    }
+    $('#v-me').innerHTML = `<div class="meet">${Toons.avatar(S.nick, 72)}<h2>${esc(S.nick)}</h2></div><p class="lead">Your anonymous dream name. ${onSite() ? 'Your dreams are private unless you make them public.' : S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
+      ${a ? `<div class="card"><div class="meta">Signed in as <b style="color:var(--ink)">${esc(a.email)}</b></div>
+        <p style="margin:8px 0 2px">Dream videos left: <b class="score" style="font-size:16px">${esc(a.credits)}</b></p>
+        <p class="note" style="margin:4px 0 10px">Your first dream video is free. After that, 10 more cost 99 CNY. Making videos and buying packs open later.</p>
+        <form method="post" action="/auth/signout"><button class="btn sm ghost" type="submit">Sign out</button></form></div>` : ''}
       <h3 style="margin:16px 0 6px">About you (optional)</h3>
       <p class="note">Shown with your dreams so people can see who dreams what. Leave blank to stay fully anonymous.</p>
-      <div class="row"><select id="pAge" aria-label="Age range"><option value="">Age range</option>${AGES.map(a => `<option${profile.age === a ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>
+      <div class="row">${a ? `<select id="pBirth" aria-label="Birth year"><option value="">Birth year</option>${years.map(y => `<option${profile.birthYear === y ? ' selected' : ''}>${y}</option>`).join('')}</select>` : `<select id="pAge" aria-label="Age range"><option value="">Age range</option>${AGES.map(a => `<option${profile.age === a ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>`}
       <select id="pGender" aria-label="Gender"><option value="">Gender</option>${GENDERS.map(a => `<option${profile.gender === a ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></div>
       <div class="row" style="margin-top:8px"><select id="pJob" aria-label="Occupation"><option value="">Occupation</option>${JOBS.map(a => `<option${profile.job === a ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></div>
       <p class="meta" id="pSaved" style="margin-top:6px"></p>
@@ -441,7 +483,8 @@
       ${my.map(d => item(byId.get(d.id) || d)).join('') || '<p class="lead">You have not shared a dream yet.</p><button class="btn" id="goShare">Share a dream</button>'}
       <h3 style="margin:16px 0 6px">Your connections (${myLinks.length})</h3>
       ${myLinks.map(l => { const a = byId.get(l.from), b = byId.get(l.to); return a && b ? `<div class="card"><div class="meta">${esc(shown(a).text.slice(0, 50))}… ↔ ${esc(shown(b).text.slice(0, 50))}…</div><div class="row" style="margin-top:6px"><button class="btn sm ghost" data-open="${esc(b.id)}">Open</button><button class="btn sm ghost" data-unlink="${esc(l.id)}">Remove</button></div></div>` : ''; }).join('') || '<p class="lead">Use the Connect icon on any dream to link it to one of yours.</p>'}`;
-    ['#pAge', '#pGender', '#pJob'].forEach(sel => $(sel).onchange = () => { profile = { age: $('#pAge').value, gender: $('#pGender').value, job: $('#pJob').value }; try { localStorage.setItem(LS_PROF, JSON.stringify(profile)); } catch (x) {} $('#pSaved').textContent = 'Saved. New dreams will show this.'; renderStage(); });
+    if (a) ['#pBirth', '#pGender', '#pJob'].forEach(sel => $(sel).onchange = () => { Store.saveProfile({ birthYear: +$('#pBirth').value || null, gender: $('#pGender').value, occupation: $('#pJob').value }).then(() => { const m = $('#pSaved'); if (m) m.textContent = 'Saved to your account. Dreams show your age range, never your birth year.'; renderStage(); }).catch(e => { const m = $('#pSaved'); if (m) m.textContent = (e && e.userMessage) || 'That did not save. Please try again.'; }); });
+    else ['#pAge', '#pGender', '#pJob'].forEach(sel => $(sel).onchange = () => { profile = { age: $('#pAge').value, gender: $('#pGender').value, job: $('#pJob').value }; try { localStorage.setItem(LS_PROF, JSON.stringify(profile)); } catch (x) {} $('#pSaved').textContent = 'Saved. New dreams will show this.'; renderStage(); });
     $('#langSel').onchange = e => { readLang = e.target.value; try { localStorage.setItem(LS_LANG, readLang); } catch (x) {} renderMe(); };
     if ($('#goShare')) $('#goShare').onclick = () => show('share');
     document.querySelectorAll('[data-unlink]').forEach(b => b.onclick = () => Store.unlink(b.dataset.unlink).catch(() => {}));
@@ -469,15 +512,18 @@
     Globe.setLand(land);
     mock = dreams;
     fillFilters(); fillCities(); renderComposer();
+    const draft = site && site.takeDraft(); if (draft) { $('#cText').value = draft; show('share'); renderStage(); }
     rebuild(); renderHost(); runDiscover(); Globe.initToons();
     let lastSig = '';
     Store.on(() => {
-      const sig = S.dreams.length + '|' + S.dreams.map(d => d.id + (d.count || 1)).join(',');
+      if (onSite()) { syncProfile(); renderSiteBox(); }
+      const sig = S.dreams.length + '|' + S.dreams.map(d => d.id + (d.count || 1) + (d.isPublic ? 'p' : '')).join(',');
       if (sig !== lastSig) { lastSig = sig; rebuild(); }
       if ($('#v-dream').classList.contains('on') && current) { current = byId.get(current.id) || current; renderDream(); }
       if ($('#v-me').classList.contains('on')) renderMe();
     });
     Store.connect((st, code) => {
+      if (st === 'site' || onSite()) { $('#status').innerHTML = siteStatus(st); syncProfile(); renderSiteBox(true); renderStage(); if ($('#v-me').classList.contains('on')) renderMe(); return; }
       $('#status').textContent = st === 'shared' ? 'Shared mode: everyone who opens this page sees the same dreams, likes and comments.' : st === 'slow' ? 'The shared dream space is slow to answer; showing what we have.' : 'Shared space unavailable right now; showing saved dreams.';
     });
     if (window.claude && window.claude.use) {
