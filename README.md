@@ -4,6 +4,8 @@ A browser game where people share their real night dreams on a 3D globe and find
 
 **Taking over the project?** Read [HANDOFF.md](HANDOFF.md) first: rules, a map of every folder, where things stand and next steps.
 
+**Running the site?** Your own steps (accounts, keys, a domain for China, turning dream films on) are in [docs/OWNER-STEPS.md](docs/OWNER-STEPS.md).
+
 ## What is in the MVP
 
 - **3D night globe** (Three.js): dotted continents, atmosphere glow, star field, one glowing orb per dream at city level. Orbs twinkle, fade over a month, and grow with how often a dream repeats. Drag, scroll or pinch to explore; click a light to read it.

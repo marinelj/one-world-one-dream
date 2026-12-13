@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Run the OneDream film worker on this Mac in the background (launchd): it starts at login and again after a crash.
+#
+#   bash dreamclip/worker/install-mac.sh --daily-cap-cny 40   install and start it. LIVE: it makes paid AI calls
+#                                                             (about 7.7 CNY per film) whenever films are open.
+#   bash dreamclip/worker/install-mac.sh stop                 stop it and remove it from launchd
+#   tail -f ~/Library/Logs/onedream-film-worker.log           watch what it does
+#
+# Before: save ~/.config/onedream/worker.env and ~/.config/onedream/dashscope-key (see README.md, "Keys").
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+LABEL=com.onedream.film-worker
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+LOG="$HOME/Library/Logs/onedream-film-worker.log"
+WORK="$HOME/Library/Application Support/OneDream/films"
+
+if [ "${1:-}" = "stop" ]; then
+  launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+  rm -f "$PLIST"
+  echo "The film worker is stopped and removed. Films people already asked for wait in line."
+  exit 0
+fi
+
+CAP=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --daily-cap-cny) CAP="$2"; shift 2 ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
+  esac
+done
+[ -n "$CAP" ] || { echo "Give the daily cost cap: --daily-cap-cny 40 (CNY per 24 hours, about 5 films)."; exit 1; }
+
+PY="$(command -v python3 || true)"
+[ -n "$PY" ] || { echo "python3 is missing (xcode-select --install)."; exit 1; }
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+command -v ffmpeg >/dev/null || { echo "ffmpeg is missing: brew install ffmpeg"; exit 1; }
+[ -f "$HOME/.config/onedream/worker.env" ] || { echo "Missing ~/.config/onedream/worker.env (README.md, Keys)."; exit 1; }
+[ -f "$HOME/.config/onedream/dashscope-key" ] || { echo "Missing ~/.config/onedream/dashscope-key (README.md, Keys)."; exit 1; }
+[ -f "$HOME/.config/gemini/key" ] || { echo "Missing ~/.config/gemini/key (Nano Banana 3)."; exit 1; }
+if grep -q '^sk-sp-' "$HOME/.config/onedream/dashscope-key"; then
+  echo "~/.config/onedream/dashscope-key is a Token Plan key (sk-sp-). Its rules don't allow app backends: save a normal key."; exit 1
+fi
+chmod 600 "$HOME/.config/onedream/worker.env" "$HOME/.config/onedream/dashscope-key"
+
+echo "Checking the connection to Supabase (no AI calls):"
+"$PY" "$HERE/worker.py"
+
+mkdir -p "$WORK" "$(dirname "$PLIST")" "$(dirname "$LOG")"
+# The worker reaches Gemini and Supabase through the same proxy as this terminal, if there is one.
+ENVXML="<key>PATH</key><string>$PATH</string>"
+for v in https_proxy http_proxy all_proxy no_proxy HTTPS_PROXY HTTP_PROXY ALL_PROXY NO_PROXY; do
+  if [ -n "${!v:-}" ]; then ENVXML="$ENVXML<key>$v</key><string>${!v}</string>"; fi
+done
+cat > "$PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array>
+    <string>$PY</string><string>$HERE/worker.py</string><string>--live</string>
+    <string>--daily-cap-cny</string><string>$CAP</string><string>--work</string><string>$WORK</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>$ENVXML</dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
+</dict></plist>
+PLIST
+launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+echo "The film worker is running (daily cap $CAP CNY). Log: $LOG"
+echo "It makes films only while film_settings.films_open is true in Supabase."

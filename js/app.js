@@ -98,6 +98,40 @@
   function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Claude is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
   const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
 
+  // ---------- Dream film (website only): the dream made into a 20-second film ----------
+  // The site's bridge gives Store.requestFilm and Store.filmUrls; the artifact and local copies never show this.
+  const FILM_STEPS = { director: 'Writing the storyboard (step 1 of 4)', stills: 'Drawing the key pictures (step 2 of 4)', clips: 'Filming the 3 clips (step 3 of 4, the longest)', join: 'Putting the clips together (step 4 of 4)', upload: 'Almost there: saving your film' };
+  const filmOf = d => (onSite() && d && (Store.state.films || []).find(f => f.dreamId === d.id)) || null;
+  const studioResting = () => { const w = (Store.state.filmSettings || {}).workerSeenAt; return !w || Date.now() - Date.parse(w) > 10 * 60000; };
+  function filmBox(d) {
+    if (!onSite() || !Store.requestFilm) return '';
+    const f = filmOf(d), a = acct(), set = Store.state.filmSettings || {}, own = mine(d);
+    const card = inner => `<div class="card" id="filmBox" style="margin-top:10px;border-color:rgba(63,213,200,.45)">${inner}<div id="filmErr" class="err" role="alert"></div></div>`;
+    if (f && f.status === 'done') return card(`<video id="filmVid" data-film="${esc(f.id)}" controls playsinline preload="metadata" style="width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;display:block"></video>
+      <div class="meta" style="margin-top:6px">Dream film${f.title ? ': <b style="color:var(--ink)">' + esc(f.title) + '</b>' : ''} · ${esc(f.seconds || 20)} s${own && !d.isPublic ? ' · Only you can see it while this dream is private.' : ''}</div>`);
+    if (!own) return '';
+    if (f && (f.status === 'queued' || f.status === 'running')) return card(`<b>Your dream film is being made</b>
+      <p class="meta" style="margin:6px 0"><span class="live"></span>${f.status === 'queued' ? 'In line. It starts soon.' : esc(FILM_STEPS[f.step] || 'Starting…')}</p>
+      <p class="note">It takes about 10 minutes. You can leave this page: the film appears here when it is ready.${studioResting() ? ' The film studio is resting right now, so it may take longer.' : ''}</p>`);
+    if (f && f.status === 'failed') return card(f.tries < 3
+      ? '<b>This film did not work out</b><p class="note">Something went wrong while making it. Trying again is free: it does not use another dream video.</p><button class="btn sm" id="filmGo">Try again</button>'
+      : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
+    if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>');
+    if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dream videos left. Packs of 10 for 99 CNY open soon.</p>');
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p><button class="btn sm" id="filmGo">Make my dream film</button>`);
+  }
+  function wireFilm(d, keepVid) {
+    const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid');
+    if (vid && keepVid && keepVid.dataset.film === vid.dataset.film && keepVid.src) { vid.replaceWith(keepVid); return; }
+    if (vid && f) Store.filmUrls(f).then(u => { if (u.poster) vid.poster = u.poster; if (u.video) vid.src = u.video; else $('#filmErr').textContent = 'The film could not be loaded. Please reload the page.'; }).catch(() => {});
+    if (go) go.onclick = async () => {
+      const a = acct(), retry = f && f.status === 'failed';
+      if (!retry && !confirm(`Make a 20-second film of this dream?\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
+      go.disabled = true;
+      try { await Store.requestFilm(d.id); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
+    };
+  }
+
   // ---------- Data ----------
   let mock = [], all = [], byId = new Map(), lastQuery = null, current = null;
   const S = Store.state;
@@ -139,7 +173,7 @@
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
       <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
-      <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
+      <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${(filmOf(d) || {}).status === 'done' ? '<span style="color:var(--teal)">▶ film</span>' : ''}${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
     </div></div>`;
   }
   document.addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) openDream(byId.get(o.dataset.open)); const k = e.target.closest('[data-kb]'); if (k) openKB(k.dataset.kb); const h = e.target.closest('[data-health]'); if (h) openHealth(h.dataset.health); });
@@ -212,6 +246,7 @@
     const mineList = myDreams().filter(x => x.id !== d.id);
     Globe.focus(new Map([[d.id, 1], ...sim.map(x => [x.d.id, 0.5])]), false);
     Globe.setArcs(sim.map(x => [d, x.d, '#3fd5c8', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#ffcf5a', 1]).filter(a => a[0] && a[1])));
+    const keepVid = $('#filmVid');
     $('#v-dream').innerHTML = `
       <button class="back" id="back">← Back</button>
       ${DreamWalk.slot(walkSpec(d, s.text))}
@@ -219,6 +254,7 @@
       <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
       ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
       ${s.need && readLang !== 'orig' ? `<p class="note" id="trLine">${sample ? 'Translating…' : `Written in ${esc(P.LANG_NAMES[d.lang] || d.lang)}. <a style="color:var(--teal)" href="https://translate.google.com/?sl=auto&tl=${esc(readLang)}&text=${encodeURIComponent(d.text.slice(0, 1500))}&op=translate">Translate</a>`}</p>` : ''}
+      ${filmBox(d)}
       <div class="row" style="margin:10px 0">
         <button class="iconbtn" id="like" aria-pressed="${iLiked(d)}">${ICON.heart} <span>${likeCount(d)}</span></button>
         <button class="iconbtn" id="sameBtn">${ICON.same} Same dream</button>
@@ -242,6 +278,7 @@
       ${cm.map(c => `<div class="cmt"><div class="meta"><span class="who">${Toons.avatar(c.author, 22)}<b style="color:var(--ink)">${esc(c.author)}</b></span> · ${esc(ago(c.ts))}</div>${esc(c.text)}</div>`).join('') || '<p class="lead">No comments yet.</p>'}
       ${onSite() && !acct() ? '<button class="btn sm" data-login style="margin-top:8px">Sign in to comment</button>' : S.canWrite ? `<textarea id="cmTxt" maxlength="400" style="min-height:60px;margin-top:8px" placeholder="Say something kind…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="cmGo">Comment as ${esc(S.nick)}</button></div>` : '<p class="note">You can read here, but your access does not allow posting.</p>'}
       <div id="dErr" class="err" role="alert"></div>`;
+    wireFilm(d, keepVid);
     const err = m => { $('#dErr').textContent = m; };
     const guard = fn => async () => { try { await fn(); } catch (e) { err(e && e.userMessage ? e.userMessage : e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : 'That did not save. Please try again.'); } };
     $('#back').onclick = () => { current = null; show(prevView); };
@@ -466,7 +503,7 @@
     $('#v-me').innerHTML = `<div class="meet">${Toons.avatar(S.nick, 72)}<h2>${esc(S.nick)}</h2></div><p class="lead">Your anonymous dream name. ${onSite() ? 'Your dreams are private unless you make them public.' : S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
       ${a ? `<div class="card"><div class="meta">Signed in as <b style="color:var(--ink)">${esc(a.email)}</b></div>
         <p style="margin:8px 0 2px">Dream videos left: <b class="score" style="font-size:16px">${esc(a.credits)}</b></p>
-        <p class="note" style="margin:4px 0 10px">Your first dream video is free. After that, 10 more cost 99 CNY. Making videos and buying packs open later.</p>
+        <p class="note" style="margin:4px 0 10px">${(Store.state.filmSettings || {}).open ? 'Open one of your dreams and press "Make my dream film". ' : ''}Your first dream video is free. After that, 10 more cost 99 CNY${(Store.state.filmSettings || {}).open ? ' (packs open soon)' : '. Making videos and buying packs open later'}.</p>
         <form method="post" action="/auth/signout"><button class="btn sm ghost" type="submit">Sign out</button></form></div>` : ''}
       <h3 style="margin:16px 0 6px">About you (optional)</h3>
       <p class="note">Shown with your dreams so people can see who dreams what. Leave blank to stay fully anonymous.</p>

@@ -6,6 +6,8 @@
                                                                        the paid run (stops before any step that
                                                                        could take the total over --max-cny)
   python3 make_dream.py --dream-file ... --only director               run only some steps (director,stills,clips,join)
+  --place "Havana, Cuba"     where the dreamer lives; the director uses it when the dream names no place
+  --retry-failed             make clips again that HappyWan failed (failed tasks are not billed)
 
 Output: out/<name>/ (state.json with every cost, director.json, stills/, clips/, <name>.mp4).
 Running the same command again continues where it stopped and never pays for a finished step twice.
@@ -31,6 +33,8 @@ def main(argv):
     steps = tuple((arg(argv, "--only") or "director,stills,clips,join").split(","))
     print("dream (%d chars): %s" % (len(dream), dream[:160] + ("..." if len(dream) > 160 else "")))
     print("name: %s   steps: %s   output: %s" % (name, ", ".join(steps), os.path.join(root, name)))
+    if arg(argv, "--place"):
+        print("dreamer lives in: %s" % arg(argv, "--place"))
     for k, v in pipeline.estimate().items():
         print("  %-48s %s" % (k, v))
     if "--yes" not in argv:
@@ -40,7 +44,7 @@ def main(argv):
         sys.exit("Refusing: a paid run needs --max-cny N.")
     cap = float(arg(argv, "--max-cny"))
     try:
-        state = pipeline.run(dream, name, root, cap, steps=steps)
+        state = pipeline.run(dream, name, root, cap, steps=steps, place=arg(argv, "--place"), retry_failed="--retry-failed" in argv)
     except pipeline.PipelineError as e:
         print("STOPPED: %s" % e)
         return 2
