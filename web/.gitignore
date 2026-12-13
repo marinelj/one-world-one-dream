@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+.env*.local
+.env
+# Made by scripts/sync-game.mjs from the game at the repo root:
+.game/
+public/js/
+public/data/
+public/assets/

@@ -2,6 +2,8 @@
 
 A browser game where people share their real night dreams on a 3D globe and find who, anywhere in the world, had the same dream.
 
+**Taking over the project?** Read [HANDOFF.md](HANDOFF.md) first: rules, a map of every folder, where things stand and next steps.
+
 ## What is in the MVP
 
 - **3D night globe** (Three.js): dotted continents, atmosphere glow, star field, one glowing orb per dream at city level. Orbs twinkle, fade over a month, and grow with how often a dream repeats. Drag, scroll or pinch to explore; click a light to read it.
@@ -25,6 +27,13 @@ python3 -m http.server 8000
 ```
 
 Opened like this, your dreams, likes and comments are saved in your browser only. Published as a Claude artifact, the page uses the artifact's shared database, so every visitor sees the same dreams, likes, comments, messages and connections, and Claude powers "One sentence, one dream", tagging and translation.
+
+## The website (web/)
+
+`web/` is the real website: Next.js on Vercel, with Supabase for accounts and the shared dream database.
+It shows this same game (the files in `js/`, `data/` and `assets/` are copied in at build time), so a change
+to the game shows up in the artifacts and on the website. Setup steps, pages and the database are in
+[web/README.md](web/README.md); the database itself is in [supabase/migrations](supabase/migrations).
 
 ## Files
 
