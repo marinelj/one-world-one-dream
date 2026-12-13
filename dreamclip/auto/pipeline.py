@@ -1,0 +1,528 @@
+"""Dream text -> finished clip, every step by itself (stdlib only, python 3.9 ok).
+
+  1. director  Qwen4-Max (Model Studio) writes the storyboard, 3 still prompts and 3 clip prompts (JSON).
+  2. stills    Nano Banana 3 (Gemini API) draws the 3 stills, 2K 16:9. Stills 2-3 get still 1 as a style reference.
+  3. clips     HappyWan (Model Studio) turns each still into a clip: first frame = its still, and last frame = the
+               next still when the director says the action flows straight on (no place jump).
+  4. join      ffmpeg joins the clips (skipped when ffmpeg is missing).
+
+Every paid step is checked against a CNY cap before it starts: spent so far + this step's worst case + the planned
+cost of the steps after it must stay under the cap. Each finished step is saved in out/<slug>/state.json, so a
+re-run never pays for a step twice. HappyWan task ids are saved the moment a task is created.
+
+Keys are read from files and never printed or put on a command line (curl reads a private header file):
+  Model Studio ~/.config/dashscope/key (or $DASHSCOPE_KEY_FILE), Gemini ~/.config/gemini/key (or $GEMINI_KEY_FILE).
+"""
+import base64, json, os, re, shutil, subprocess, tempfile, time
+
+# ---------- prices (checked 2026-12-12/13; Beijing for Model Studio) ----------
+FX_CNY_PER_USD = 7.3                      # a little above the market rate, so estimates stay on the safe side
+QWEN_MODEL = "qwen4-max"
+QWEN_IN_CNY_PER_M, QWEN_OUT_CNY_PER_M = 10.0, 30.0
+QWEN_MAX_TOKENS = 5000
+QWEN_THINK_BUDGET = 2000                  # only used if the model refuses thinking off
+BANANA_MODEL = "gemini-nano-banana-3"
+BANANA_IMAGE_USD = 0.0504                 # one 2K image out
+BANANA_IN_USD_PER_M, BANANA_TEXT_OUT_USD_PER_M = 1.50, 7.50
+BANANA_PLAN_USD, BANANA_WORST_USD = 0.068, 0.080   # per still: typical (cliff test: $0.065) / worst case we allow for
+VIDEO_MODEL = "happywan"
+VIDEO_RES = "480P"
+VIDEO_CNY_PER_S = 0.30
+N_STILLS = 3
+SECONDS = 20
+
+QWEN_URL = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/") + "/chat/completions"
+GEMINI_URL = os.environ.get("GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta/interactions")
+SYNTH = "/api/v1/services/aigc/video-generation/video-synthesis"
+DONE = {"SUCCEEDED", "FAILED", "CANCELED", "UNKNOWN"}
+
+TONES = {
+    "sunny": "Warm, safe and bright: soft daylight, clear colours, gentle movement.",
+    "dusk": "Wistful and quiet: low golden-violet light, long shadows, slow movement.",
+    "uncanny": "Almost normal but wrong: flat grey light, too still, odd scale, colours slightly off.",
+    "eerie": "Nightmare: dark, cold light, deep shadows, threat close by, slow dread.",
+}
+
+DIRECTOR_SYSTEM = """You are the director of a short dream film. You turn one person's night dream into (a) a storyboard, (b) 3 still images that an image model will draw, and (c) 3 video clips that a video model will animate, each clip starting from one still. Nobody edits anything afterwards, so everything you write must be complete and concrete. Reply with one JSON object only.
+
+Storyboard rules
+1. Follow the dream, in its order. Every event, place, person, animal, object, colour and feeling the dreamer wrote appears on screen, in the order they wrote it. Do not add new events, characters or plot. Add only what a camera needs: light, weather, textures, the look of a place the dream names but does not describe.
+2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the whole dream, nothing skipped, nothing repeated. Lines that are not part of the dream itself ("Last night I had this dream", "This is the 7th time") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
+3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Their hands may appear when they touch, hold or reach for something.
+4. Dream logic: when the dream changes place or time without explanation, change it on screen the same way. Do not invent a journey between places.
+5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
+6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
+7. Sound: ambient sound and effects. Spoken words only when the dream gives them (quote them in the dream's language). No music unless the dream mentions music.
+8. Timing: shots run back to back from 0 to exactly %(seconds)d seconds; each shot lasts 2 to 8 seconds.
+9. "look" sets one visual style (medium, palette, light, lens): cinematic and photoreal unless the dream suggests another look. "world" lists what must stay the same: places, each person's age, look and clothes, key objects and colours.
+
+Still rules (exactly 3 stills, in dream order)
+10. Each still is the first frame of one clip, so pick the 3 moments where the 3 clips begin. Still 1 is the opening picture of the film.
+11. Each still "prompt" stands alone (the image model sees nothing else): a photoreal cinematic film still, first-person view at eye height, 16:9, the place, light, palette, lens and every person or object in view with their look and clothes, as in "look" and "world". Say exactly what the dreamer's hands do if they are in view; otherwise say no body is visible. End with: no text, no captions, no logos, no watermark.
+
+Clip rules (exactly 3 clips; clip i starts on still i)
+12. "duration" is a whole number of seconds, at least 3; the 3 durations add up to exactly %(seconds)d. Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
+13. "last_still": the id of the next still when the action flows straight from this clip into the next one in the same place or the same movement (for example stepping off an edge and starting to fall). Then the clip must end exactly on that still. Use null when the dream jumps to another place or time, and always null for the last clip.
+14. Each clip "prompt" starts with "The video starts on this exact frame:" and, when last_still is set, also says "and it ends exactly on the last frame". Then timed beats inside the clip ("0-3 s: ..., 3-6 s: ..."), counted from the clip's own start. Use strong, concrete motion: what moves, how fast, which way, how the view itself moves (lurch, tilt, turn, rise, shake). Never slow or still unless the dream is still. Finish with the clip's sound. Keep rule 3 (only hands, never legs or feet).
+
+JSON shape:
+{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","prompt":""},{"id":"still2","prompt":""},{"id":"still3","prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":"still2 or null","duration":7,"covers_shots":[1,2],"prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":6,"covers_shots":[3],"prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":7,"covers_shots":[4,5],"prompt":""}]}"""
+
+
+class PipelineError(Exception):
+    pass
+
+
+class CapError(PipelineError):
+    pass
+
+
+# ---------- small helpers ----------
+def read_key(env_name, default_path):
+    path = os.path.expanduser(os.environ.get(env_name, default_path))
+    if not os.path.isfile(path):
+        raise PipelineError("No key file at %s." % path)
+    with open(path) as f:
+        key = f.read().strip()
+    if not key:
+        raise PipelineError("Key file %s is empty." % path)
+    return key
+
+
+def curl(method, url, headers=None, body=None, out_file=None, timeout=300):
+    """curl with headers (incl. keys) and body in private temp files. Returns (http_code, text)."""
+    with tempfile.TemporaryDirectory() as td:
+        os.chmod(td, 0o700)
+        args = ["curl", "-sS", "-m", str(timeout), "-X", method, "-w", "\n%{http_code}"]
+        if headers:
+            hp = os.path.join(td, "h")
+            with open(hp, "w") as f:
+                f.write("".join("%s: %s\n" % kv for kv in headers.items()))
+            args += ["-H", "@" + hp]
+        if body is not None:
+            bp = os.path.join(td, "b")
+            with open(bp, "w") as f:
+                f.write(json.dumps(body))
+            args += ["--data-binary", "@" + bp]
+        if out_file:
+            args += ["-L", "-o", out_file]
+        args.append(url)
+        r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode != 0:
+        return 0, "curl error %s: %s" % (r.returncode, r.stderr.strip()[:300])
+    text, _, code = r.stdout.rpartition("\n")
+    return int(code or 0), text
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def write_bytes(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def slug(s):
+    s = re.sub(r"[^a-z0-9]+", "-", str(s or "dream").lower()).strip("-")
+    return s[:40] or "dream"
+
+
+def parse_json(text):
+    raw = str(text or "")
+    raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M)
+    a, b = raw.find("{"), raw.rfind("}")
+    if a < 0 or b <= a:
+        raise PipelineError("no JSON in the director's answer")
+    return json.loads(raw[a:b + 1])
+
+
+def r2(x):
+    return round(x + 1e-9, 2)
+
+
+# ---------- the plan the director must return ----------
+def normalize(d, seconds=SECONDS):
+    """Check and repair the director's JSON. Raises PipelineError when it can't be used."""
+    if not isinstance(d, dict):
+        raise PipelineError("director answer is not an object")
+    stills = [s for s in d.get("stills") or [] if isinstance(s, dict) and str(s.get("prompt", "")).strip()]
+    clips = [c for c in d.get("clips") or [] if isinstance(c, dict) and str(c.get("prompt", "")).strip()]
+    if len(stills) < N_STILLS or len(clips) < N_STILLS:
+        raise PipelineError("director gave %d stills and %d clips, need %d of each" % (len(stills), len(clips), N_STILLS))
+    stills, clips = stills[:N_STILLS], clips[:N_STILLS]
+    ids = ["still%d" % (i + 1) for i in range(N_STILLS)]
+    out_stills = [{"id": ids[i], "prompt": str(s["prompt"]).strip()} for i, s in enumerate(stills)]
+    durs = []
+    for c in clips:
+        try:
+            durs.append(max(3, int(round(float(c.get("duration") or 0)))))
+        except (TypeError, ValueError):
+            durs.append(0)
+    if sum(durs) <= 0 or 0 in durs:
+        durs = [seconds // N_STILLS] * N_STILLS
+    # make the durations add up to exactly `seconds`, at least 3 s each
+    while sum(durs) != seconds:
+        if sum(durs) > seconds:
+            i = max(range(N_STILLS), key=lambda k: durs[k])
+            if durs[i] <= 3:
+                raise PipelineError("clip durations can't fit %d s" % seconds)
+            durs[i] -= 1
+        else:
+            durs[min(range(N_STILLS), key=lambda k: durs[k])] += 1
+    out_clips = []
+    for i, c in enumerate(clips):
+        last = c.get("last_still")
+        last = ids[i + 1] if (i + 1 < N_STILLS and last not in (None, "", "null", False)) else None
+        prompt = str(c["prompt"]).strip()
+        if not prompt.lower().startswith("the video starts on this exact frame"):
+            prompt = "The video starts on this exact frame: " + prompt
+        out_clips.append({"id": "clip%d" % (i + 1), "first_still": ids[i], "last_still": last, "duration": durs[i],
+                          "covers_shots": c.get("covers_shots") or [], "prompt": prompt})
+    shots = [s for s in d.get("shots") or [] if isinstance(s, dict)]
+    tone = d.get("tone") if d.get("tone") in TONES else "dusk"
+    return {
+        "title": str(d.get("title") or "Untitled dream").strip(),
+        "dream_language": str(d.get("dream_language") or "").strip(),
+        "tone": tone,
+        "mood": str(d.get("mood") or "").strip(),
+        "look": str(d.get("look") or "").strip(),
+        "world": str(d.get("world") or "").strip(),
+        "sound": str(d.get("sound") or "").strip(),
+        "shots": shots,
+        "stills": out_stills,
+        "clips": out_clips,
+        "seconds": seconds,
+    }
+
+
+def clip_header(plan):
+    """Text put in front of every clip prompt, so each clip keeps the film's look and rules."""
+    mood = plan["mood"] or TONES.get(plan["tone"], "")
+    lines = ["A dream, seen through the dreamer's own eyes: first-person point of view at eye height."]
+    if plan["look"]:
+        lines.append("Look: " + plan["look"])
+    lines.append("Mood (%s): %s" % (plan["tone"], mood))
+    if plan["world"]:
+        lines.append("Keep the same: " + plan["world"])
+    lines.append("The dreamer's face, body, legs and feet are never shown; only their hands, and only when written below. "
+                 "Keep the look, light and layout of the start frame. No subtitles, no captions, no on-screen text, no logos.")
+    if plan["sound"]:
+        lines.append("Sound: " + plan["sound"])
+    return "\n".join(lines)
+
+
+# ---------- cost ledger ----------
+class Ledger:
+    def __init__(self, state, cap):
+        self.state, self.cap = state, cap
+        state.setdefault("spent", [])
+
+    @property
+    def total(self):
+        return r2(sum(x["cny"] for x in self.state["spent"]))
+
+    def add(self, step, cny, detail):
+        self.state["spent"].append({"step": step, "cny": r2(cny), "detail": detail})
+
+    def check(self, step, worst_now, planned_after):
+        need = r2(self.total + worst_now + planned_after)
+        if need > self.cap + 1e-9:
+            raise CapError("Stopped before %s: spent %.2f + this step up to %.2f + later steps %.2f = %.2f CNY, above the cap %.2f CNY."
+                           % (step, self.total, worst_now, planned_after, need, self.cap))
+
+
+def planned(steps_left):
+    """Planned (typical) cost in CNY of the steps not started yet."""
+    c = 0.0
+    if "director" in steps_left:
+        c += 0.15
+    if "stills" in steps_left:
+        c += N_STILLS * BANANA_PLAN_USD * FX_CNY_PER_USD
+    if "clips" in steps_left:
+        c += SECONDS * VIDEO_CNY_PER_S
+    return r2(c)
+
+
+def estimate():
+    """Cost lines for the dry run."""
+    return {
+        "director (Qwen4-Max, ~2k tokens in, up to %d out)" % QWEN_MAX_TOKENS: "0.05-0.23 CNY",
+        "stills (Nano Banana 3, %d x 2K)" % N_STILLS: "%.2f CNY typical, %.2f worst" % (N_STILLS * BANANA_PLAN_USD * FX_CNY_PER_USD, N_STILLS * BANANA_WORST_USD * FX_CNY_PER_USD),
+        "clips (HappyWan %s, %d s)" % (VIDEO_RES, SECONDS): "%.2f CNY" % (SECONDS * VIDEO_CNY_PER_S),
+        "typical total": "%.2f CNY" % planned({"director", "stills", "clips"}),
+    }
+
+
+# ---------- step 1: director ----------
+def run_director(dream, out, ledger, log=print):
+    key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
+    system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
+    user = "Dream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (dream.strip(), SECONDS)
+    in_tokens_guess = (len(system) + len(user)) // 3
+    worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + (QWEN_MAX_TOKENS + QWEN_THINK_BUDGET) * QWEN_OUT_CNY_PER_M) / 1e6)
+    body = {"model": QWEN_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "response_format": {"type": "json_object"}, "enable_thinking": False, "max_tokens": QWEN_MAX_TOKENS,
+            "temperature": 0.7}
+    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    # If the API refuses a setting (HTTP 400, not billed), drop json mode first, then allow a small thinking budget.
+    fallbacks = [lambda b: b.pop("response_format", None),
+                 lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
+    last_err = None
+    for attempt in (1, 2):
+        ledger.check("director (try %d)" % attempt, worst, planned({"stills", "clips"}))
+        t0 = time.time()
+        code, text = curl("POST", QWEN_URL, headers, body, timeout=300)
+        while code == 400 and fallbacks:
+            log("director: HTTP 400 (%s), changing one setting and trying again" % text[:200])
+            fallbacks.pop(0)(body)
+            code, text = curl("POST", QWEN_URL, headers, body, timeout=300)
+        try:
+            resp = json.loads(text)
+        except ValueError:
+            resp = {}
+        if code != 200:
+            raise PipelineError("director HTTP %s: %s" % (code, text[:400]))
+        u = resp.get("usage") or {}
+        cny = (u.get("prompt_tokens", in_tokens_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", QWEN_MAX_TOKENS) * QWEN_OUT_CNY_PER_M) / 1e6
+        ledger.add("director", cny, {"usage": u, "seconds": round(time.time() - t0)})
+        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        with open(os.path.join(out, "director-raw-%d.txt" % attempt), "w", encoding="utf-8") as f:
+            f.write(content)
+        try:
+            plan = normalize(parse_json(content))
+            log("director: ok in %ds, %s tokens in / %s out, %.3f CNY" % (time.time() - t0, u.get("prompt_tokens"), u.get("completion_tokens"), cny))
+            return plan
+        except (PipelineError, ValueError) as e:
+            last_err = e
+            log("director: answer unusable (%s), asking once more" % e)
+    raise PipelineError("director failed twice: %s" % last_err)
+
+
+# ---------- step 2: stills ----------
+def find_images(node, acc):
+    if isinstance(node, dict):
+        mime = str(node.get("mime_type") or node.get("mimeType") or "")
+        if isinstance(node.get("data"), str) and len(node["data"]) > 1000 and (node.get("type") == "image" or mime.startswith("image/")):
+            acc.append({"mime_type": mime or "image/png", "data": node["data"]})
+        for v in node.values():
+            find_images(v, acc)
+    elif isinstance(node, list):
+        for v in node:
+            find_images(v, acc)
+    return acc
+
+
+def banana_cost_usd(usage):
+    """Cost of one still from the API's usage block; falls back to the planned price when fields are unknown."""
+    if not isinstance(usage, dict):
+        return BANANA_PLAN_USD, False
+    flat = {}
+
+    def walk(d, p=""):
+        for k, v in d.items():
+            if isinstance(v, dict):
+                walk(v, p + k + ".")
+            elif isinstance(v, (int, float)):
+                flat[(p + k).lower()] = v
+    walk(usage)
+    tin = sum(v for k, v in flat.items() if ("input" in k or "prompt" in k) and "token" in k and "cache" not in k and "detail" not in k)
+    tthink = sum(v for k, v in flat.items() if ("thought" in k or "thinking" in k or "reasoning" in k) and "token" in k)
+    ttext = sum(v for k, v in flat.items() if "output" in k and "text" in k and "token" in k)
+    if not tin:
+        return BANANA_PLAN_USD, False
+    return BANANA_IMAGE_USD + tin * BANANA_IN_USD_PER_M / 1e6 + (tthink + ttext) * BANANA_TEXT_OUT_USD_PER_M / 1e6, True
+
+
+def run_stills(plan, out, ledger, state, save, log=print):
+    key = read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
+    os.makedirs(os.path.join(out, "stills"), exist_ok=True)
+    done = state.setdefault("stills_done", {})
+    style_ref = None
+    for i, s in enumerate(plan["stills"]):
+        path = os.path.join(out, "stills", s["id"] + ".jpg")
+        if s["id"] in done and os.path.isfile(path):
+            log("stills: %s already made" % s["id"])
+            if i == 0:
+                style_ref = path
+            continue
+        left = N_STILLS - i - 1
+        worst = BANANA_WORST_USD * FX_CNY_PER_USD
+        ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned({"clips"})))
+        parts = [{"type": "text", "text": s["prompt"] + ("\n\nKeep the same visual style, palette, light, film grain and people as the reference image. It is a different moment of the same dream." if style_ref else "")}]
+        if style_ref:
+            parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(style_ref)).decode()})
+        body = {"model": BANANA_MODEL, "input": parts,
+                "response_format": {"type": "image", "aspect_ratio": "16:9", "image_size": "2K"}}
+        t0 = time.time()
+        code, text = curl("POST", GEMINI_URL, {"x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": "2026-05-20"}, body, timeout=300)
+        try:
+            resp = json.loads(text)
+        except ValueError:
+            resp = {}
+        if code != 200:
+            raise PipelineError("still %s HTTP %s: %s" % (s["id"], code, text[:400]))
+        imgs = find_images(resp, [])
+        usage = resp.get("usage") or resp.get("usage_metadata") or resp.get("usageMetadata")
+        usd, measured = banana_cost_usd(usage)
+        if not imgs:
+            ledger.add("still " + s["id"], usd * FX_CNY_PER_USD, {"usage": usage, "note": "no image in answer"})
+            save()
+            raise PipelineError("still %s: no image in the answer" % s["id"])
+        raw = base64.b64decode(imgs[-1]["data"])
+        if "png" in imgs[-1].get("mime_type", ""):
+            png = path[:-4] + ".png"
+            write_bytes(png, raw)
+            if shutil.which("sips"):
+                subprocess.run(["sips", "-s", "format", "jpeg", png, "--out", path], capture_output=True)
+            if not os.path.isfile(path):
+                write_bytes(path, raw)  # HappyWan reads the bytes, the name doesn't matter
+        else:
+            write_bytes(path, raw)
+        ledger.add("still " + s["id"], usd * FX_CNY_PER_USD, {"usage": usage, "measured": measured, "seconds": round(time.time() - t0)})
+        done[s["id"]] = os.path.relpath(path, out)
+        save()
+        log("stills: %s saved in %ds, about $%.3f" % (s["id"], time.time() - t0, usd))
+        if i == 0:
+            style_ref = path
+
+
+# ---------- step 3: clips ----------
+def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60):
+    key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
+    base = os.environ.get("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com").rstrip("/")
+    if key.startswith("sk-sp-") and "DASHSCOPE_BASE_URL" not in os.environ:
+        base = "https://token-plan.cn-beijing.maas.aliyuncs.com"
+    auth = {"Authorization": "Bearer " + key}
+    os.makedirs(os.path.join(out, "clips"), exist_ok=True)
+    tasks = state.setdefault("clip_tasks", {})
+    todo = [c for c in plan["clips"] if c["id"] not in tasks]
+    new_secs = sum(c["duration"] for c in todo)
+    if todo:
+        ledger.check("clips", new_secs * VIDEO_CNY_PER_S, 0)
+    header = clip_header(plan)
+
+    def data_uri(still_id):
+        # The clip is 480P, so a 1920 px copy is plenty and keeps the request small (sips is built into macOS).
+        p = os.path.join(out, "stills", still_id + ".jpg")
+        small = os.path.join(out, "stills", still_id + "-1920.jpg")
+        if not os.path.isfile(small) and shutil.which("sips"):
+            subprocess.run(["sips", "-Z", "1920", "-s", "format", "jpeg", p, "--out", small], capture_output=True)
+        if os.path.isfile(small):
+            p = small
+        return "data:image/jpeg;base64," + base64.b64encode(read_bytes(p)).decode()
+
+    for c in todo:
+        media = [{"type": "first_frame", "url": data_uri(c["first_still"])}]
+        if c["last_still"]:
+            media.append({"type": "last_frame", "url": data_uri(c["last_still"])})
+        body = {"model": VIDEO_MODEL, "input": {"prompt": header + "\n\n" + c["prompt"], "media": media},
+                "parameters": {"reference_task_type": "auto", "resolution": VIDEO_RES, "ratio": "adaptive",
+                               "duration": c["duration"], "audio": True, "watermark": False}}
+        code, text = curl("POST", base + SYNTH, dict(auth, **{"Content-Type": "application/json", "X-DashScope-Async": "enable"}), body, timeout=120)
+        try:
+            d = json.loads(text)
+        except ValueError:
+            d = {}
+        tid = (d.get("output") or {}).get("task_id")
+        if code != 200 or not tid:
+            save()
+            raise PipelineError("clip %s not created, HTTP %s: %s" % (c["id"], code, text[:400]))
+        tasks[c["id"]] = {"task_id": tid, "duration": c["duration"], "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        save()  # saved at once: a re-run must never create the same clip again
+        log("clips: %s created (%d s, %s), task %s" % (c["id"], c["duration"], "first+last frame" if c["last_still"] else "first frame", tid))
+
+    results = state.setdefault("clip_results", {})
+    pending = [cid for cid in tasks if results.get(cid, {}).get("status") not in DONE]
+    t0 = time.time()
+    while pending:
+        for cid in list(pending):
+            code, text = curl("GET", base + "/api/v1/tasks/" + tasks[cid]["task_id"], auth, timeout=60)
+            try:
+                d = json.loads(text)
+            except ValueError:
+                continue
+            o = d.get("output") or {}
+            st = o.get("task_status", "UNKNOWN")
+            if st not in DONE:
+                continue
+            pending.remove(cid)
+            r = {"status": st, "usage": d.get("usage"), "message": o.get("message")}
+            if st == "SUCCEEDED" and o.get("video_url"):
+                f = os.path.join(out, "clips", cid + ".mp4")
+                curl("GET", o["video_url"], None, out_file=f, timeout=600)
+                r["file"] = os.path.relpath(f, out) if os.path.isfile(f) else None
+                secs = (d.get("usage") or {}).get("output_video_duration", tasks[cid]["duration"])
+                ledger.add("clip " + cid, secs * VIDEO_CNY_PER_S, {"usage": d.get("usage")})
+            results[cid] = r
+            save()
+            log("clips: %s %s %s" % (cid, st, r.get("file") or r.get("message") or ""))
+        if pending:
+            if time.time() - t0 > timeout:
+                raise PipelineError("clips still running after %d min: %s. Run the same command again to keep waiting (nothing is created twice)." % (timeout // 60, ", ".join(pending)))
+            time.sleep(interval)
+    failed = [cid for cid, r in results.items() if r.get("status") != "SUCCEEDED"]
+    if failed:
+        raise PipelineError("clips failed (not billed): %s" % ", ".join(failed))
+
+
+# ---------- step 4: join ----------
+def run_join(plan, out, name, log=print):
+    if not shutil.which("ffmpeg"):
+        log("join: ffmpeg not found, skipped (the clips are in clips/)")
+        return None
+    files = [os.path.join(out, "clips", c["id"] + ".mp4") for c in plan["clips"]]
+    n = len(files)
+    inputs = sum((["-i", f] for f in files), [])
+    norm = "".join("[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1[v%d];[%d:a]aresample=48000[a%d];" % (i, i, i, i) for i in range(n))
+    cat = "".join("[v%d][a%d]" % (i, i) for i in range(n)) + "concat=n=%d:v=1:a=1[v][a]" % n
+    dest = os.path.join(out, name + ".mp4")
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", norm + cat, "-map", "[v]", "-map", "[a]",
+                        "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", dest], capture_output=True, text=True)
+    if r.returncode != 0:
+        log("join: ffmpeg failed: %s" % r.stderr[-300:])
+        return None
+    log("join: %s" % dest)
+    return dest
+
+
+# ---------- the whole run ----------
+def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join")):
+    out = os.path.join(root, name)
+    os.makedirs(out, exist_ok=True)
+    sp = os.path.join(out, "state.json")
+    if os.path.isfile(sp):
+        with open(sp, encoding="utf-8") as f:
+            state = json.load(f)
+    else:
+        state = {"dream": dream, "name": name}
+    if state.get("dream") and state["dream"].strip() != dream.strip():
+        raise PipelineError("%s holds a different dream; pick another --name" % out)
+    ledger = Ledger(state, cap)
+
+    def save():
+        state["total_cny"] = ledger.total
+        with open(sp, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=1, ensure_ascii=False)
+
+    try:
+        if "director" in steps:
+            if "plan" not in state:
+                state["plan"] = run_director(dream, out, ledger, log)
+                save()
+                with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
+                    json.dump(state["plan"], f, indent=1, ensure_ascii=False)
+            else:
+                log("director: already done")
+        plan = state.get("plan")
+        if plan and "stills" in steps:
+            run_stills(plan, out, ledger, state, save, log)
+        if plan and "clips" in steps:
+            run_clips(plan, out, ledger, state, save, log)
+        if plan and "join" in steps and len(state.get("clip_results", {})) == N_STILLS:
+            state["film"] = run_join(plan, out, name, log)
+    finally:
+        save()
+    log("total spent: %.2f CNY (cap %.2f)" % (ledger.total, cap))
+    return state

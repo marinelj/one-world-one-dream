@@ -1,0 +1,27 @@
+# Dream to clip, every step by itself (`dreamclip/auto/`)
+
+One command turns dream text into a 20 s clip. This is the method we locked on 2026-12-12 after the cliff tests
+(`../i2v/`): stills first, then clips that start (and sometimes end) on those stills.
+
+1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard, 3 still prompts and 3 clip prompts in one
+   JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 5,000 tokens.
+2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. Stills 2 and 3 get still 1 as a style reference, so the look and
+   the people stay the same.
+3. **Clips: HappyWan** 480P with audio. Clip *i* starts on still *i*. When the director says the action flows straight
+   into the next clip (no place jump), the clip also ends on the next still (first and last frame mode).
+4. **Join:** ffmpeg, when it is installed.
+
+```bash
+python3 make_dream.py --dream-file dreams/m0597.txt                      # dry run: plan and cost, calls nothing
+python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 7.8  # the paid run
+python3 -m unittest -v test_pipeline                                     # offline tests (fake APIs, no keys)
+```
+
+- **Cost (list price):** director ~0.1 CNY, stills ~1.5 CNY (3 x ~$0.068), clips 6.00 CNY (20 s x 0.30). About 7.6 CNY.
+- **Cap:** before each paid step, spent + this step's worst case + the planned cost of the later steps must stay under
+  `--max-cny`, or the run stops before that step.
+- **Resume:** `out/<name>/state.json` records every finished step, every cost and each HappyWan task id the moment it
+  is created. Running the same command again continues and never pays for a step twice.
+- **Keys:** `~/.config/dashscope/key` (Qwen4-Max and HappyWan) and `~/.config/gemini/key` (Nano Banana 3). They are
+  read from the files only, never printed, and never put on a command line.
+- `out/` is gitignored. Use `git add -f` for results the user should see.
