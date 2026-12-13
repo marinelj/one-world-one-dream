@@ -1,0 +1,14 @@
+{
+ "seg1-edge": {
+  "task_id": "c665c63f-7fdd-43bf-8d51-1fe1802207f5",
+  "submitted": "2026-12-12T14:47:03Z",
+  "request_id": "40a9db0c-b37b-9c59-82d6-d20ac85b8c98",
+  "duration": 7
+ },
+ "seg2-fall": {
+  "task_id": "6802a182-400a-47a4-bae3-d441088c2010",
+  "submitted": "2026-12-12T14:47:08Z",
+  "request_id": "3b6d6f00-71fa-99ab-9fa2-d07c8e4e03e7",
+  "duration": 5
+ }
+}

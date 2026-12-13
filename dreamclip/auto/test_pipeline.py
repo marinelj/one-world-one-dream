@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Offline tests for pipeline.py: a local fake of Qwen, Nano Banana 3 and HappyWan. No paid calls, no real keys.
+Run: python3 -m unittest -v test_pipeline   (from dreamclip/auto)"""
+import base64, http.server, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+DREAM = "Alguien sin cara me perseguía por un bosque. Luego, descubrí que podía volar. Me desperté."
+
+GOOD_PLAN = {
+    "title": "Chase, flight, waking", "dream_language": "Spanish", "tone": "eerie", "look": "photoreal", "world": "a pine forest",
+    "sound": "wind", "shots": [{"start": 0, "end": 20, "from_dream": "x", "picture": "y", "camera": "z", "sound": "", "transition": "opening"}],
+    "stills": [{"id": "a", "prompt": "forest"}, {"id": "b", "prompt": "rooftops"}, {"id": "c", "prompt": "bedroom"}],
+    "clips": [{"id": "1", "first_still": "a", "last_still": "b", "duration": 8, "prompt": "run"},
+              {"id": "2", "first_still": "b", "last_still": None, "duration": 8, "prompt": "fly"},
+              {"id": "3", "first_still": "c", "last_still": "b", "duration": 8, "prompt": "wake"}],
+}
+
+
+class Fake(http.server.BaseHTTPRequestHandler):
+    log = []
+    qwen_reject_json_mode = False
+    clip_file = None
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, obj, ctype="application/json"):
+        b = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path.endswith("/chat/completions"):
+            assert self.headers["Authorization"] == "Bearer sk-fake-ms"
+            if Fake.qwen_reject_json_mode and "response_format" in body:
+                Fake.log.append(("qwen-400", None))
+                return self._send(400, {"code": "InvalidParameter", "message": "response_format not supported"})
+            Fake.log.append(("qwen", body))
+            return self._send(200, {"choices": [{"message": {"content": "```json\n" + json.dumps(GOOD_PLAN) + "\n```"}}],
+                                    "usage": {"prompt_tokens": 2100, "completion_tokens": 2400}})
+        if self.path.endswith("/interactions"):
+            assert self.headers["x-goog-api-key"] == "fake-gemini"
+            Fake.log.append(("banana", body))
+            img = base64.b64encode(os.urandom(3000)).decode()
+            return self._send(200, {"steps": [{"content": [{"type": "image", "mime_type": "image/jpeg", "data": img}]}],
+                                    "usage": {"input_tokens": 1400, "output_tokens": 1680, "thought_tokens": 1800}})
+        if self.path.endswith("/video-synthesis"):
+            assert self.headers["X-DashScope-Async"] == "enable"
+            Fake.log.append(("clip", body))
+            n = sum(1 for k, _ in Fake.log if k == "clip")
+            return self._send(200, {"output": {"task_id": "t%d" % n, "task_status": "PENDING"}})
+        self._send(404, {})
+
+    def do_GET(self):
+        if self.path.startswith("/api/v1/tasks/"):
+            tid = self.path.rsplit("/", 1)[1]
+            n = int(tid[1:])
+            dur = [c for k, c in Fake.log if k == "clip"][n - 1]["parameters"]["duration"]
+            return self._send(200, {"output": {"task_status": "SUCCEEDED", "video_url": "http://127.0.0.1:%d/v/%s.mp4" % (PORT, tid)},
+                                    "usage": {"output_video_duration": dur, "SR": 480}})
+        if self.path.startswith("/v/"):
+            data = b"FAKE"
+            if Fake.clip_file:
+                with open(Fake.clip_file, "rb") as f:
+                    data = f.read()
+            return self._send(200, data, "video/mp4")
+        self._send(404, {})
+
+
+PORT = 0
+
+
+def setUpModule():
+    global PORT, SERVER, TMP
+    TMP = tempfile.mkdtemp()
+    SERVER = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    PORT = SERVER.server_address[1]
+    threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+    for name, val in (("ms", "sk-fake-ms"), ("gem", "fake-gemini")):
+        with open(os.path.join(TMP, name), "w") as f:
+            f.write(val)
+    os.environ.update({
+        "DASHSCOPE_KEY_FILE": os.path.join(TMP, "ms"), "GEMINI_KEY_FILE": os.path.join(TMP, "gem"),
+        "QWEN_BASE_URL": "http://127.0.0.1:%d/compatible-mode/v1" % PORT,
+        "GEMINI_URL": "http://127.0.0.1:%d/v1beta/interactions" % PORT,
+        "DASHSCOPE_BASE_URL": "http://127.0.0.1:%d" % PORT,
+        "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+    })
+    if shutil.which("ffmpeg"):
+        Fake.clip_file = os.path.join(TMP, "c.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=854x480:rate=24:duration=1",
+                        "-f", "lavfi", "-i", "sine=duration=1", "-shortest", Fake.clip_file], check=True)
+    global pipeline
+    import importlib
+    import pipeline  # noqa: F401  (imported after the env is set, so the fake URLs are used)
+    importlib.reload(pipeline)
+
+
+def tearDownModule():
+    SERVER.shutdown()
+    SERVER.server_close()
+    shutil.rmtree(TMP, ignore_errors=True)
+
+
+def quiet(*a):
+    pass
+
+
+class Normalize(unittest.TestCase):
+    def test_repairs_durations_ids_and_last_frames(self):
+        p = pipeline.normalize(json.loads(json.dumps(GOOD_PLAN)))
+        self.assertEqual([c["duration"] for c in p["clips"]], [6, 7, 7])
+        self.assertEqual(sum(c["duration"] for c in p["clips"]), 20)
+        self.assertEqual([s["id"] for s in p["stills"]], ["still1", "still2", "still3"])
+        self.assertEqual(p["clips"][0]["last_still"], "still2")
+        self.assertIsNone(p["clips"][1]["last_still"])
+        self.assertIsNone(p["clips"][2]["last_still"])  # the last clip never gets a last frame
+        self.assertTrue(p["clips"][0]["prompt"].startswith("The video starts on this exact frame"))
+
+    def test_rejects_missing_stills(self):
+        bad = dict(GOOD_PLAN, stills=GOOD_PLAN["stills"][:2])
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.normalize(bad)
+
+    def test_bad_tone_falls_back(self):
+        self.assertEqual(pipeline.normalize(dict(GOOD_PLAN, tone="scary"))["tone"], "dusk")
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        Fake.log.clear()
+        Fake.qwen_reject_json_mode = False
+        self.root = tempfile.mkdtemp(dir=TMP)
+
+    def kinds(self):
+        return [k for k, _ in Fake.log]
+
+    def test_full_run_then_rerun_pays_nothing_twice(self):
+        st = pipeline.run(DREAM, "t", self.root, 7.8, log=quiet)
+        self.assertEqual(self.kinds().count("qwen"), 1)
+        self.assertEqual(self.kinds().count("banana"), 3)
+        self.assertEqual(self.kinds().count("clip"), 3)
+        q = [b for k, b in Fake.log if k == "qwen"][0]
+        self.assertEqual(q["model"], "qwen4-max")
+        self.assertIs(q["enable_thinking"], False)
+        bananas = [b for k, b in Fake.log if k == "banana"]
+        self.assertEqual(len(bananas[0]["input"]), 1)          # still 1: text only
+        self.assertEqual(bananas[1]["input"][1]["type"], "image")  # still 2: still 1 as style reference
+        clips = [b for k, b in Fake.log if k == "clip"]
+        self.assertEqual([[m["type"] for m in c["input"]["media"]] for c in clips],
+                         [["first_frame", "last_frame"], ["first_frame"], ["first_frame"]])
+        self.assertEqual(sum(c["parameters"]["duration"] for c in clips), 20)
+        self.assertTrue(all(c["parameters"]["resolution"] == "480P" and c["model"] == "happywan" for c in clips))
+        self.assertIn("Look: photoreal", clips[0]["input"]["prompt"])
+        self.assertAlmostEqual(st["total_cny"], 0.02 + 0.07 + 3 * 0.48 + 6.0, delta=0.15)
+        self.assertLessEqual(st["total_cny"], 7.8)
+        if Fake.clip_file:
+            self.assertTrue(st.get("film") and os.path.isfile(st["film"]))
+        n = len(Fake.log)
+        pipeline.run(DREAM, "t", self.root, 7.8, log=quiet)
+        self.assertEqual([k for k, _ in Fake.log[n:]], [])  # second run: no paid call at all
+
+    def test_cap_too_low_stops_before_any_call(self):
+        with self.assertRaises(pipeline.CapError):
+            pipeline.run(DREAM, "low", self.root, 7.0, log=quiet)
+        self.assertEqual(Fake.log, [])
+
+    def test_json_mode_refused_falls_back(self):
+        Fake.qwen_reject_json_mode = True
+        pipeline.run(DREAM, "fb", self.root, 7.8, log=quiet, steps=("director",))
+        self.assertEqual(self.kinds(), ["qwen-400", "qwen"])
+        self.assertNotIn("response_format", Fake.log[1][1])
+
+    def test_other_dream_in_same_folder_is_refused(self):
+        pipeline.run(DREAM, "same", self.root, 7.8, log=quiet, steps=("director",))
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.run("another dream", "same", self.root, 7.8, log=quiet, steps=("director",))
+
+
+if __name__ == "__main__":
+    unittest.main()

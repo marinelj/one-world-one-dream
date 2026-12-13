@@ -1,0 +1,36 @@
+{
+ "seg2-fall": {
+  "task_id": "6802a182-400a-47a4-bae3-d441088c2010",
+  "status": "SUCCEEDED",
+  "usage": {
+   "duration": 5,
+   "SR": 480,
+   "video_count": 1,
+   "output_video_duration": 5,
+   "input_video_duration": 0,
+   "fps": 24,
+   "ratio": "16:9"
+  },
+  "code": null,
+  "message": null,
+  "file": "out-fix/seg2-fall.mp4",
+  "download_http": 200
+ },
+ "seg1-edge": {
+  "task_id": "c665c63f-7fdd-43bf-8d51-1fe1802207f5",
+  "status": "SUCCEEDED",
+  "usage": {
+   "duration": 7,
+   "SR": 480,
+   "video_count": 1,
+   "output_video_duration": 7,
+   "input_video_duration": 0,
+   "fps": 24,
+   "ratio": "16:9"
+  },
+  "code": null,
+  "message": null,
+  "file": "out-fix/seg1-edge.mp4",
+  "download_http": 200
+ }
+}

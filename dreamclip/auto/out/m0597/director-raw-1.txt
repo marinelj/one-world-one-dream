@@ -1,0 +1,105 @@
+{
+  "title": "Legs That Would Not Run",
+  "dream_language": "Spanish",
+  "tone": "eerie",
+  "mood": "Begins as a suffocating chase, lifts into weightless relief over the rooftops, then drops into cold paralysis and dread at the bedside.",
+  "look": "Cinematic photoreal night film: 35mm anamorphic lens, shallow depth of field, fine grain. Palette of wet black-green trunks, cold blue moonlight, sodium-amber window light on terracotta tiles, then desaturated grey-blue bedroom dark. Handheld urgency in the forest, smooth gliding lift over the town, locked-off stillness in the bedroom. First-person eye height throughout.",
+  "world": "Forest: dense old pines and bare birches, wet leaf litter, low ground fog, one narrow dirt path, moonlight in thin blue shafts. The faceless pursuer: adult human shape, tall, in a long charcoal wool coat and dark trousers, head a smooth blank pale oval with no eyes, nose or mouth, skin-coloured and matte, never any features. Town: small Spanish pueblo, terracotta tiled roofs, whitewashed walls, brick chimneys, TV aerials, satellite dishes, narrow streets below with amber streetlamps, church bell tower at the far end, clear starry night sky. Bedroom: small room, single bed with rumpled grey sheets and a dark blue blanket, wooden nightstand with a glass of water, closed shuttered window leaking a thin amber line, pale wall, wooden door ajar. A second presence stands beside the bed: tall dark human silhouette, featureless in shadow, no visible face. Dreamer never seen: no face, body, legs, feet or reflection; only bare hands when they grip the sheet.",
+  "sound": "No music, no dialogue anywhere. Forest: crashing breath, snapping twigs, dragging footsteps in wet leaves, a low wind through pine needles. Flight: rushing high air, faint distant dog bark, tiles ticking under cooling night air. Bedroom: near-total silence, a fast heartbeat loud and close, fabric rustle, one floorboard creak, shallow held breath.",
+  "shots": [
+    {
+      "start": 0,
+      "end": 4,
+      "from_dream": "Alguien sin cara me perseguía por un bosque",
+      "picture": "First-person view down a narrow dirt path between wet black pine trunks, ground fog at knee height, thin blue moon shafts. Behind, at ten metres, a tall figure in a long charcoal wool coat keeps pace, its head a smooth blank pale oval with no features, coat hem swinging.",
+      "camera": "Handheld first-person, violent forward bob and lateral shake, whip-glance back over the shoulder twice, branches smearing past the lens edges.",
+      "sound": "Ragged gasping breath very close, twigs snapping, wet leaves crunching in a steady pursuing rhythm, low pine wind.",
+      "transition": "opening"
+    },
+    {
+      "start": 4,
+      "end": 8,
+      "from_dream": "y mis piernas no corrían.",
+      "picture": "The same path, but the trunks stop sliding past. Fog sits motionless. The view barely advances while the blank-faced figure in the charcoal coat closes from ten metres to three, its outline sharpening in the moonlight. No legs, no feet, no body ever enter frame.",
+      "camera": "Forward motion stalls to a crawl; the frame strains and shudders in place, tiny stuttering pushes, then a slow helpless tilt as the figure looms larger.",
+      "sound": "Breath turns to thin strained wheezing, heartbeat rising, the pursuer's footsteps growing louder and closer, leaves settling.",
+      "transition": "cut"
+    },
+    {
+      "start": 8,
+      "end": 11,
+      "from_dream": "Luego, descubrí que podía volar.",
+      "picture": "Without transition the forest floor drops away below the viewpoint: fog and pine crowns shrink downward, the blank-faced figure left standing small on the path. Cold open night sky fills the upper frame.",
+      "camera": "Sudden smooth vertical rise, accelerating upward, horizon tipping down as the treetops fall away, shake replaced by weightless glide.",
+      "sound": "Breath catches then releases, wind swelling into a clean rush of high air, forest sounds dropping away beneath.",
+      "transition": "morph"
+    },
+    {
+      "start": 11,
+      "end": 15,
+      "from_dream": "Volaba sobre los tejados de mi pueblo de noche.",
+      "picture": "Gliding low over terracotta tiled roofs of a small whitewashed pueblo at night: brick chimneys, TV aerials, satellite dishes, amber streetlamps in the narrow streets below, a church bell tower ahead, stars overhead.",
+      "camera": "Smooth continuous forward flight two metres above the tiles, gentle banking turn between chimneys, aerials sliding past close to the lens.",
+      "sound": "Steady rushing air, one distant dog bark, faint tick of cooling tiles, wide open night silence.",
+      "transition": "cut"
+    },
+    {
+      "start": 15,
+      "end": 18,
+      "from_dream": "Al despertar no podía moverme y sentía a alguien junto a la cama.",
+      "picture": "Hard cut to a small dark bedroom seen from pillow height: rumpled grey sheets, dark blue blanket, wooden nightstand with a glass of water, thin amber line from the shuttered window. Beside the bed stands a tall dark human silhouette, featureless in shadow. The view cannot turn or lift.",
+      "camera": "Absolutely locked off, no pan, no tilt, only the faintest involuntary tremor; the silhouette stays fixed at the edge of frame.",
+      "sound": "Near silence, one floorboard creak, shallow held breath, a loud fast heartbeat close to the ear.",
+      "transition": "cut"
+    },
+    {
+      "start": 18,
+      "end": 20,
+      "from_dream": "Me desperté con el corazón acelerado.",
+      "picture": "The same bedroom, now fully awake: the bedside is empty, the silhouette gone, the amber line on the shutters steady. Two bare hands come into frame and clamp hard on the grey sheet over the chest, knuckles whitening, the sheet trembling with each pulse.",
+      "camera": "Locked frame jolts once as the eyes truly open, then holds; slight breathing shake synced to the racing pulse.",
+      "sound": "Heartbeat hammering fast and loud, sharp inhale, sheet fabric rasping under gripping fingers, room silence.",
+      "transition": "cut"
+    }
+  ],
+  "stills": [
+    {
+      "id": "still1",
+      "prompt": "Photoreal cinematic film still, 16:9, first-person point of view at eye height, 35mm anamorphic lens, shallow depth of field, fine film grain. Night forest: a narrow dirt path running forward between tall wet black-green pine trunks and bare birches, thick wet leaf litter, low ground fog at knee height, thin cold blue moonlight shafts cutting through the canopy. Ten metres behind along the path, turned toward the camera, a tall adult human figure in a long charcoal wool coat and dark trousers, its head a completely smooth blank pale skin-coloured oval with no eyes, no nose, no mouth, matte and featureless, coat hem mid-swing. Motion blur on the branches at the frame edges, urgent handheld feel. Palette of black-green, cold blue and pale bone. No body, no legs, no feet, no hands, no reflection of the viewer is visible. Eerie, frightening, no gore. No text, no captions, no logos, no watermark."
+    },
+    {
+      "id": "still2",
+      "prompt": "Photoreal cinematic film still, 16:9, first-person point of view at eye height looking slightly downward and forward, 35mm anamorphic lens, shallow depth of field, fine film grain. The exact instant of leaving the ground: below and behind, the night forest floor with wet leaf litter, knee-high ground fog and black-green pine crowns falling away, and small on the dirt path a tall figure in a long charcoal wool coat with a completely smooth blank pale featureless oval head, no eyes, no nose, no mouth, standing still and looking up. Above and ahead, cold open starry night sky, thin blue moonlight, the horizon tipping down. Weightless, smooth, no motion blur in the centre. Palette of black-green, cold blue, pale bone. No body, no legs, no feet, no hands, no reflection of the viewer is visible. No text, no captions, no logos, no watermark."
+    },
+    {
+      "id": "still3",
+      "prompt": "Photoreal cinematic film still, 16:9, first-person point of view from pillow height on a bed, eyes open, 35mm anamorphic lens, shallow depth of field, fine film grain, locked-off static framing. Small dark bedroom at night: rumpled grey cotton sheets and a dark blue blanket in the lower foreground, a wooden nightstand with a glass of water at the right, a closed shuttered window leaking one thin amber line across a pale wall, a wooden door ajar in the far corner. Standing right beside the bed at the left edge of frame, a tall dark human silhouette in shadow, entirely featureless, no visible face, no discernible clothes detail, absolutely still. Desaturated grey-blue darkness with a single amber accent, heavy shadow, oppressive and frightening. No body, no legs, no feet, no hands, no reflection of the viewer is visible. No text, no captions, no logos, no watermark."
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip1",
+      "first_still": "still1",
+      "last_still": "still2",
+      "duration": 8,
+      "covers_shots": [1, 2],
+      "prompt": "The video starts on this exact frame and it ends exactly on the last frame. First-person eyes only, never any legs, feet, body or reflection. 0-2 s: the view lunges forward down the dirt path with hard handheld bob and side shake, wet branches whipping past the lens edges, fog tearing apart; a fast glance back over the shoulder shows the blank-faced figure in the charcoal coat keeping pace ten metres behind, then the view snaps forward again. 2-4 s: another whip-glance back, the figure still exactly ten metres away, coat hem swinging, its smooth pale featureless head catching a blue moon shaft; the view wrenches forward, trunks strobing past. 4-6 s: forward motion stalls to a crawl — the trunks stop sliding, the fog hangs motionless, the frame strains and stutters in tiny pushes that go nowhere; behind, the figure closes from ten metres to five, footsteps landing heavier. 6-8 s: the frame shudders helplessly in place and tilts slowly up as the figure reaches three metres, its blank oval head filling more of the frame; then the ground abruptly drops away, the view rises fast and smoothly straight up, fog and pine crowns shrinking below, the figure left small on the path looking up, cold starry sky opening above — settle exactly on the final frame. Sound: ragged close gasping breath, snapping twigs, wet leaves crunching in a steady pursuing rhythm, low pine wind, heartbeat climbing; breath catches then releases as a clean rush of high air swallows the forest sounds. No music, no voices."
+    },
+    {
+      "id": "clip2",
+      "first_still": "still2",
+      "last_still": null,
+      "duration": 7,
+      "covers_shots": [3, 4],
+      "prompt": "The video starts on this exact frame. First-person eyes only, never any legs, feet, body or reflection. 0-3 s: continuing the same upward movement, the view accelerates vertically away from the forest, pine crowns and knee-high fog dropping fast below, the tiny charcoal-coated figure with the blank pale head vanishing into the trees; the horizon tips down, the shake smooths into weightless glide, stars sweeping into the top of frame. 3-5 s: without any journey shown, the world below is now a small whitewashed pueblo at night — the view banks smoothly forward two metres above terracotta tiled roofs, brick chimneys and TV aerials sliding close past the lens, amber streetlamps glowing in the narrow streets beneath. 5-7 s: steady fast forward flight along the roofline, a gentle banking turn between two chimneys and a satellite dish, the church bell tower rising ahead under the stars, tiles rippling past below in cold blue moonlight with warm amber pools between the houses. Sound: rushing high air, a faint distant dog bark, the tick of cooling tiles, wide open night silence. No music, no voices."
+    },
+    {
+      "id": "clip3",
+      "first_still": "still3",
+      "last_still": null,
+      "duration": 5,
+      "covers_shots": [5, 6],
+      "prompt": "The video starts on this exact frame. First-person eyes only from pillow height; no legs, feet, body or reflection, only bare hands allowed. 0-3 s: hard cut into the dark bedroom, the frame absolutely locked — no pan, no tilt, only the faintest involuntary tremor. The tall featureless dark silhouette beside the bed stays utterly still at the left edge; the thin amber line from the shutters does not move, the glass of water on the nightstand catches one dull glint. The whole frame pulses very slightly, in time with a fast heartbeat. 3-4 s: the frame jolts once as the eyes truly open; the bedside is now empty, the silhouette gone, the room unchanged and quiet, the amber line steady. 4-5 s: two bare hands rise into the lower frame and clamp hard on the grey sheet over the chest, knuckles whitening, fabric bunching and trembling with each pulse; the view holds locked, shaking faintly with the racing heart. Sound: near-total silence, one floorboard creak, shallow held breath, then a sharp inhale, sheet fabric rasping under gripping fingers, and a loud fast heartbeat hammering close to the ear. No music, no voices."
+    }
+  ]
+}

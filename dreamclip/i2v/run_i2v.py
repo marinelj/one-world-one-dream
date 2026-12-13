@@ -12,19 +12,36 @@ Usage:
   python3 run_i2v.py --check-key           free check (GET a fake task id; UNKNOWN = key accepted)
   python3 run_i2v.py --yes --max-cny 6     submits the billed tasks (refuses if the plan costs more than --max-cny)
   python3 run_i2v.py --resume              only polls/downloads tasks already in out/tasks.json (never submits)
+  --plan plan-fix.json                     use another plan (its "out" folder keeps its own tasks.json)
+  --only seg1-edge,seg2-fall               run only these segments (cost cap counts only these)
+A segment with "last_image" also sends it as the last frame (first-and-last-frame mode).
 
 A segment that already has a task id in out/tasks.json is never submitted again, so a re-run can't bill twice.
 """
 import base64, json, os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "out")
+OUT = os.path.join(HERE, "out")  # replaced by the plan's "out" folder in main()
 SYNTH = "/api/v1/services/aigc/video-generation/video-synthesis"
 DONE = {"SUCCEEDED", "FAILED", "CANCELED", "UNKNOWN"}
 
 
-def load_plan():
-    return json.load(open(os.path.join(HERE, "plan.json")))
+def arg(argv, name, default=None):
+    return argv[argv.index(name) + 1] if name in argv else default
+
+
+def load_plan(argv):
+    global OUT
+    plan = json.load(open(os.path.join(HERE, arg(argv, "--plan", "plan.json"))))
+    OUT = os.path.join(HERE, plan.get("out", "out"))
+    only = arg(argv, "--only")
+    if only:
+        keep = only.split(",")
+        missing = [k for k in keep if k not in [s["id"] for s in plan["segments"]]]
+        if missing:
+            sys.exit("Unknown segment(s): %s" % ", ".join(missing))
+        plan["segments"] = [s for s in plan["segments"] if s["id"] in keep]
+    return plan
 
 
 def read_key():
@@ -94,13 +111,17 @@ def submit(plan, key, base, tasks):
         if s["id"] in tasks:
             print(s["id"], "already submitted as", tasks[s["id"]]["task_id"], "- not submitting again")
             continue
-        img = base64.b64encode(open(os.path.join(HERE, s["image"]), "rb").read()).decode()
+        def data_uri(rel):
+            return "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(HERE, rel), "rb").read()).decode()
+        media = [{"type": "first_frame", "url": data_uri(s["image"])}]
+        if s.get("last_image"):
+            media.append({"type": "last_frame", "url": data_uri(s["last_image"])})
         params = dict(plan["parameters"], duration=s["duration"])
         body = {
             "model": plan["model"],
             "input": {
                 "prompt": plan["style"] + "\n\n" + s["prompt"],
-                "media": [{"type": "first_frame", "url": "data:image/jpeg;base64," + img}],
+                "media": media,
             },
             "parameters": params,
         }
@@ -161,14 +182,15 @@ def poll(key, base, tasks, interval=15, timeout=40 * 60):
 
 
 def main():
-    plan = load_plan()
+    argv = sys.argv[1:]
+    plan = load_plan(argv)
     secs, cny = summary(plan)
     print("model %s, %s, %d clips, %d s in total, list price %.2f CNY (%.2f CNY/s)" % (
         plan["model"], plan["resolution"], len(plan["segments"]), secs, cny, plan["price_cny_per_s"]))
     for s in plan["segments"]:
-        print("  %-10s %2d s  start frame %s" % (s["id"], s["duration"], s["image"]))
-    argv = sys.argv[1:]
-    if not argv:
+        print("  %-10s %2d s  start frame %s%s" % (s["id"], s["duration"], s["image"],
+              ("  end frame " + s["last_image"]) if s.get("last_image") else ""))
+    if not [a for a in argv if a in ("--yes", "--resume", "--check-key")]:
         print("dry run: nothing was called. Add --yes --max-cny N to submit.")
         return
     key = read_key()
@@ -182,7 +204,7 @@ def main():
     if "--resume" not in argv:
         if "--yes" not in argv or "--max-cny" not in argv:
             sys.exit("Refusing: billed run needs --yes and --max-cny N.")
-        cap = float(argv[argv.index("--max-cny") + 1])
+        cap = float(arg(argv, "--max-cny"))
         new_secs = sum(s["duration"] for s in plan["segments"] if s["id"] not in tasks)
         new_cny = round(new_secs * plan["price_cny_per_s"], 2)
         if new_cny > cap:
