@@ -73,6 +73,7 @@ Their branches (`agy/banana-shots`, `agy/i2v-test`) are merged. You can leave th
 | `dreamclip/auto/` | **The locked pipeline**: Qwen4-Max director → Nano Banana 3 stills → HappyWan first/last-frame clips → join, cost cap, resume | `python3 dreamclip/auto/make_dream.py --dream-file f` (dry run); `python3 -m unittest test_pipeline` |
 | `dreamclip/worker/` | **Film worker**: makes the films people ask for on the website with the pipeline above; uploads to Supabase Storage | `python3 worker.py` (status), `--fake --once` (local test), `install-mac.sh` (live, launchd). See its README |
 | `docs/OWNER-STEPS.md` | The owner's own to-do list (accounts, keys, domain, turning films on, decisions) | |
+| `docs/LEARNING-LOG.md` | Project summary + dated log of lessons. Add an entry (see its top) when a thread learns something new | |
 | `dreamclip/clips/` | The 3 paid clips (cliff-wave 720P, grandmother-flying 720P, masked-street 480P), prompts, frame sheets | |
 | `dreamclip/i2v/` | HappyWan first-frame test: Nano Banana 3 stills as start frames. `out/` = the 3 billed segments, `results/` = joined clip + old-vs-new side-by-side | `python3 dreamclip/i2v/run_i2v.py` (dry run; billed run needs `--yes --max-cny N`) |
 | `banana/` | Nano Banana 3 cliff stills. `out/` = route A (Gemini API, $0.195), `out-agy/` = route B (your image-generator, free) | `python3 banana/make_shots.py --yes` (paid) |
