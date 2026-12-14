@@ -33,6 +33,9 @@ MIGRATIONS = [
     ('20261214000000_film_options.sql',
      "select exists (select 1 from information_schema.columns where table_schema = 'public' "
      "and table_name = 'dream_films' and column_name = 'style') as done"),
+    ('20261214180000_film_choices.sql',
+     "select exists (select 1 from information_schema.columns where table_schema = 'public' "
+     "and table_name = 'film_jobs' and column_name = 'choices') as done"),
 ]
 
 # The SQL files expect Supabase's usual setup, where new tables in `public` can be reached by the

@@ -146,13 +146,13 @@ def ffmpeg(*args):
 
 
 def install_fakes():
-    def director(dream, out, ledger, log=print, place=None, style=None, people=None):
+    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None):
         plan = pipeline.normalize(json.loads(json.dumps(FAKE_PLAN)))
         plan["title"] = "Test film: " + " ".join(dream.split()[:4])[:60]
         plan["place"], plan["style"], plan["people"] = place, style, people
         # what the real director would be told (tests read it in director-message.txt)
         with open(os.path.join(out, "director-message.txt"), "w", encoding="utf-8") as f:
-            f.write(pipeline.director_message(dream, place, style, people))
+            f.write(pipeline.director_message(dream, place, style, people, choices))
         ledger.add("director", FAKE_CNY["director"], {"fake": True})
         return plan
 
@@ -254,8 +254,10 @@ class Worker:
         fid, dream = job["film_id"], job["dream_text"]
         place = ", ".join(x for x in (job.get("city"), job.get("country")) if x)
         style, people = job.get("style") or "auto", job.get("people") or "auto"
+        choices = job.get("choices") if isinstance(job.get("choices"), dict) else {}
         out = os.path.join(self.work, fid)
-        log("film %s: try %s, %d chars, dreamer in %s, style %s, people %s" % (fid, job.get("tries"), len(dream), place or "?", style, people))
+        log("film %s: try %s, %d chars, dreamer in %s, style %s, people %s, choices %s" % (
+            fid, job.get("tries"), len(dream), place or "?", style, people, ",".join(sorted(choices)) or "none"))
         state = {}
         try:
             for step in STEPS:
@@ -264,7 +266,7 @@ class Worker:
                 try:
                     state = pipeline.run(dream, fid, self.work, self.max_cny, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
-                                         style=style, people=people)
+                                         style=style, people=people, choices=choices)
                 finally:
                     self.record_costs(fid, out)
             film = state.get("film")

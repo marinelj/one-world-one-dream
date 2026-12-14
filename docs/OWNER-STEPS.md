@@ -33,6 +33,11 @@ Claude set it up from your MacBook Air with the access token you saved there
 
 4. ✅ Done: project, the 3 SQL files and the sample dreams.
 5. ✅ Done: sign-in Site URL and Redirect URLs point to the site.
+5a. **New, before step 17: run the 4th SQL file** (14 Dec 2026, the film choices: place, tone, voices, recurring, age,
+    gender, work). Supabase > **SQL Editor** > **New query**. Open
+    [`supabase/migrations/20261214180000_film_choices.sql`](../supabase/migrations/20261214180000_film_choices.sql) on
+    GitHub, press **Copy raw file**, paste it, press **Run**. You should see "Success. No rows returned". Run it once.
+    Films stay closed until step 17, so nothing breaks before you do this.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
