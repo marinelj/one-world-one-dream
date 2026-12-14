@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""OneDream film worker: makes the dream films that people ask for on the website.
+
+It takes the oldest film in line from Supabase (claim_dream_film), runs the dream-clip pipeline
+(../auto/pipeline.py: Qwen4-Max director, Nano Banana 3 stills, HappyWan clips, ffmpeg join), uploads the film and
+its poster to the private `films` bucket and marks the film done. The website shows it from there.
+
+  python3 worker.py                               status only: settings, films in line, costs. Calls no AI.
+  python3 worker.py --fake --once                 test: a fake film made with ffmpeg (local Supabase only, no AI)
+  python3 worker.py --live --daily-cap-cny 40     the real worker (paid AI calls, about 7.7 CNY per film)
+
+Safety
+  * Paid calls happen only with --live, and only while film_settings.films_open is true in the database.
+  * --max-cny (default 7.8): the pipeline stops before any step that could take one film over it.
+  * --daily-cap-cny (default 40): no new film starts while the last 24 hours' costs + --max-cny would pass it.
+  * Every cost is written to the cost_ledger table as soon as the step ends.
+  * A film that is tried again never pays twice for a finished step (the pipeline's state.json in --work).
+
+Config (never in git)
+  ~/.config/onedream/worker.env     SUPABASE_URL=https://xxxx.supabase.co and SUPABASE_SECRET_KEY=sb_secret_...
+  ~/.config/onedream/dashscope-key  a normal Model Studio key (sk-..., pay-as-you-go, Beijing). A Token Plan key
+                                    (sk-sp-...) is refused: its rules don't allow it in an app's backend.
+  ~/.config/gemini/key              Gemini API key (Nano Banana 3), already used by the pipeline.
+Python 3.9+ and ffmpeg. Standard library only.
+"""
+import datetime, json, os, signal, socket, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "auto"))
+import pipeline  # noqa: E402
+
+BUCKET = "films"
+STEPS = ("director", "stills", "clips", "join")
+DEFAULT_ENV = "~/.config/onedream/worker.env"
+DEFAULT_MS_KEY = "~/.config/onedream/dashscope-key"
+
+
+def now_iso(delta_s=0):
+    t = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=delta_s)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def log(msg):
+    print("%s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg), flush=True)
+
+
+def arg(argv, name, default=None):
+    return argv[argv.index(name) + 1] if name in argv else default
+
+
+def read_env_file(path):
+    vals = {}
+    path = os.path.expanduser(path)
+    if os.path.isfile(path):
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    vals[k.strip()] = v.strip().strip('"').strip("'")
+    return vals
+
+
+class Gone(Exception):
+    """The film (or its dream) was deleted while it was being made."""
+
+
+# ---------- Supabase over HTTPS (curl, keys only in private temp files) ----------
+class Supabase:
+    def __init__(self, url, key):
+        self.url, self.key = url.rstrip("/"), key
+
+    def headers(self, extra=None):
+        h = {"apikey": self.key}
+        if self.key.startswith("eyJ"):  # legacy JWT keys also go in Authorization; new sb_secret_ keys must not
+            h["Authorization"] = "Bearer " + self.key
+        h.update(extra or {})
+        return h
+
+    def req(self, method, path, body=None, file=None, headers=None, timeout=120):
+        with tempfile.TemporaryDirectory() as td:
+            os.chmod(td, 0o700)
+            hp = os.path.join(td, "h")
+            with open(hp, "w") as f:
+                f.write("".join("%s: %s\n" % kv for kv in self.headers(headers).items()))
+            args = ["curl", "-sS", "-m", str(timeout), "-X", method, "-H", "@" + hp, "-w", "\n%{http_code}"]
+            if body is not None:
+                bp = os.path.join(td, "b")
+                with open(bp, "w") as f:
+                    f.write(json.dumps(body))
+                args += ["-H", "Content-Type: application/json", "--data-binary", "@" + bp]
+            elif file:
+                args += ["--data-binary", "@" + file]
+            args.append(self.url + path)
+            r = subprocess.run(args, capture_output=True, text=True)
+        if r.returncode != 0:
+            return 0, "curl error %s: %s" % (r.returncode, r.stderr.strip()[:300])
+        text, _, code = r.stdout.rpartition("\n")
+        try:
+            return int(code or 0), json.loads(text) if text.strip() else None
+        except ValueError:
+            return int(code or 0), text
+
+    def ok(self, method, path, body=None, **kw):
+        code, data = self.req(method, path, body, **kw)
+        if not 200 <= code < 300:
+            raise RuntimeError("Supabase %s %s: HTTP %s %s" % (method, path.split("?")[0], code, str(data)[:300]))
+        return data
+
+    def rpc(self, fn, args):
+        return self.ok("POST", "/rest/v1/rpc/" + fn, args)
+
+    def get(self, table, query):
+        return self.ok("GET", "/rest/v1/%s?%s" % (table, query))
+
+    def patch(self, table, query, values):
+        return self.ok("PATCH", "/rest/v1/%s?%s" % (table, query), values, headers={"Prefer": "return=representation"})
+
+    def insert(self, table, rows):
+        return self.ok("POST", "/rest/v1/" + table, rows, headers={"Prefer": "return=minimal"})
+
+    def upload(self, path, file, ctype):
+        return self.ok("POST", "/storage/v1/object/%s/%s" % (BUCKET, path), file=file,
+                       headers={"Content-Type": ctype, "x-upsert": "true", "Cache-Control": "max-age=31536000"}, timeout=600)
+
+    def list_folders(self):
+        return self.ok("POST", "/storage/v1/object/list/" + BUCKET, {"prefix": "", "limit": 1000, "offset": 0}) or []
+
+    def remove(self, paths):
+        return self.ok("DELETE", "/storage/v1/object/" + BUCKET, {"prefixes": paths})
+
+
+# ---------- fake AI steps for tests (ffmpeg only, no network, no keys) ----------
+FAKE_PLAN = {
+    "title": "A test film", "tone": "dusk", "look": "test pattern", "world": "", "sound": "a tone",
+    "shots": [{"start": 0, "end": 20, "from_dream": "", "picture": "test", "camera": "", "sound": "", "transition": "opening"}],
+    "stills": [{"id": "a", "prompt": "red"}, {"id": "b", "prompt": "green"}, {"id": "c", "prompt": "blue"}],
+    "clips": [{"id": "1", "last_still": "b", "duration": 7, "prompt": "one"}, {"id": "2", "duration": 6, "prompt": "two"},
+              {"id": "3", "duration": 7, "prompt": "three"}],
+}
+FAKE_CNY = {"director": 0.1, "still": 0.5, "clip_per_s": 0.3}
+
+
+def ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-y", "-v", "error"] + list(args), check=True, capture_output=True)
+
+
+def install_fakes():
+    def director(dream, out, ledger, log=print, place=None):
+        plan = pipeline.normalize(json.loads(json.dumps(FAKE_PLAN)))
+        plan["title"] = "Test film: " + " ".join(dream.split()[:4])[:60]
+        plan["place"] = place
+        ledger.add("director", FAKE_CNY["director"], {"fake": True})
+        return plan
+
+    def stills(plan, out, ledger, state, save, log=print):
+        os.makedirs(os.path.join(out, "stills"), exist_ok=True)
+        done = state.setdefault("stills_done", {})
+        for s, color in zip(plan["stills"], ("0x8a2a2a", "0x2a8a4a", "0x2a4a8a")):
+            if s["id"] in done:
+                continue
+            p = os.path.join(out, "stills", s["id"] + ".jpg")
+            ffmpeg("-f", "lavfi", "-i", "color=c=%s:s=1920x1080" % color, "-frames:v", "1", p)
+            ledger.add("still " + s["id"], FAKE_CNY["still"], {"fake": True})
+            done[s["id"]] = os.path.relpath(p, out)
+            save()
+
+    def clips(plan, out, ledger, state, save, log=print, retry_failed=False, **kw):
+        os.makedirs(os.path.join(out, "clips"), exist_ok=True)
+        tasks, results = state.setdefault("clip_tasks", {}), state.setdefault("clip_results", {})
+        for c in plan["clips"]:
+            if results.get(c["id"], {}).get("status") == "SUCCEEDED":
+                continue
+            f = os.path.join(out, "clips", c["id"] + ".mp4")
+            ffmpeg("-f", "lavfi", "-i", "testsrc2=size=854x480:rate=24:duration=%d" % c["duration"],
+                   "-f", "lavfi", "-i", "sine=frequency=330:duration=%d" % c["duration"], "-shortest",
+                   "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", f)
+            tasks[c["id"]] = {"task_id": "fake-" + c["id"], "duration": c["duration"]}
+            results[c["id"]] = {"status": "SUCCEEDED", "file": os.path.relpath(f, out)}
+            ledger.add("clip " + c["id"], c["duration"] * FAKE_CNY["clip_per_s"], {"fake": True})
+            save()
+
+    pipeline.run_director, pipeline.run_stills, pipeline.run_clips = director, stills, clips
+
+
+# ---------- the worker ----------
+class Worker:
+    def __init__(self, sb, work, max_cny, daily_cap, name, fake=False):
+        self.sb, self.work, self.max_cny, self.daily_cap, self.name, self.fake = sb, work, max_cny, daily_cap, name, fake
+        self.last_sweep = 0.0
+        self.last_seen, self.last_note = 0.0, None
+
+    def settings(self):
+        rows = self.sb.get("film_settings", "select=*&id=eq.true")
+        if not rows:
+            raise RuntimeError("film_settings has no row. Run supabase/migrations/20261213000000_dream_films.sql.")
+        return rows[0]
+
+    def seen(self, note):
+        """Check in (shown on /setup). At most every 2 minutes unless the note changes: each check-in reaches every open page."""
+        if note == self.last_note and time.time() - self.last_seen < 120:
+            return
+        self.last_seen, self.last_note = time.time(), note
+        self.sb.patch("film_settings", "id=eq.true", {"worker_seen_at": now_iso(), "worker_note": note[:200]})
+
+    def spent_24h(self):
+        rows = self.sb.get("cost_ledger", "select=cny&created_at=gte." + now_iso(-86400))
+        return round(sum(float(r["cny"]) for r in rows or []), 2)
+
+    def queue(self):
+        rows = self.sb.get("dream_films", "select=status&status=in.(queued,running)") or []
+        return sum(1 for r in rows if r["status"] == "queued"), sum(1 for r in rows if r["status"] == "running")
+
+    def release_own_locks(self):
+        """After a restart, films this worker was making go back in line at once (their steps are kept on disk)."""
+        rows = self.sb.patch("film_jobs", "worker=eq.%s&locked_until=gt.%s" % (self.name, now_iso()), {"locked_until": now_iso(-1)})
+        if rows:
+            log("released %d film(s) this worker was making before it stopped" % len(rows))
+
+    def claim(self):
+        rows = self.sb.rpc("claim_dream_film", {"p_worker": self.name, "p_lock_minutes": 60})
+        return rows[0] if rows else None
+
+    def set_film(self, fid, values):
+        rows = self.sb.patch("dream_films", "id=eq." + fid, values)
+        if not rows:
+            raise Gone(fid)
+
+    def record_costs(self, fid, out):
+        """Copy new entries of the pipeline's cost list (state.json) to cost_ledger. Remembers how many it sent."""
+        sp, mark = os.path.join(out, "state.json"), os.path.join(out, "ledger-sent.json")
+        if not os.path.isfile(sp):
+            return 0.0
+        with open(sp, encoding="utf-8") as f:
+            spent = json.load(f).get("spent", [])
+        sent = 0
+        if os.path.isfile(mark):
+            with open(mark) as f:
+                sent = json.load(f).get("sent", 0)
+        new = spent[sent:]
+        if new:
+            def service(step):
+                return "director" if step.startswith("director") else "stills" if step.startswith("still") else "clips" if step.startswith("clip") else "other"
+            self.sb.insert("cost_ledger", [{"film_id": fid, "service": service(x["step"]), "cny": x["cny"],
+                                            "detail": (x["step"] + (" (fake)" if self.fake else ""))[:200]} for x in new])
+            with open(mark, "w") as f:
+                json.dump({"sent": len(spent)}, f)
+        return round(sum(x["cny"] for x in spent), 2)
+
+    def make_film(self, job):
+        fid, dream = job["film_id"], job["dream_text"]
+        place = ", ".join(x for x in (job.get("city"), job.get("country")) if x)
+        out = os.path.join(self.work, fid)
+        log("film %s: try %s, %d chars, dreamer in %s" % (fid, job.get("tries"), len(dream), place or "?"))
+        state = {}
+        try:
+            for step in STEPS:
+                self.set_film(fid, {"step": step})
+                self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": now_iso(3600)})
+                try:
+                    state = pipeline.run(dream, fid, self.work, self.max_cny, log=lambda m: log("  " + m),
+                                         steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1)
+                finally:
+                    self.record_costs(fid, out)
+            film = state.get("film")
+            if not film or not os.path.isfile(film):
+                raise pipeline.PipelineError("the clips were not joined (is ffmpeg installed?)")
+            self.set_film(fid, {"step": "upload"})
+            poster = os.path.join(out, "poster.jpg")
+            still = os.path.join(out, "stills", "still1.jpg")
+            if not os.path.isfile(poster) and not pipeline.to_jpeg(still, poster, 1280):
+                poster = None
+            self.sb.upload(fid + "/film.mp4", film, "video/mp4")
+            if poster:
+                self.sb.upload(fid + "/poster.jpg", poster, "image/jpeg")
+            plan = state.get("plan") or {}
+            self.set_film(fid, {"status": "done", "step": None, "title": (plan.get("title") or "")[:120] or None,
+                                "tone": plan.get("tone") if plan.get("tone") in pipeline.TONES else None,
+                                "seconds": plan.get("seconds"), "video_path": fid + "/film.mp4",
+                                "poster_path": fid + "/poster.jpg" if poster else None, "finished_at": now_iso()})
+            self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": None})
+            log("film %s: done, %.2f CNY" % (fid, state.get("total_cny") or 0))
+        except Gone:
+            log("film %s: its dream was deleted, stopped" % fid)
+        except Exception as e:  # noqa: BLE001  (any failure: mark it, keep the worker running)
+            msg = "%s: %s" % (type(e).__name__, e)
+            log("film %s: FAILED %s" % (fid, msg))
+            try:
+                self.sb.patch("dream_films", "id=eq." + fid, {"status": "failed"})
+                self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": msg[:1000]})
+            except Exception as e2:  # noqa: BLE001
+                log("could not mark the film failed: %s" % e2)
+
+    def sweep(self):
+        """Delete stored films whose dream was deleted (at most once an hour)."""
+        if time.time() - self.last_sweep < 3600:
+            return
+        self.last_sweep = time.time()
+        folders = [x["name"] for x in self.sb.list_folders() if x.get("id") is None and x.get("name")]
+        if not folders:
+            return
+        known = set()
+        for i in range(0, len(folders), 100):
+            rows = self.sb.get("dream_films", "select=id&id=in.(%s)" % ",".join(folders[i:i + 100])) or []
+            known.update(r["id"] for r in rows)
+        gone = [f for f in folders if f not in known]
+        if gone:
+            self.sb.remove([f + "/film.mp4" for f in gone] + [f + "/poster.jpg" for f in gone])
+            log("removed %d film(s) whose dream was deleted" % len(gone))
+
+    def loop(self, once=False, poll=20):
+        self.release_own_locks()
+        while True:
+            s = self.settings()
+            if not s.get("films_open"):
+                self.seen("films are closed (film_settings.films_open = false)")
+                if once:
+                    log("films are closed: nothing to do")
+                    return
+                time.sleep(60)
+                continue
+            spent = self.spent_24h()
+            if spent + self.max_cny > self.daily_cap:
+                self.seen("daily cap: %.2f CNY spent in 24 h, cap %.2f" % (spent, self.daily_cap))
+                log("daily cap reached: %.2f CNY in the last 24 h + %.2f for a film > %.2f. Waiting." % (spent, self.max_cny, self.daily_cap))
+                if once:
+                    return
+                time.sleep(300)
+                continue
+            self.seen("ready, %.2f CNY spent in 24 h" % spent)
+            try:
+                self.sweep()
+            except Exception as e:  # noqa: BLE001
+                log("sweep skipped: %s" % e)
+            job = self.claim()
+            if job:
+                self.make_film(job)
+                if once:
+                    return
+                continue
+            if once:
+                log("no film in line")
+                return
+            time.sleep(poll)
+
+
+def status(sb):
+    w = Worker(sb, "", 0, 0, "status")
+    s = w.settings()
+    q, r = w.queue()
+    print("films_open: %s   daily_limit: %s   per_user_daily_limit: %s" % (s.get("films_open"), s.get("daily_limit"), s.get("per_user_daily_limit")))
+    print("worker last seen: %s (%s)" % (s.get("worker_seen_at"), s.get("worker_note")))
+    print("films in line: %d   being made: %d   costs in the last 24 h: %.2f CNY" % (q, r, w.spent_24h()))
+    print("Nothing was called. Start the worker with --live --daily-cap-cny N (paid) or test it with --fake --once.")
+
+
+def main(argv):
+    env = dict(read_env_file(arg(argv, "--env", DEFAULT_ENV)))
+    for k in ("SUPABASE_URL", "SUPABASE_SECRET_KEY"):
+        if os.environ.get(k):
+            env[k] = os.environ[k]
+    url, key = env.get("SUPABASE_URL"), env.get("SUPABASE_SECRET_KEY") or env.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not url or not key:
+        sys.exit("Put SUPABASE_URL and SUPABASE_SECRET_KEY in %s (chmod 600)." % arg(argv, "--env", DEFAULT_ENV))
+    sb = Supabase(url, key)
+    live, fake = "--live" in argv, "--fake" in argv
+    if not live and not fake:
+        status(sb)
+        return 0
+    if live and fake:
+        sys.exit("Pick one: --live or --fake.")
+    import shutil
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg is missing. On the Mac: brew install ffmpeg")
+    work = os.path.abspath(os.path.expanduser(arg(argv, "--work", os.path.join(HERE, "out"))))
+    os.makedirs(work, exist_ok=True)
+    max_cny = float(arg(argv, "--max-cny", "7.8"))
+    daily_cap = float(arg(argv, "--daily-cap-cny", "40"))
+    name = arg(argv, "--name", socket.gethostname().split(".")[0] + "-film-worker")
+    if fake:
+        if not (url.startswith("http://127.0.0.1") or url.startswith("http://localhost")) and "--allow-remote" not in argv:
+            sys.exit("--fake writes test films, so it only runs against a local Supabase (add --allow-remote to force).")
+        install_fakes()
+    else:
+        ms = os.path.expanduser(os.environ.get("DASHSCOPE_KEY_FILE", DEFAULT_MS_KEY))
+        if not os.path.isfile(ms):
+            sys.exit("No Model Studio key at %s. Save a normal pay-as-you-go key (sk-...) there, chmod 600." % ms)
+        with open(ms) as f:
+            if f.read().strip().startswith("sk-sp-"):
+                sys.exit("%s holds a Token Plan key (sk-sp-). Its rules don't allow app backends: use a normal key." % ms)
+        os.environ["DASHSCOPE_KEY_FILE"] = ms
+        if not os.path.isfile(os.path.expanduser(os.environ.get("GEMINI_KEY_FILE", "~/.config/gemini/key"))):
+            sys.exit("No Gemini key at ~/.config/gemini/key.")
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+    log("film worker %s: %s, cap %.2f CNY per film, %.2f CNY per 24 h, work folder %s"
+        % (name, "FAKE (no AI calls)" if fake else "LIVE (paid AI calls)", max_cny, daily_cap, work))
+    Worker(sb, work, max_cny, daily_cap, name, fake=fake).loop(once="--once" in argv, poll=float(arg(argv, "--poll", "20")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

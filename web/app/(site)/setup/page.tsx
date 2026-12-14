@@ -64,6 +64,27 @@ export default async function SetupPage() {
       : { state: 'wait', title: `Sample dreams in the database: ${samples} of 1,000`, detail: signedIn && tablesOk && secretKey() ? 'Press the button below once.' : 'Needs the database, the secret key and your account first.' };
   checks.push(sampleCheck);
 
+  // Dream films (phase 3): the table, the film worker on the Mac Studio, and the owner's switch.
+  if (hasSupabase && tablesOk) {
+    const supabase = await createClient();
+    const { data: fs, error: fsError } = await supabase.from('film_settings').select('films_open,worker_seen_at,worker_note').maybeSingle();
+    if (fsError || !fs) {
+      checks.push({ state: 'wait', title: 'Dream films are not set up yet', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261213000000_dream_films.sql</code> and press Run.</> });
+    } else {
+      const seenMin = fs.worker_seen_at ? Math.round((Date.now() - Date.parse(fs.worker_seen_at)) / 60000) : null;
+      checks.push(
+        seenMin !== null && seenMin <= 10
+          ? { state: 'yes', title: 'The film worker is running', detail: <>Last check-in {seenMin} min ago: {fs.worker_note}</> }
+          : { state: 'wait', title: seenMin === null ? 'The film worker has never checked in' : `The film worker last checked in ${seenMin} min ago`, detail: <>Start it on the computer that holds the AI keys: see <code>dreamclip/worker/README.md</code>.</> }
+      );
+      checks.push(
+        fs.films_open
+          ? { state: 'yes', title: 'Dream films are open', detail: 'People can spend a dream credit to make a film. Each film costs you about 7.7 CNY in AI calls.' }
+          : { state: 'wait', title: 'Dream films are closed', detail: <>When the worker runs and you are ready to pay for AI calls (about 7.7 CNY per film), open Supabase, Table Editor, <code>film_settings</code>, and set <code>films_open</code> to true.</> }
+      );
+    }
+  }
+
   return (
     <main className="site wide">
       <a className="brand" href="/">One World, <b>One Dream</b></a>

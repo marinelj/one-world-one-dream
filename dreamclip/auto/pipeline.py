@@ -47,8 +47,11 @@ DIRECTOR_SYSTEM = """You are the director of a short dream film. You turn one pe
 
 Storyboard rules
 1. Follow the dream, in its order. Every event, place, person, animal, object, colour and feeling the dreamer wrote appears on screen, in the order they wrote it. Do not add new events, characters or plot. Add only what a camera needs: light, weather, textures, the look of a place the dream names but does not describe.
+1a. Where: when the message says where the dreamer lives and the dream does not say where it happens, the places, streets, buildings, people and clothes look like ordinary everyday ones there, not like a postcard. When the dream names a place, show that place.
 2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the whole dream, nothing skipped, nothing repeated. Lines that are not part of the dream itself ("Last night I had this dream", "This is the 7th time") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
 3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Their hands may appear when they touch, hold or reach for something.
+3a. Chases: when someone or something chases the dreamer, show it the way a person running away sees it: the view looks back over the shoulder at the pursuer behind, then turns ahead to where they run. A still or clip that starts a chase looks back over the shoulder; the pursuer is never in front, facing the camera.
+3b. Felt, not seen: when the dream says the dreamer felt, sensed or knew that someone or something was there, but not that they saw it, keep it at the edge of the view: a dark blur, a shadow or an out-of-focus shape at the side of the frame, never clear and never in the centre. Show it clearly only if the dream says the dreamer saw it.
 4. Dream logic: when the dream changes place or time without explanation, change it on screen the same way. Do not invent a journey between places.
 5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
 6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
@@ -140,6 +143,17 @@ def parse_json(text):
 
 def r2(x):
     return round(x + 1e-9, 2)
+
+
+def to_jpeg(src, dest, max_px=None):
+    """Convert (and optionally shrink) an image to JPEG with sips (macOS) or ffmpeg. Returns True when dest exists."""
+    if shutil.which("sips"):
+        args = ["sips"] + (["-Z", str(max_px)] if max_px else []) + ["-s", "format", "jpeg", src, "--out", dest]
+        subprocess.run(args, capture_output=True)
+    elif shutil.which("ffmpeg"):
+        vf = ["-vf", "scale='min(%d,iw)':-2" % max_px] if max_px else []
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src] + vf + ["-q:v", "3", dest], capture_output=True)
+    return os.path.isfile(dest)
 
 
 # ---------- the plan the director must return ----------
@@ -256,10 +270,16 @@ def estimate():
 
 
 # ---------- step 1: director ----------
-def run_director(dream, out, ledger, log=print):
+def director_message(dream, place=None):
+    """The director's user message: where the dreamer lives (rule 1a), the dream, the length."""
+    where = "The dreamer lives in %s.\n" % place.strip() if place and place.strip() else ""
+    return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (where, dream.strip(), SECONDS)
+
+
+def run_director(dream, out, ledger, log=print, place=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
-    user = "Dream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (dream.strip(), SECONDS)
+    user = director_message(dream, place)
     in_tokens_guess = (len(system) + len(user)) // 3
     worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + (QWEN_MAX_TOKENS + QWEN_THINK_BUDGET) * QWEN_OUT_CNY_PER_M) / 1e6)
     body = {"model": QWEN_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -374,9 +394,7 @@ def run_stills(plan, out, ledger, state, save, log=print):
         if "png" in imgs[-1].get("mime_type", ""):
             png = path[:-4] + ".png"
             write_bytes(png, raw)
-            if shutil.which("sips"):
-                subprocess.run(["sips", "-s", "format", "jpeg", png, "--out", path], capture_output=True)
-            if not os.path.isfile(path):
+            if not to_jpeg(png, path):
                 write_bytes(path, raw)  # HappyWan reads the bytes, the name doesn't matter
         else:
             write_bytes(path, raw)
@@ -389,7 +407,7 @@ def run_stills(plan, out, ledger, state, save, log=print):
 
 
 # ---------- step 3: clips ----------
-def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60):
+def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60, retry_failed=False):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     base = os.environ.get("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com").rstrip("/")
     if key.startswith("sk-sp-") and "DASHSCOPE_BASE_URL" not in os.environ:
@@ -397,6 +415,13 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
     auth = {"Authorization": "Bearer " + key}
     os.makedirs(os.path.join(out, "clips"), exist_ok=True)
     tasks = state.setdefault("clip_tasks", {})
+    results = state.setdefault("clip_results", {})
+    if retry_failed:
+        # A failed HappyWan task is not billed, so it can be made again. Finished and running tasks are kept.
+        for cid in [cid for cid, r in results.items() if r.get("status") in DONE and r.get("status") != "SUCCEEDED"]:
+            log("clips: %s failed before (%s), making it again" % (cid, results[cid].get("message") or results[cid].get("status")))
+            state.setdefault("clip_failures", []).append(dict(results.pop(cid), task=tasks.pop(cid, None)))
+        save()
     todo = [c for c in plan["clips"] if c["id"] not in tasks]
     new_secs = sum(c["duration"] for c in todo)
     if todo:
@@ -404,12 +429,10 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
     header = clip_header(plan)
 
     def data_uri(still_id):
-        # The clip is 480P, so a 1920 px copy is plenty and keeps the request small (sips is built into macOS).
+        # The clip is 480P, so a 1920 px copy is plenty and keeps the request small.
         p = os.path.join(out, "stills", still_id + ".jpg")
         small = os.path.join(out, "stills", still_id + "-1920.jpg")
-        if not os.path.isfile(small) and shutil.which("sips"):
-            subprocess.run(["sips", "-Z", "1920", "-s", "format", "jpeg", p, "--out", small], capture_output=True)
-        if os.path.isfile(small):
+        if os.path.isfile(small) or to_jpeg(p, small, 1920):
             p = small
         return "data:image/jpeg;base64," + base64.b64encode(read_bytes(p)).decode()
 
@@ -433,7 +456,6 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
         save()  # saved at once: a re-run must never create the same clip again
         log("clips: %s created (%d s, %s), task %s" % (c["id"], c["duration"], "first+last frame" if c["last_still"] else "first frame", tid))
 
-    results = state.setdefault("clip_results", {})
     pending = [cid for cid in tasks if results.get(cid, {}).get("status") not in DONE]
     t0 = time.time()
     while pending:
@@ -488,7 +510,8 @@ def run_join(plan, out, name, log=print):
 
 
 # ---------- the whole run ----------
-def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join")):
+def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join"), place=None, retry_failed=False):
+    """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again."""
     out = os.path.join(root, name)
     os.makedirs(out, exist_ok=True)
     sp = os.path.join(out, "state.json")
@@ -497,6 +520,8 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
             state = json.load(f)
     else:
         state = {"dream": dream, "name": name}
+    if place and not state.get("place"):
+        state["place"] = place
     if state.get("dream") and state["dream"].strip() != dream.strip():
         raise PipelineError("%s holds a different dream; pick another --name" % out)
     ledger = Ledger(state, cap)
@@ -509,7 +534,7 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
     try:
         if "director" in steps:
             if "plan" not in state:
-                state["plan"] = run_director(dream, out, ledger, log)
+                state["plan"] = run_director(dream, out, ledger, log, place=state.get("place"))
                 save()
                 with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
                     json.dump(state["plan"], f, indent=1, ensure_ascii=False)
@@ -519,7 +544,7 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
         if plan and "stills" in steps:
             run_stills(plan, out, ledger, state, save, log)
         if plan and "clips" in steps:
-            run_clips(plan, out, ledger, state, save, log)
+            run_clips(plan, out, ledger, state, save, log, retry_failed=retry_failed)
         if plan and "join" in steps and len(state.get("clip_results", {})) == N_STILLS:
             state["film"] = run_join(plan, out, name, log)
     finally:

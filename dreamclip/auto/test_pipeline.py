@@ -22,6 +22,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     log = []
     qwen_reject_json_mode = False
     clip_file = None
+    fail_tasks = set()
 
     def log_message(self, *a):
         pass
@@ -62,6 +63,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
             tid = self.path.rsplit("/", 1)[1]
             n = int(tid[1:])
             dur = [c for k, c in Fake.log if k == "clip"][n - 1]["parameters"]["duration"]
+            if tid in Fake.fail_tasks:
+                return self._send(200, {"output": {"task_status": "FAILED", "message": "fake failure"}})
             return self._send(200, {"output": {"task_status": "SUCCEEDED", "video_url": "http://127.0.0.1:%d/v/%s.mp4" % (PORT, tid)},
                                     "usage": {"output_video_duration": dur, "SR": 480}})
         if self.path.startswith("/v/"):
@@ -136,6 +139,7 @@ class Run(unittest.TestCase):
     def setUp(self):
         Fake.log.clear()
         Fake.qwen_reject_json_mode = False
+        Fake.fail_tasks = set()
         self.root = tempfile.mkdtemp(dir=TMP)
 
     def kinds(self):
@@ -176,6 +180,31 @@ class Run(unittest.TestCase):
         pipeline.run(DREAM, "fb", self.root, 7.8, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen-400", "qwen"])
         self.assertNotIn("response_format", Fake.log[1][1])
+
+    def test_director_gets_place_and_rules(self):
+        pipeline.run(DREAM, "place", self.root, 7.8, log=quiet, steps=("director",), place="Havana, Cuba")
+        q = [b for k, b in Fake.log if k == "qwen"][0]
+        system, user = q["messages"][0]["content"], q["messages"][1]["content"]
+        self.assertTrue(user.startswith("The dreamer lives in Havana, Cuba.\nDream:"))
+        self.assertIn("over the shoulder", system)        # rule 3a: chases look back
+        self.assertIn("edge of the view", system)         # rule 3b: felt, not seen
+        self.assertIn("not like a postcard", system)      # rule 1a: the dreamer's place
+        self.assertNotIn("lives in", pipeline.director_message(DREAM))
+
+    def test_failed_clip_is_made_again_only_when_asked(self):
+        Fake.fail_tasks = {"t2"}
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.run(DREAM, "retry", self.root, 7.8, log=quiet)
+        self.assertEqual(self.kinds().count("clip"), 3)
+        n = len(Fake.log)
+        with self.assertRaises(pipeline.PipelineError):    # a plain re-run never makes a clip again
+            pipeline.run(DREAM, "retry", self.root, 7.8, log=quiet)
+        self.assertEqual([k for k, _ in Fake.log[n:]], [])
+        st = pipeline.run(DREAM, "retry", self.root, 7.8, log=quiet, retry_failed=True)
+        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])  # only the failed clip, once
+        self.assertEqual(sorted(r["status"] for r in st["clip_results"].values()), ["SUCCEEDED"] * 3)
+        self.assertEqual(len(st["clip_failures"]), 1)
+        self.assertLessEqual(st["total_cny"], 7.8)
 
     def test_other_dream_in_same_folder_is_refused(self):
         pipeline.run(DREAM, "same", self.root, 7.8, log=quiet, steps=("director",))

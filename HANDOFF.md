@@ -1,4 +1,8 @@
-# OneDream handoff (2026-12-12)
+# OneDream handoff (2026-12-12, updated 2026-12-13)
+
+> **2026-12-13:** the dream-clip pipeline is locked (`dreamclip/auto/`, PR #3) and wired into the website as
+> **dream films** (`dreamclip/worker/` + `supabase/migrations/20261213000000_dream_films.sql`). The owner's own steps
+> (accounts, keys, domain, turning films on) are in [`docs/OWNER-STEPS.md`](docs/OWNER-STEPS.md).
 
 Written by Claude for Antigravity (agy) on the Mac Studio. Claude is away for a while, so you
 [take over](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#134-take-over-the-task-decoupled-agent--engineering-handoff)
@@ -36,7 +40,9 @@ Their branches (`agy/banana-shots`, `agy/i2v-test`) are merged. You can leave th
 2. **Keys never go in git, chat, logs, notes or commit messages.** Scripts read them from files on the Mac Studio:
    | Key | File | Notes |
    |---|---|---|
-   | Model Studio (Beijing) | `~/.config/dashscope/key` | Normal `sk-` key, so it bills pay-as-you-go on `dashscope.aliyuncs.com`, no workspace id. Reuse it, don't ask again. |
+   | Model Studio (Beijing) | `~/.config/dashscope/key` | For `make_dream.py` by hand. On 2026-12-13 the user saved a Token Plan key (`sk-sp-`) here: Token Plan rules forbid scripts and app backends, so ask for a normal `sk-` key before a paid run. |
+   | Model Studio for the website | `~/.config/onedream/dashscope-key` | Normal `sk-` key used by the film worker. The worker refuses `sk-sp-`. |
+   | Supabase (film worker) | `~/.config/onedream/worker.env` | `SUPABASE_URL` and `SUPABASE_SECRET_KEY` |
    | Gemini API | `~/.config/gemini/key` | Billing is on (paid tier). |
    | fal | `~/.config/fal/key` | **Not saved yet.** T1 and T6 wait for it. |
    If a key ever leaks, tell the user at once so they can
@@ -64,6 +70,9 @@ Their branches (`agy/banana-shots`, `agy/i2v-test`) are merged. You can leave th
 | `assets/` | Your T2 trees, T4 props, T5 effects, cliff and masked-street assets, previews | see `ANTIGRAVITY.md` |
 | `web/`, `supabase/` | **The real website, phase 1**: Next.js 16.5 + Supabase (PR #1). Setup steps in `web/README.md` | `cd web && npm ci && npm run dev`; `npm run test:db`; `node tests/e2e.cjs` (local Supabase: `tests/local-supabase/start.sh`, needs Docker) |
 | `dreamclip/` | Dream text → Claude storyboard → HappyWan video. Paid steps need `--yes` | `cd dreamclip && npm ci && npm test` (offline fakes) |
+| `dreamclip/auto/` | **The locked pipeline**: Qwen4-Max director → Nano Banana 3 stills → HappyWan first/last-frame clips → join, cost cap, resume | `python3 dreamclip/auto/make_dream.py --dream-file f` (dry run); `python3 -m unittest test_pipeline` |
+| `dreamclip/worker/` | **Film worker**: makes the films people ask for on the website with the pipeline above; uploads to Supabase Storage | `python3 worker.py` (status), `--fake --once` (local test), `install-mac.sh` (live, launchd). See its README |
+| `docs/OWNER-STEPS.md` | The owner's own to-do list (accounts, keys, domain, turning films on, decisions) | |
 | `dreamclip/clips/` | The 3 paid clips (cliff-wave 720P, grandmother-flying 720P, masked-street 480P), prompts, frame sheets | |
 | `dreamclip/i2v/` | HappyWan first-frame test: Nano Banana 3 stills as start frames. `out/` = the 3 billed segments, `results/` = joined clip + old-vs-new side-by-side | `python3 dreamclip/i2v/run_i2v.py` (dry run; billed run needs `--yes --max-cny N`) |
 | `banana/` | Nano Banana 3 cliff stills. `out/` = route A (Gemini API, $0.195), `out-agy/` = route B (your image-generator, free) | `python3 banana/make_shots.py --yes` (paid) |
@@ -105,53 +114,41 @@ Only Claude can republish these. Don't try to edit them; change the code in git 
   [gate the video behind a yes](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2190-gate-a-behind-b);
   monthly budget per service, per-visitor daily limits, provider spend limits.
 
-**Open decisions (the user's to make, don't decide them):** Opus 5.5 vs Sonnet 5.5 for storyboards; Beijing vs
-Singapore video region; ethnicity options and minimum age; Inngest vs Temporal; payment provider for the 99 CNY pack;
-whether the product uses Nano Banana start frames before HappyWan (the i2v route).
+- **Pipeline (decided 2026-12-12/13):** Qwen4-Max is the director; Nano Banana 3 stills are the start frames;
+  HappyWan 480P clips; about 7.7 CNY per 20 s film. Locked in PR #3.
+- **Dream films on the site (2026-12-13):** a Supabase queue + a film worker on the Mac Studio for the pilot, instead of
+  Inngest + an MCP server on Fly.io (fewer accounts; the worker can move to a server later). Films start closed until the
+  owner sets `film_settings.films_open`.
 
-## 5. Where things stand (2026-12-12, 14:30 UTC)
+**Open decisions (the user's to make, don't decide them):** Beijing vs Singapore video region; ethnicity options and
+minimum age; payment provider for the 99 CNY pack; Inngest vs Temporal (only if the pilot outgrows the film worker).
+
+## 5. Where things stand (2026-12-13, 12:30 UTC)
 
 | Work | State | Waiting for |
 |---|---|---|
-| Website phase 1 (`web/`) | Built, tested locally, merged (PR #1) | **The user** creates Supabase + Vercel by `web/README.md` "Set it up" (A-D, free, ~20 min) |
-| HappyWan first-frame test | Done 13:53 UTC, 3/3 clips, 6.00 CNY | The user's verdict |
-| Nano Banana 3 cliff stills | Done (route A $0.195, route B free) | The user's verdict |
-| Cliff 3D film (`video3d/`) | Delivered 2026-12-10 | The user's review |
+| Website phase 1 (`web/`) | Built, tested locally, merged (PR #1) | **The user**: `docs/OWNER-STEPS.md` steps 4-9 (Supabase + Vercel, free) |
+| Dream pipeline (`dreamclip/auto/`) | Locked (PR #3). First run: Havana dream, 7.68 CNY. Director rules 1a/3a/3b added 2026-12-13 (place, chase looks back, "felt" at the edge) | Nothing |
+| Dream films on the site | Built and tested locally with a fake worker (no AI): queue, credits, limits, retries, daily cap, private storage, player | **The user**: OWNER-STEPS steps 1-3, 5-6, 15-17; the first real film is their yes (`films_open`) |
+| Domain for China, email | Not started | **The user**: OWNER-STEPS steps 10-14 |
 | T1 textures, T6 nightly dream objects | Not started | [Blocked on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#137-blocked-on-x-vs-hit-a-wall--hit-a-snag) the fal key in `~/.config/fal/key` |
 | T3 people | Not started | fal key + the user's go |
 
-What the first-frame test showed: the new clip is sharper and richer even at 480P, it follows "hands only"
-(the old clip showed legs and feet), and it matches the approved stills. Weak points: stiff motion, "the ground
-gives way" is only a few rocks (the old clip had a big slab break), the fall barely moves from 7 to 11 s, and the
-wake-up is dark in both.
-
 ## 6. Next steps, in order
 
-1. **Help the user set up the website** (free). Walk them through `web/README.md` A-D, then check: sign up,
-   write a dream, see it on the globe, `/setup` loads the 1,000 sample dreams. Two known traps: the default Supabase
-   email sends only about 2 mails an hour (set up custom SMTP before inviting friends), and `.vercel.app` may be
-   blocked in mainland China (a custom domain helps).
-2. **Fix the motion in the first-frame clip, only after a yes.** Idea: first + last frame for seg1 (`last_frame` =
-   the `shot2-fall` still, so the cliff really breaks), plus stronger motion words in seg1 and seg2.
-   Cost to tell the user first: the whole 20 s again = **6.00 CNY**; seg1 only (7 s) = **2.10 CNY**.
-   `dreamclip/i2v/run_i2v.py` needs two small changes: send `last_frame` (first + last frame is allowed together;
-   it can't be mixed with `reference_image`), and an `--out` option, because it never resubmits a segment that is
-   already in `out/tasks.json`. Write the new run to a new folder so the old run stays.
-3. **Phase 2, Similar Dream (~1 week).** New Supabase migration with a pgvector column; embedding step for new
-   dreams; a one-time run to embed the 1,000 sample dreams (~300,000 tokens, inside Voyage's free 200 M tokens,
-   but it still needs a Voyage key and the user's yes); Similar Dream search that can
-   [fall back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) `js/match.js`;
-   first recommendations query. Done when the user agrees the neighbours make sense for 10 test dreams.
-4. **Phase 3, the pipeline (~2 weeks).** MCP server on Fly.io (storyboard, video, game services); Inngest workflow
-   with retries and `step.waitForEvent` for the video yes; budget + `cost_ledger`; R2 video storage; Langfuse;
-   spend credits with `spend_dream_credit(dream_id)`. It needs a Claude API key from console.anthropic.com (billed
-   apart from the claude.ai plan). The first end-to-end dream costs about $0.17 (Claude) + 6 CNY (video): yes first.
-5. **Phase 4, quality and launch prep (~2 weeks).** Quality checks; 20 test dreams with cliff, grandmother and
-   masked-street as [ground truth](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2141-ground-truth);
-   privacy policy, delete-account job, minimum age; Vercel Pro, Supabase Pro and a domain (paid: yes first). Then
-   [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project)
+1. **Help the user through `docs/OWNER-STEPS.md`** (free until step 17). Then check on the real site: sign up, write
+   a dream, `/setup` green, samples loaded, the film worker checks in.
+2. **First real dream film, only after the user sets `films_open`** (that is their yes, about 7.7 CNY). Watch
+   `~/Library/Logs/onedream-film-worker.log` and the `cost_ledger` table; report the cost.
+3. **Phase 2, Similar Dream (~1 week).** New migration with a pgvector column; embeddings for new dreams; a one-time run
+   for the 1,000 samples (needs a key and the user's yes); search that can
+   [fall back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) `js/match.js`.
+   Model Studio's text embeddings would reuse the same key (cheaper set-up than Voyage); that is the user's choice.
+4. **Launch prep:** delete-my-account button, privacy policy draft (dream text goes to Alibaba Cloud and Google when a
+   film is made), minimum age, payments once the user picks a provider, Vercel Pro and Supabase Pro (paid: yes first).
+   Then [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project)
    with about 10 friends.
-6. **Assets when the fal key is saved:** T1 textures, then T6 nightly dream objects (see `ANTIGRAVITY.md`;
+5. **Assets when the fal key is saved:** T1 textures, then T6 nightly dream objects (see `ANTIGRAVITY.md`;
    cost notice first, e.g. ~$3 for T1).
 
 ## 7. How to report back

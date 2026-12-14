@@ -1,6 +1,6 @@
 // Tiny stand-in for the Supabase API gateway, for local tests only.
 import http from 'node:http';
-const routes = [['/auth/v1', 9999], ['/rest/v1', 3001]];
+const routes = [['/auth/v1', 9999], ['/rest/v1', 3001], ['/storage/v1', 5000]];
 http.createServer((req, res) => {
   const cors = { 'access-control-allow-origin': req.headers.origin || '*', 'access-control-allow-credentials': 'true', 'access-control-allow-headers': req.headers['access-control-request-headers'] || '*', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'access-control-expose-headers': 'content-range, x-supabase-api-version' };
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }

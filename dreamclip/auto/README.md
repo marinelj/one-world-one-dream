@@ -17,6 +17,13 @@ python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 7.8  # the p
 python3 -m unittest -v test_pipeline                                     # offline tests (fake APIs, no keys)
 ```
 
+Options: `--place "Havana, Cuba"` tells the director where the dreamer lives (rule 1a: when the dream names no place,
+the streets and houses look like ordinary ones there). `--retry-failed` makes clips again that HappyWan failed
+(failed tasks are not billed). The website uses the same pipeline through the film worker (`../worker/`).
+
+Director rules added on 2026-12-13, after the Havana run: 1a (the dreamer's place), 3a (a chase looks back over the
+shoulder at the pursuer) and 3b (what the dreamer only *felt* stays a blur at the edge of the view).
+
 - **Cost (list price):** director ~0.1 CNY, stills ~1.5 CNY (3 x ~$0.068), clips 6.00 CNY (20 s x 0.30). About 7.6 CNY.
 - **Cap:** before each paid step, spent + this step's worst case + the planned cost of the later steps must stay under
   `--max-cny`, or the run stops before that step.
@@ -24,4 +31,6 @@ python3 -m unittest -v test_pipeline                                     # offli
   is created. Running the same command again continues and never pays for a step twice.
 - **Keys:** `~/.config/dashscope/key` (Qwen4-Max and HappyWan) and `~/.config/gemini/key` (Nano Banana 3). They are
   read from the files only, never printed, and never put on a command line.
+  A Token Plan key (`sk-sp-...`) is for interactive coding tools only (its rules forbid automated scripts and app
+  backends), so use a normal pay-as-you-go `sk-` key here.
 - `out/` is gitignored. Use `git add -f` for results the user should see.

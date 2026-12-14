@@ -18,6 +18,25 @@ export type Account = {
   occupation: string;
 };
 
+export type Film = {
+  id: string;
+  dreamId: string;
+  userId: string;
+  status: 'queued' | 'running' | 'done' | 'failed';
+  step: string | null;
+  tries: number;
+  title: string | null;
+  tone: string | null;
+  seconds: number | null;
+  videoPath: string | null;
+  posterPath: string | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+};
+
+export type FilmSettings = { open: boolean; perUserDailyLimit: number; workerSeenAt: string | null };
+
 type GameState = {
   mode: string;
   uid: string | null;
@@ -29,6 +48,8 @@ type GameState = {
   comments: Row[];
   messages: Row[];
   links: Row[];
+  films: Film[];
+  filmSettings: FilmSettings | null;
 };
 
 type StoreApi = Record<string, unknown>;
@@ -39,6 +60,8 @@ const DREAM_COLUMNS =
 const TABLES = ['dreams', 'likes', 'comments', 'messages', 'links'] as const;
 type Table = (typeof TABLES)[number];
 const DRAFT_KEY = 'owod.draft';
+const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,seconds,video_path,poster_path,created_at,updated_at,finished_at';
+const FILM_BUCKET = 'films';
 
 /** An error the game can show as it is (the game reads `userMessage`). */
 class SiteError extends Error {
@@ -51,9 +74,20 @@ class SiteError extends Error {
   }
 }
 
+const FILM_ERRORS: Record<string, string> = {
+  films_closed: 'Dream films are not open yet. Please come back soon.',
+  no_dream_credits: 'You have no dream videos left. Packs of 10 for 99 CNY open soon.',
+  films_user_limit: 'You have made as many films as you can today. Please try again tomorrow.',
+  films_busy: 'Many dream films are being made today. Please try again tomorrow.',
+  film_gave_up: 'This film did not work after 3 tries. We are looking into it.',
+  not_your_dream: 'Only the dreamer can make a film of this dream.'
+};
+
 function explain(e: PostgrestError | null): never | void {
   if (!e) return;
   const hint = e.hint || '';
+  const film = FILM_ERRORS[hint];
+  if (film) throw new SiteError(hint, film);
   if (hint === 'consent_required') throw new SiteError(hint, 'Please tick the consent box before saving a dream.');
   if (hint === 'sign_in' || e.code === 'PGRST301' || e.code === 'PGRST303') throw new SiteError('sign_in', 'Please sign in again.');
   if (e.code === '42501') throw new SiteError('not_allowed', 'You cannot do that on this dream (it may be private now).');
@@ -64,6 +98,23 @@ function explain(e: PostgrestError | null): never | void {
   if (e.code === '23514') throw new SiteError('invalid', 'That is too short or too long. Please check the text.');
   throw new SiteError(e.code || 'error', 'That did not save. Please try again.');
 }
+
+const toFilm = (r: Row): Film => ({
+  id: r.id as string,
+  dreamId: r.dream_id as string,
+  userId: r.user_id as string,
+  status: r.status as Film['status'],
+  step: (r.step as string) || null,
+  tries: (r.tries as number) || 0,
+  title: (r.title as string) || null,
+  tone: (r.tone as string) || null,
+  seconds: (r.seconds as number) || null,
+  videoPath: (r.video_path as string) || null,
+  posterPath: (r.poster_path as string) || null,
+  createdAt: r.created_at as string,
+  updatedAt: r.updated_at as string,
+  finishedAt: (r.finished_at as string) || null
+});
 
 const toDream = (r: Row): GameDream => ({
   id: r.id as string,
@@ -99,6 +150,8 @@ export function makeSiteBridge(sb: SupabaseClient) {
   let state: GameState | null = null;
   let emit: () => void = () => {};
   const likeTotals = new Map<string, number>();
+  const signed = new Map<string, { url: string; until: number }>();
+  let filmTimer: ReturnType<typeof setTimeout> | undefined;
 
   function loginUrl(next = '/') {
     return '/login?next=' + encodeURIComponent(next);
@@ -171,6 +224,29 @@ export function makeSiteBridge(sb: SupabaseClient) {
     }
   }
 
+  /** Films and the film settings. While one of your films is being made, look again every 15 seconds. */
+  async function loadFilms() {
+    if (!state) return;
+    const s = state;
+    const [films, set] = await Promise.all([
+      sb.from('dream_films').select(FILM_COLUMNS).order('created_at', { ascending: false }).limit(2000),
+      sb.from('film_settings').select('films_open,per_user_daily_limit,worker_seen_at').maybeSingle()
+    ]);
+    if (!films.error) s.films = (films.data || []).map(toFilm);
+    s.filmSettings = set.data
+      ? { open: Boolean(set.data.films_open), perUserDailyLimit: set.data.per_user_daily_limit, workerSeenAt: set.data.worker_seen_at }
+      : null;
+    clearTimeout(filmTimer);
+    const busy = s.account && s.films.some(f => f.userId === s.account!.id && (f.status === 'queued' || f.status === 'running'));
+    if (busy) filmTimer = setTimeout(() => refreshFilms(), 15000);
+  }
+
+  async function refreshFilms(withAccount = false) {
+    await loadFilms().catch(e => console.warn('OneDream: could not load films', e));
+    if (withAccount && state) state.account = await loadAccount();
+    emit();
+  }
+
   async function refresh(...tables: Table[]) {
     await Promise.all(tables.map(t => load(t).catch(e => console.warn('OneDream: could not load ' + t, e))));
     emit();
@@ -195,6 +271,8 @@ export function makeSiteBridge(sb: SupabaseClient) {
     s.mode = 'site';
     s.canWrite = true;
     for (const t of TABLES) s[t] = [];
+    s.films = [];
+    s.filmSettings = null;
     s.account = await loadAccount();
     s.uid = s.account ? s.account.id : 'guest';
     s.nick = s.account ? s.account.name : 'Guest';
@@ -249,7 +327,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
         me();
         const { error } = await sb.from('dreams').delete().eq('id', id);
         explain(error);
-        await refresh('dreams', 'comments', 'links', 'likes');
+        await Promise.all([refresh('dreams', 'comments', 'links', 'likes'), refreshFilms()]);
       },
       async toggleLike(dreamId: string) {
         const a = me();
@@ -290,6 +368,30 @@ export function makeSiteBridge(sb: SupabaseClient) {
         explain(error);
         await refreshAccount();
       },
+      /** Make a dream into a film: spends 1 dream credit the first time; a failed film is tried again for free. */
+      async requestFilm(dreamId: string) {
+        me();
+        const { error } = await sb.rpc('request_dream_film', { p_dream_id: dreamId });
+        explain(error);
+        await refreshFilms(true);
+      },
+      /** Signed links (1 hour) to watch a finished film and see its poster. */
+      async filmUrls(f: Film) {
+        const out: { video: string | null; poster: string | null } = { video: null, poster: null };
+        for (const [k, p] of [['video', f.videoPath], ['poster', f.posterPath]] as const) {
+          if (!p) continue;
+          const hit = signed.get(p);
+          if (hit && hit.until > Date.now()) {
+            out[k] = hit.url;
+            continue;
+          }
+          const { data, error } = await sb.storage.from(FILM_BUCKET).createSignedUrl(p, 3600);
+          if (error || !data) continue;
+          signed.set(p, { url: data.signedUrl, until: Date.now() + 50 * 60000 });
+          out[k] = data.signedUrl;
+        }
+        return out;
+      },
       async saveProfile(p: { birthYear?: number | null; gender?: string; occupation?: string }) {
         const a = me();
         const { error } = await sb
@@ -301,15 +403,33 @@ export function makeSiteBridge(sb: SupabaseClient) {
       }
     });
 
-    await refresh(...TABLES);
+    await Promise.all([refresh(...TABLES), refreshFilms()]);
     onStatus?.('site');
 
     // Live updates from other visitors, plus a slow refresh in case the live link drops.
     const channel = sb.channel('onedream-db');
     for (const t of TABLES) channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => later(t));
+    let filmLater: ReturnType<typeof setTimeout> | undefined;
+    const filmsChanged = () => {
+      clearTimeout(filmLater);
+      filmLater = setTimeout(() => refreshFilms(true), 400);
+    };
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'dream_films' }, filmsChanged);
+    // The worker checks in every few minutes; only a change of open/closed needs a new picture.
+    channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'film_settings' }, p => {
+      const n = p.new as Row;
+      if (!state || !n) return;
+      const open = Boolean(n.films_open);
+      const changed = !state.filmSettings || state.filmSettings.open !== open;
+      state.filmSettings = { open, perUserDailyLimit: n.per_user_daily_limit as number, workerSeenAt: (n.worker_seen_at as string) || null };
+      if (changed) emit();
+    });
     channel.subscribe();
     setInterval(() => {
-      if (document.visibilityState === 'visible') refresh(...TABLES);
+      if (document.visibilityState === 'visible') {
+        refresh(...TABLES);
+        refreshFilms();
+      }
     }, 120000);
     sb.auth.onAuthStateChange(event => {
       if (event === 'SIGNED_OUT') location.reload();
