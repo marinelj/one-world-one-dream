@@ -1,0 +1,122 @@
+# OneDream learning log
+
+A living record of what this project taught us. The top part is the project summary (good for a CV or a talk).
+The bottom part is a dated log: every time a thread learns something new, it adds an entry there.
+
+## How to add an entry
+
+1. Find the month at the bottom of the log (make a new `### YYYY-MM` heading if it is a new month).
+2. Add one entry per lesson, oldest first, newest last: `#### YYYY-MM-DD: short title`, then three lines:
+   **What happened**, **Lesson**, **Proof** (a PR, a commit, a file or a number).
+3. Keep it short and plain. One lesson per entry, so the log reads [at a single glance](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2153-at-a-single-glance).
+4. If a lesson changes the big picture, also update the summary below (for example a new tool or a new cost).
+5. Never put keys, tokens or private details here.
+
+---
+
+## Project summary (December 2026)
+
+**PROJECT:** OneDream ("One World, One Dream"), Dec 2026.
+A website where people post their dreams and get back a short AI film, plus playable 3D dream scenes.
+Repo: [github.com/marinelj/one-world-one-dream](https://github.com/marinelj/one-world-one-dream)
+
+**ROLE:** Founder / product owner. Directed a team of AI agents (Claude Code threads, Antigravity on a Mac Studio, Codex)
+from idea to a working product.
+
+### What I built
+
+- **Interactive 3D dream game** (Three.js): first-person walk, 360° look-around, scenes rebuilt from dream clips.
+- **Automated dream-to-film pipeline:** text dream -> Qwen4-Max "director" writes the storyboard -> Nano Banana 3 draws
+  3 key stills -> HappyWan image-to-video makes a 20 s clip with sound. About 7.7 CNY per film. Locked and merged to main.
+- **A 3D rendered film of a dream** with Blender + Python.
+- **Website** (Next.js + Supabase): sign-up, dream posting, 1,000 sample dreams, and a film queue with a Mac worker,
+  daily cost caps, and an on/off switch for paid runs.
+
+### What I learned
+
+- **AI video economics:** video is ~78% of the cost; per-second pricing means clip length is the main lever.
+  I break down cost per step before every paid run.
+- **Image-to-video beats text-to-video for control:** drawing the start frames first gave far more consistent shots.
+- **Prompt direction matters:** small storyboard rules (chase seen over the shoulder, "felt" presences kept blurry at
+  the edge, give the dreamer's real city) fixed the biggest visual mistakes for free.
+- **Model choice by cost vs quality:** a cheap model as director (0.11 CNY) was close to a premium one (0.7 CNY),
+  so I kept the cheap one.
+- **API key hygiene and plan rules:** never paste keys in chat; subscription "coding plan" keys can't be used for
+  app backends, so production needs a normal key.
+- **Shipping in China:** .vercel.app is often blocked, so a custom domain and phone tests without VPN are needed;
+  payments (WeChat Pay/Alipay) need a business licence; minors' rules under PIPL.
+- **Managing AI agents:** clear standing rules (state cost and get a yes before paid calls; merge authority),
+  numbered owner to-do lists, PR-based review, and handoffs between agents with a written HANDOFF doc.
+- **Safe automation design:** queue + worker, per-film and per-day spend caps, a feature flag that keeps billing off
+  until I turn it on.
+
+### Tools
+
+Claude Code, Antigravity, Codex, Qwen (Model Studio), Nano Banana 3, HappyWan, Three.js, Blender, Next.js, Supabase,
+Vercel, GitHub.
+
+---
+
+## Log
+
+### 2026-12
+
+#### 2026-12-08: State the cost before every paid call
+- **What happened:** the first dream-to-clip runs used paid video APIs. I set a standing rule for every agent:
+  say what will run and what it costs, then wait for my "yes" before any paid call.
+- **Lesson:** a cost notice before each run keeps spending under my control, even with many agents working at once.
+- **Proof:** commit 270cded ("never make a paid call without a cost confirmation").
+
+#### 2026-12-12: Image-to-video beats text-to-video for control
+- **What happened:** I tested Nano Banana 3 stills as start frames for HappyWan clips (20 s, 6.00 CNY), then a fix
+  that gave clip 1 both a first and a last frame (3.60 CNY).
+- **Lesson:** drawing the key frames first gives much more consistent shots (look, "hands only", scene order) than
+  text alone. First + last frame also makes clean joins between clips. Motion can still be stiff, so motion words matter.
+- **Proof:** `dreamclip/i2v/`, side-by-side videos in project files (`i2vtest/`).
+
+#### 2026-12-12: Hand work between agents with a written doc
+- **What happened:** I gave the project to Antigravity while Claude was away. All branches were merged to main and
+  HANDOFF.md explains rules, folders, status and next steps. I also gave merge authority to the agents.
+- **Lesson:** a handoff works when one written doc holds everything the next agent needs; merge authority removes waiting.
+- **Proof:** PR #2, [HANDOFF.md](../HANDOFF.md).
+
+#### 2026-12-13: Video is most of the cost, and length is the lever
+- **What happened:** the first fully automated film (Havana dream) cost 7.68 CNY: director 0.11, 3 stills 1.57,
+  clips 6.00 (20 s at 0.30 CNY/s).
+- **Lesson:** video is ~78% of the cost and is billed per second, so clip length is the main cost lever
+  (12 s would be ~5.4 CNY instead of ~7.7).
+- **Proof:** PR #3, `dreamclip/auto/`.
+
+#### 2026-12-13: A cheap director model is good enough
+- **What happened:** Qwen4-Max writes the storyboard and all prompts for 0.11 CNY per dream; a premium model was ~0.7 CNY.
+- **Lesson:** pick the model by cost vs quality for each step. The director is a small part of the cost, but at scale
+  the cheap one saves money with almost no quality loss.
+- **Proof:** PR #3 (`dreamclip/auto/pipeline.py`).
+
+#### 2026-12-13: Small storyboard rules fix big visual mistakes
+- **What happened:** reviewing the first automated films, the biggest mistakes were about direction, not the models:
+  how a chase is filmed, how clearly a "felt" presence is shown, and where the dream takes place (the Havana dream
+  flew over a Spanish-looking village).
+- **Lesson:** a few clear rules in the director prompt (chase seen over the shoulder, felt-not-seen things stay blurry
+  at the edge, give the dreamer's real city) fix these for free. No extra model cost.
+- **Proof:** rules 1a, 3a and 3b in `dreamclip/auto/pipeline.py` (tests in `dreamclip/auto/test_pipeline.py`);
+  the film worker passes the dreamer's city and country.
+
+#### 2026-12-13: Key hygiene and plan rules
+- **What happened:** a subscription key (Token Plan, `sk-sp-`) was pasted in chat. Its rules allow only interactive
+  coding tools, not scripts or app backends.
+- **Lesson:** never paste keys in chat (copy, then save with `pbpaste`); reset a leaked key; production needs a normal
+  pay-as-you-go key with a spending alert. The film worker now refuses `sk-sp-` keys.
+- **Proof:** [OWNER-STEPS.md](OWNER-STEPS.md) steps 1-3, `dreamclip/worker/worker.py`.
+
+#### 2026-12-13: Shipping a website in China
+- **What happened:** planning the launch for users in mainland China.
+- **Lesson:** `.vercel.app` is often blocked, so use your own domain and test on phones without a VPN.
+  WeChat Pay and Alipay need a business licence. Under PIPL, data of children under 14 needs a parent's consent.
+- **Proof:** [OWNER-STEPS.md](OWNER-STEPS.md) (domain and decisions sections).
+
+#### 2026-12-14: Safe automation for paid work
+- **What happened:** the website got dream films: a Supabase queue and a film worker on the Mac Studio.
+- **Lesson:** keep paid automation safe with a queue + worker, a cap per film (7.8 CNY) and per day (40 CNY),
+  per-user daily limits, and a switch (`films_open`) that keeps billing off until the owner turns it on.
+- **Proof:** PR #4, `supabase/migrations/20261213000000_dream_films.sql`, `dreamclip/worker/`.
