@@ -22,6 +22,9 @@ versions on the website until the paid phase.
 
 ## Set it up (about 20 minutes, all free)
 
+> The live site (https://onedream-delta.vercel.app, database in Tokyo) was set up on 14 Dec 2026 with the scripts in
+> [`scripts/site-setup/`](../scripts/site-setup/README.md). The steps below are the same setup by hand, for a new copy.
+
 Do Supabase first, then Vercel, then the last Supabase step.
 
 ### A. Supabase (the database and sign-in)
