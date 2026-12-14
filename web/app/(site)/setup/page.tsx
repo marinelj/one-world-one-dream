@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { hasSupabase, secretKey, SUPABASE_URL } from '@/lib/env';
+import { stripeMode, webhookSecret } from '@/lib/stripe';
 import { createClient } from '@/lib/supabase/server';
 import SeedButton from './SeedButton';
 
@@ -88,6 +89,30 @@ export default async function SetupPage() {
           : { state: 'wait', title: 'Dream films are closed', detail: <>When the worker runs and you are ready to pay for AI calls (about 7.7 CNY per film), open Supabase, Table Editor, <code>film_settings</code>, and set <code>films_open</code> to true.</> }
       );
     }
+  }
+
+  // Dream packs (Stripe): the 4th SQL file, the two keys, and test or live mode.
+  if (hasSupabase && tablesOk) {
+    const supabase = await createClient();
+    const { error: packError } = await supabase.from('orders').select('amount_minor').limit(1);
+    if (packError) {
+      checks.push({ state: 'wait', title: 'Dream packs are not set up in the database', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261214190000_dream_packs.sql</code> and press Run.</> });
+    }
+  }
+  const mode = stripeMode();
+  checks.push(
+    mode === 'off'
+      ? { state: 'wait', title: 'Stripe is not connected', detail: <>To sell dream packs, add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> in Vercel. Steps: <code>docs/OWNER-STEPS.md</code>, part H.</> }
+      : mode === 'test'
+        ? { state: 'yes', title: 'Stripe is connected in test mode', detail: <>No real money. Try a purchase on <a href="/buy">/buy</a> with card 4242 4242 4242 4242.</> }
+        : { state: 'yes', title: 'Stripe is connected in live mode', detail: 'Real payments. Packs can be bought while dream films are open.' }
+  );
+  if (mode !== 'off') {
+    checks.push(
+      webhookSecret()
+        ? { state: 'yes', title: 'The Stripe webhook secret is set', detail: <>Stripe sends paid orders to <code>{origin}/api/stripe/webhook</code>. Check its deliveries in Stripe, Workbench, Webhooks.</> }
+        : { state: 'no', title: 'The Stripe webhook secret is missing', detail: <>Without it, dreams are only added when the buyer comes back to the site. Add <code>STRIPE_WEBHOOK_SECRET</code> (starts with <code>whsec_</code>) in Vercel.</> }
+    );
   }
 
   return (
