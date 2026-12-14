@@ -199,12 +199,12 @@
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
   // ---------- Dream list item ----------
-  function item(d, score) {
+  function item(d, score, extra) {
     const s = shown(d);
     const hs = Match.health(d);
     const sym0 = (d.symbols || [])[0];
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
-      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
+      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
       <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${(filmOf(d) || {}).status === 'done' ? '<span style="color:var(--teal)">▶ film</span>' : ''}${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
     </div></div>`;
@@ -266,7 +266,7 @@
 
   // ---------- Dream detail ----------
   async function openDream(d) {
-    if (!d) return; current = d; show('dream');
+    if (!d) return; current = d; show('dream'); markSeen(d);
     Globe.mark(d); Globe.flyTo(d.lat, d.lon, 3.3); Globe.popToons([d]);
     renderDream();
   }
@@ -330,6 +330,23 @@
   }
 
   // ---------- Same dream ----------
+  // A small recommender (js/recs.js): how alike the dreams are, plus what people do (likes, comments,
+  // connections and opened dreams), with a choice of sort. The header counts only the dreams that are alike.
+  const LS_SORT = 'owod.sameSort', LS_SEEN = 'owod.seen';
+  let sameSort = (() => { try { const v = localStorage.getItem(LS_SORT); if (Recs.SORTS.some(x => x.id === v)) return v; } catch (e) {} return 'best'; })();
+  const seen = new Set((() => { try { return JSON.parse(localStorage.getItem(LS_SEEN)) || []; } catch (e) { return []; } })());
+  function markSeen(d) {
+    if (!d || !d.id || d.id === '_q') return;
+    if (Store.noteView && !mine(d)) Store.noteView(d.id);
+    seen.delete(d.id); seen.add(d.id);
+    try { localStorage.setItem(LS_SEEN, JSON.stringify([...seen].slice(-400))); } catch (e) { /* storage full or blocked */ }
+  }
+  // What people do: the database answers on the website; elsewhere every like and comment is in the browser.
+  function peopleFor(d) {
+    if (onSite()) return Store.sameNeighbors ? Store.sameNeighbors(d.id).catch(() => null) : Promise.resolve(null);
+    return Promise.resolve(Recs.neighbors(Recs.eventsFrom(S), d.id, S.uid));
+  }
+  let samePeople = null;
   function whoStats(res) {
     if (res.length < 5) return '';
     const top = key => { const c = {}; res.forEach(x => { const v = x.d[key]; if (v && v !== 'Prefer not to say') c[v] = (c[v] || 0) + 1; }); const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? [e[0], Math.round(e[1] / res.length * 100)] : null; };
@@ -338,14 +355,11 @@
     return parts.length ? `<p class="note">Among them, ${parts.join('; ')}.</p>` : '';
   }
   function showSame(d) {
-    lastQuery = d; current = null;
-    const res = Match.rank(d, all, { min: 0.25 });
+    lastQuery = d; current = null; samePeople = null;
+    const res = Recs.recommend(d, all, { likes: likeCount }).filter(x => x.alike);
     const regionsHit = new Set(res.map(x => x.d.country)).size;
-    const top = res.slice(0, 40);
     show('same');
-    Globe.focus(new Map([[d.id, 1], ...res.map(x => [x.d.id, Math.min(1, x.sc)])]), true);
-    Globe.setArcs(res.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#B8862B' : '#2F6F8F', x.sc]));
-    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6); Globe.popToons([d].concat(res.slice(0, 6).map(x => x.d)));
+    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6); Globe.popToons([d].concat(Recs.sort(res, 'alike').slice(0, 6).map(x => x.d)));
     const sym = (d.symbols || [])[0];
     const symCount = sym ? all.filter(x => (x.symbols || []).includes(sym) && Date.now() - Date.parse(x.ts) < 7 * 864e5).length : 0;
     const cheer = res.length > 20 ? 'Wow! You are not alone at all.' : res.length ? 'Look, someone out there saw it too!' : 'A brand-new dream! You are the first light of its kind.';
@@ -354,7 +368,27 @@
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
       ${whoStats(res)}
       <div class="card" style="border-color:rgba(255,207,90,.5)">${DreamWalk.slot(walkSpec(d, shown(d).text))}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
-      ${top.map(x => item(x.d, x.sc)).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>'}`;
+      <div class="row" style="margin:14px 0 2px;gap:8px;align-items:center;flex-wrap:nowrap"><label for="sameSort" class="meta" style="white-space:nowrap">Sort by</label><select id="sameSort" style="flex:1;min-width:0">${Recs.SORTS.map(o => `<option value="${o.id}"${o.id === sameSort ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>
+      <p class="note" id="sameHint" style="margin-top:4px"></p>
+      <div id="sameList"></div>`;
+    $('#sameSort').onchange = e => { sameSort = e.target.value; try { localStorage.setItem(LS_SORT, sameSort); } catch (x) {} renderSameList(); };
+    renderSameList();
+    peopleFor(d).then(m => { if (lastQuery !== d || !m || !m.size) return; samePeople = m; if ($('#v-same').classList.contains('on')) renderSameList(); });
+  }
+  const kmText = k => !isFinite(k) ? '' : k < 1 ? ' · same place' : ` · ${Math.round(k).toLocaleString()} km away`;
+  function renderSameList() {
+    const d = lastQuery, box = $('#sameList'); if (!d || !box) return;
+    const list = Recs.sort(Recs.recommend(d, all, { people: samePeople || undefined, seen, likes: likeCount }), sameSort);
+    const top = list.slice(0, 40);
+    Globe.focus(new Map([[d.id, 1], ...list.map(x => [x.d.id, Math.min(1, Math.max(x.sc, 0.3))])]), true);
+    Globe.setArcs(top.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#B8862B' : '#2F6F8F', x.sc]));
+    const opt = Recs.SORTS.find(o => o.id === sameSort) || Recs.SORTS[0];
+    const backed = list.filter(x => x.people).length;
+    $('#sameHint').textContent = sameSort !== 'best' ? opt.hint
+      : backed ? `${opt.hint} ${backed} of these ${backed > 1 ? 'are' : 'is'} backed by what other dreamers did.`
+      : 'For now this is mostly how alike the dreams are. As dreamers like, comment on and open dreams, their choices start to count too.';
+    const extra = x => (sameSort === 'near' ? kmText(x.km) : '') + (x.people ? ` · <span style="color:var(--teal)" title="People who engaged with this dream, or with dreams you engaged with, also liked, commented on or opened this one">${x.people} dreamer${x.people > 1 ? 's' : ''} like you</span>` : '');
+    box.innerHTML = top.map(x => item(x.d, x.sc, extra(x))).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>';
   }
 
   // ---------- Composer ----------
