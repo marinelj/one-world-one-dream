@@ -230,9 +230,9 @@
     const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
     return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
   }
-  const TIPS = ['Hi, I\'m Snoozy! Every light on the Earth is a dream. Click one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the light threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
+  const TIPS = ['Hi, I\'m Pip, the dream moth! Every lantern on this world is a dream. Tap one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the golden threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
   let tipI = 0;
-  function renderHost() { $('#host').innerHTML = Toons.snoozy(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
+  function renderHost() { $('#host').innerHTML = Toons.pip(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
   setInterval(() => { tipI++; if ($('#v-discover').classList.contains('on')) renderHost(); }, 9000);
   function runDiscover() {
     const q = $('#q').value.trim(); const pool = filtered(); const out = $('#discoverOut');
@@ -261,7 +261,7 @@
   function refreshPulse() {
     const day = all.filter(d => Date.now() - Date.parse(d.ts) < 864e5).length;
     const countries = new Set(all.map(d => d.country)).size;
-    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a light to read a dream.`;
+    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a lantern to read a dream.`;
   }
 
   // ---------- Dream detail ----------
@@ -278,7 +278,7 @@
     const cm = S.comments.filter(c => c.dreamId === d.id).sort((a, b) => a.ts.localeCompare(b.ts));
     const mineList = myDreams().filter(x => x.id !== d.id);
     Globe.focus(new Map([[d.id, 1], ...sim.map(x => [x.d.id, 0.5])]), false);
-    Globe.setArcs(sim.map(x => [d, x.d, '#3fd5c8', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#ffcf5a', 1]).filter(a => a[0] && a[1])));
+    Globe.setArcs(sim.map(x => [d, x.d, '#2F6F8F', x.sc]).concat(links.map(l => [byId.get(l.from), byId.get(l.to), '#B8862B', 1]).filter(a => a[0] && a[1])));
     const keepVid = $('#filmVid');
     $('#v-dream').innerHTML = `
       <button class="back" id="back">← Back</button>
@@ -344,12 +344,12 @@
     const top = res.slice(0, 40);
     show('same');
     Globe.focus(new Map([[d.id, 1], ...res.map(x => [x.d.id, Math.min(1, x.sc)])]), true);
-    Globe.setArcs(res.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#ffcf5a' : '#3fd5c8', x.sc]));
+    Globe.setArcs(res.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#B8862B' : '#2F6F8F', x.sc]));
     Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6); Globe.popToons([d].concat(res.slice(0, 6).map(x => x.d)));
     const sym = (d.symbols || [])[0];
     const symCount = sym ? all.filter(x => (x.symbols || []).includes(sym) && Date.now() - Date.parse(x.ts) < 7 * 864e5).length : 0;
     const cheer = res.length > 20 ? 'Wow! You are not alone at all.' : res.length ? 'Look, someone out there saw it too!' : 'A brand-new dream! You are the first light of its kind.';
-    $('#sameOut').innerHTML = `<div class="host">${Toons.snoozy(60, 'happy')}<div class="bubble">${esc(cheer)}</div></div><h2>Who has the same dream as you</h2>
+    $('#sameOut').innerHTML = `<div class="host">${Toons.pip(60)}<div class="bubble">${esc(cheer)}</div></div><h2>Who has the same dream as you</h2>
       <p class="lead"><b class="big">${res.length}</b><br>dreamers in <b>${regionsHit}</b> countries had a dream like this. The threads on the globe connect you.</p>
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
       ${whoStats(res)}
@@ -517,7 +517,7 @@
 
   // ---------- Health ----------
   function renderHealth(openId) {
-    $('#v-health').innerHTML = `<div class="host">${Toons.snoozy(56, 'calm')}<div class="bubble">Your body talks while you sleep. If a note below sounds like you, a doctor is the best person to ask.</div></div><h2>Dreams and your health</h2>
+    $('#v-health').innerHTML = `<div class="host">${Toons.pip(56)}<div class="bubble">Your body talks while you sleep. If a note below sounds like you, a doctor is the best person to ask.</div></div><h2>Dreams and your health</h2>
       <div class="warn"><b>Not medical advice.</b> Some dream patterns are linked to sleep or health problems. These notes are general information to help you decide whether to talk to a doctor. They cannot diagnose anything. In an emergency, call your local emergency number.</div>
       ${HEALTH.map(h => { const n = all.filter(d => Match.health(d).some(x => x.id === h.id)).length; return `<details class="card" id="h-${h.id}"${openId === h.id ? ' open' : ''}><summary>${esc(h.title)} <span class="meta" style="display:inline">· ${n} dreams</span></summary><p><b>What it is.</b> ${esc(h.what)}</p><p><b>Why it matters.</b> ${esc(h.why)}</p><p><b>What to do.</b> ${esc(h.act)}</p></details>`; }).join('')}`;
   }
@@ -530,7 +530,7 @@
     const myLinks = S.links.filter(l => l.authorId === S.uid);
     const a = acct(), years = []; for (let y = new Date().getFullYear(); y >= 1920; y--) years.push(y);
     if (onSite() && !a) {
-      $('#v-me').innerHTML = `<div class="meet">${Toons.snoozy(64, 'calm')}<h2>Your dreams, on every device</h2></div><p class="lead">Sign in to share dreams, like, comment and get messages from people who had the same dream. You get an anonymous dream name; your email is never shown.</p><button class="btn" data-login>Sign in or sign up</button><p class="note">Your first dream video is free.</p>`;
+      $('#v-me').innerHTML = `<div class="meet">${Toons.pip(64)}<h2>Your dreams, on every device</h2></div><p class="lead">Sign in to share dreams, like, comment and get messages from people who had the same dream. You get an anonymous dream name; your email is never shown.</p><button class="btn" data-login>Sign in or sign up</button><p class="note">Your first dream video is free.</p>`;
       return;
     }
     $('#v-me').innerHTML = `<div class="meet">${Toons.avatar(S.nick, 72)}<h2>${esc(S.nick)}</h2></div><p class="lead">Your anonymous dream name. ${onSite() ? 'Your dreams are private unless you make them public.' : S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>

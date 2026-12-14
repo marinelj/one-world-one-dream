@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: 'Share last night\'s dream on a 3D globe and find who, anywhere in the world, dreamt the same.'
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#060a1f' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#A9D8E8' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

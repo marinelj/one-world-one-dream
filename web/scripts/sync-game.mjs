@@ -20,11 +20,13 @@ if (!fs.existsSync(path.join(repo, 'js', 'walk.js'))) {
   process.exit(1);
 }
 
-// 1. Static game files. assets/previews holds review pictures only, so it is skipped.
+// 1. Static game files. assets/previews holds review pictures and assets/concepts holds
+// Blender source files, so both are skipped.
+const SKIP = new Set(['previews', 'concepts']);
 const copies = [
   ['js', 'js', () => true],
   ['data', 'data', () => true],
-  ['assets', 'assets', src => !src.split(path.sep).includes('previews')]
+  ['assets', 'assets', src => !src.split(path.sep).some(part => SKIP.has(part))]
 ];
 let files = 0;
 for (const [from, to, keep] of copies) {
