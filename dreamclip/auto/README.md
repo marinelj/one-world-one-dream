@@ -17,7 +17,13 @@ python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 7.8  # the p
 python3 -m unittest -v test_pipeline                                     # offline tests (fake APIs, no keys)
 ```
 
-Options: `--place "Havana, Cuba"` tells the director where the dreamer lives (rule 1a: when the dream names no place,
+Options: `--style painted_fantasy` and `--people east_asia` are the dreamer's film choices (the same lists as the
+website, in [`data/film-options.json`](../../data/film-options.json); `--list-options` prints them; default `auto`).
+The style is described in plain genre words only (director rule 9a: never a film, game, studio or franchise name, never
+their characters), and it is also added word for word to every still and clip prompt. The people choice sets how the
+people the dream does not describe look, and the dreamer's hands (rule 9b: real, varied, everyday faces and clothes, no
+stereotypes); places still follow the dream and rule 1a. A film keeps its choices: a re-run with other ones is refused.
+`--place "Havana, Cuba"` tells the director where the dreamer lives (rule 1a: when the dream names no place,
 the streets and houses look like ordinary ones there). `--retry-failed` makes clips again that HappyWan failed
 (failed tasks are not billed). The website uses the same pipeline through the film worker (`../worker/`).
 

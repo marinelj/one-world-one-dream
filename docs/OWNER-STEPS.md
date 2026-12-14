@@ -22,8 +22,12 @@ Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac S
 ## B. Supabase: database and sign-in (15 minutes, free)
 
 4. Do **A** in [`web/README.md`](../web/README.md) ("Set it up"): make the project, run the first SQL file, open the API keys page.
-5. Run the second SQL file the same way: SQL Editor > New query > paste
-   [`supabase/migrations/20261213000000_dream_films.sql`](../supabase/migrations/20261213000000_dream_films.sql) > Run.
+5. Run the second and third SQL files the same way, in this order: SQL Editor > New query > paste
+   [`supabase/migrations/20261213000000_dream_films.sql`](../supabase/migrations/20261213000000_dream_films.sql) > Run,
+   then a new query with
+   [`supabase/migrations/20261214000000_film_options.sql`](../supabase/migrations/20261214000000_film_options.sql)
+   (film style and "faces and people" choices) > Run.
+   If you already ran the first two files before 14 Dec 2026, run only the third one now.
 6. Save the Supabase address and secret key on the Mac Studio, for the film worker. Copy the **Project URL**, run line 1;
    copy the **secret key** (`sb_secret_...`), run line 2:
    ```bash

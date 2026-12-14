@@ -121,3 +121,14 @@ Vercel, GitHub.
 - **Lesson:** keep paid automation safe with a queue + worker, a cap per film (7.8 CNY) and per day (40 CNY),
   per-user daily limits, and a switch (`films_open`) that keeps billing off until the owner turns it on.
 - **Proof:** PR #4, `supabase/migrations/20261213000000_dream_films.sql`, `dreamclip/worker/`.
+
+#### 2026-12-14: Film styles get genre names, and "how people look" stays private
+- **What happened:** the dreamer can now pick a film style and how the people look. The wishes came as a game and a
+  film title.
+- **Lesson:** name and describe styles in plain genre words ("painted fantasy adventure", "mind-bending sci-fi
+  thriller") and tell the director never to copy a film, game or studio, or its characters: the look the user wants,
+  without copying anyone's work. Keep the people choice in a server-only table, because it can hint at the dreamer's
+  own background (sensitive data under PIPL), and describe people with real, varied, everyday faces and no stereotypes.
+  One JSON file feeds the website, the director and the worker, so a new style needs no database change.
+- **Proof:** `data/film-options.json`, rules 9a and 9b in `dreamclip/auto/pipeline.py`,
+  `supabase/migrations/20261214000000_film_options.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.

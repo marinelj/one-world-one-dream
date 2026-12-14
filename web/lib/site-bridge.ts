@@ -27,6 +27,8 @@ export type Film = {
   tries: number;
   title: string | null;
   tone: string | null;
+  /** Film style id from data/film-options.json ('auto' = the dream decides). */
+  style: string;
   seconds: number | null;
   videoPath: string | null;
   posterPath: string | null;
@@ -60,7 +62,11 @@ const DREAM_COLUMNS =
 const TABLES = ['dreams', 'likes', 'comments', 'messages', 'links'] as const;
 type Table = (typeof TABLES)[number];
 const DRAFT_KEY = 'owod.draft';
-const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,seconds,video_path,poster_path,created_at,updated_at,finished_at';
+const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,style,seconds,video_path,poster_path,created_at,updated_at,finished_at';
+/** Before supabase/migrations/20261214000000_film_options.sql has run, dream_films has no style column. */
+const FILM_COLUMNS_OLD = FILM_COLUMNS.replace(',style,', ',');
+/** Film choices are ids from data/film-options.json: lowercase letters, digits and _. */
+const FILM_OPTION = /^[a-z0-9_]{1,40}$/;
 const FILM_BUCKET = 'films';
 
 /** An error the game can show as it is (the game reads `userMessage`). */
@@ -80,7 +86,9 @@ const FILM_ERRORS: Record<string, string> = {
   films_user_limit: 'You have made as many films as you can today. Please try again tomorrow.',
   films_busy: 'Many dream films are being made today. Please try again tomorrow.',
   film_gave_up: 'This film did not work after 3 tries. We are looking into it.',
-  not_your_dream: 'Only the dreamer can make a film of this dream.'
+  not_your_dream: 'Only the dreamer can make a film of this dream.',
+  bad_film_option: 'Please pick a film style and a choice for faces and people from the lists.',
+  film_options_missing: 'Film styles are not ready on the server yet. Please try again later.'
 };
 
 function explain(e: PostgrestError | null): never | void {
@@ -108,6 +116,7 @@ const toFilm = (r: Row): Film => ({
   tries: (r.tries as number) || 0,
   title: (r.title as string) || null,
   tone: (r.tone as string) || null,
+  style: (r.style as string) || 'auto',
   seconds: (r.seconds as number) || null,
   videoPath: (r.video_path as string) || null,
   posterPath: (r.poster_path as string) || null,
@@ -228,11 +237,16 @@ export function makeSiteBridge(sb: SupabaseClient) {
   async function loadFilms() {
     if (!state) return;
     const s = state;
-    const [films, set] = await Promise.all([
-      sb.from('dream_films').select(FILM_COLUMNS).order('created_at', { ascending: false }).limit(2000),
+    const films = async () => {
+      const ask = (cols: string) => sb.from('dream_films').select(cols).order('created_at', { ascending: false }).limit(2000);
+      const r = await ask(FILM_COLUMNS);
+      return r.error && r.error.code === '42703' ? ask(FILM_COLUMNS_OLD) : r; // 42703: no style column yet
+    };
+    const [list, set] = await Promise.all([
+      films(),
       sb.from('film_settings').select('films_open,per_user_daily_limit,worker_seen_at').maybeSingle()
     ]);
-    if (!films.error) s.films = (films.data || []).map(toFilm);
+    if (!list.error) s.films = ((list.data || []) as unknown as Row[]).map(toFilm);
     s.filmSettings = set.data
       ? { open: Boolean(set.data.films_open), perUserDailyLimit: set.data.per_user_daily_limit, workerSeenAt: set.data.worker_seen_at }
       : null;
@@ -368,10 +382,19 @@ export function makeSiteBridge(sb: SupabaseClient) {
         explain(error);
         await refreshAccount();
       },
-      /** Make a dream into a film: spends 1 dream credit the first time; a failed film is tried again for free. */
-      async requestFilm(dreamId: string) {
+      /** Make a dream into a film: spends 1 dream credit the first time; a failed film is tried again for free
+       *  (with the choices it was first made with). style / people: ids from data/film-options.json. */
+      async requestFilm(dreamId: string, pick: { style?: string; people?: string } = {}) {
         me();
-        const { error } = await sb.rpc('request_dream_film', { p_dream_id: dreamId });
+        const style = pick.style || 'auto';
+        const people = pick.people || 'auto';
+        if (!FILM_OPTION.test(style) || !FILM_OPTION.test(people)) throw new SiteError('bad_film_option', FILM_ERRORS.bad_film_option);
+        const args: Record<string, string> = { p_dream_id: dreamId };
+        if (style !== 'auto') args.p_style = style;
+        if (people !== 'auto') args.p_people = people;
+        const { error } = await sb.rpc('request_dream_film', args);
+        // PGRST202: the database still has the old function without choices (the film_options migration has not run).
+        if (error && error.code === 'PGRST202') throw new SiteError('film_options_missing', FILM_ERRORS.film_options_missing);
         explain(error);
         await refreshFilms(true);
       },

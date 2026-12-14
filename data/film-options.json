@@ -1,0 +1,139 @@
+{
+  "about": "Choices a dreamer makes before a dream film is made. One list for the website (js/app.js), the director (dreamclip/auto/pipeline.py) and the film worker. Ids are stored in the database (dream_films.style, film_jobs.people); labels and hints are shown on the site; 'director' is the English text the director model gets. Styles use generic genre words only: never the name of a film, game, studio or franchise, and never their characters. 'auto' must stay first in both lists. To add a choice, add an entry here (lowercase id, letters, digits and _ only); no database change is needed.",
+  "styles": [
+    {
+      "id": "auto",
+      "label": "Let the dream decide",
+      "hint": "A real-looking film, unless your dream asks for another look.",
+      "director": ""
+    },
+    {
+      "id": "painted_fantasy",
+      "label": "Painted fantasy adventure",
+      "hint": "A bright hand-painted world: green hills, old ruins, warm sunlight.",
+      "director": "Painted fantasy adventure: a stylised, hand-painted 3D world, like a watercolour and gouache illustration brought to life. Soft cel shading with gentle outlines, simplified shapes and painterly brush texture on every surface. Fresh, saturated palette: grass and leaf greens, wide sky blues, warm golden sunlight, soft lilac shadows. Wide open landscapes, wind moving through grass and trees, drifting motes of light, old mossy stone ruins where the dream allows. People are drawn in the same painted style with natural proportions."
+    },
+    {
+      "id": "mind_bending",
+      "label": "Mind-bending sci-fi thriller",
+      "hint": "A sharp, real-looking city where streets fold and gravity shifts.",
+      "director": "Mind-bending sci-fi thriller: photoreal, large-scale cinema look on anamorphic lenses, cool steel-blue shadows with warm amber highlights, crisp modern architecture of glass and concrete. Dream physics made real where the dream allows: streets and buildings fold over, corridors turn, gravity changes direction, time slows almost to a stop, staircases loop back on themselves. Calm, precise camera moves, slow motion at the key moment, a deep low pulse in the sound."
+    },
+    {
+      "id": "watercolor_anime",
+      "label": "Hand-drawn watercolor anime",
+      "hint": "Soft painted skies, gentle colours, hand-drawn 2D animation.",
+      "director": "Hand-drawn watercolour anime: traditional 2D cel animation over lush hand-painted watercolour backgrounds. Big soft cumulus clouds, sunlight through leaves, gentle pastel and green palette, clean expressive line art, warm everyday details. Calm, lyrical movement, wind in hair and grass."
+    },
+    {
+      "id": "film_noir",
+      "label": "Film noir",
+      "hint": "Black and white, hard shadows, rain and smoke.",
+      "director": "Film noir: high-contrast black and white (or almost black and white with one muted accent colour), hard low-key light, deep black shadows, light falling through window blinds, wet streets shining at night, smoke and mist, old-style lenses and film grain. Slow, tense camera."
+    },
+    {
+      "id": "documentary",
+      "label": "Documentary realism",
+      "hint": "Handheld camera, natural light, everyday colours.",
+      "director": "Documentary realism: handheld camera with small natural shakes, available natural light, true-to-life colours, light film grain, ordinary real places and textures, nothing glossy. It feels filmed on the spot."
+    },
+    {
+      "id": "surreal_horror",
+      "label": "Surreal horror",
+      "hint": "Quiet, wrong and dreamlike. Unsettling, never gory.",
+      "director": "Surreal horror: cold, washed-out palette, grey-green light, empty in-between places, things a little too big, too still or in the wrong place, slow creeping camera, long silences broken by small sounds. Dread through atmosphere only: no gore or blood unless the dream describes it."
+    },
+    {
+      "id": "storybook",
+      "label": "Cozy storybook",
+      "hint": "Warm picture-book drawings, soft lamplight, rounded shapes.",
+      "director": "Cozy storybook: a picture book come to life, gouache and coloured-pencil texture on warm paper, rounded friendly shapes, warm lamplight and soft sunset colours, gentle slow movement."
+    },
+    {
+      "id": "neon_city",
+      "label": "Neon night city",
+      "hint": "Rainy streets glowing pink and blue at night.",
+      "director": "Neon night city (cyberpunk): photoreal night, rain-wet streets reflecting magenta, cyan and violet neon light, tall crowded buildings, steam rising from vents, soft glowing shapes without readable words, shallow depth of field, slow drifting camera."
+    },
+    {
+      "id": "clay_stopmotion",
+      "label": "Clay stop-motion",
+      "hint": "Handmade clay figures and tiny sets.",
+      "director": "Clay stop-motion: everything is handmade from modelling clay, felt and card on a small tabletop set, with visible fingerprints and tool marks, soft studio light, slightly stepped stop-motion movement, tiny-scale depth of field."
+    }
+  ],
+  "people": [
+    {
+      "id": "auto",
+      "label": "Like where I live",
+      "hint": "People look like everyday people where you live.",
+      "director": ""
+    },
+    {
+      "id": "east_asia",
+      "label": "East Asia",
+      "hint": "For example China, Japan, Korea, Mongolia.",
+      "director": "East Asian people, as in China, Japan, Korea or Mongolia"
+    },
+    {
+      "id": "southeast_asia",
+      "label": "Southeast Asia",
+      "hint": "For example Vietnam, Thailand, Indonesia, the Philippines.",
+      "director": "Southeast Asian people, as in Vietnam, Thailand, Indonesia, Malaysia or the Philippines"
+    },
+    {
+      "id": "south_asia",
+      "label": "South Asia",
+      "hint": "For example India, Pakistan, Bangladesh, Sri Lanka, Nepal.",
+      "director": "South Asian people, as in India, Pakistan, Bangladesh, Sri Lanka or Nepal"
+    },
+    {
+      "id": "central_asia",
+      "label": "Central Asia",
+      "hint": "For example Kazakhstan, Uzbekistan, Kyrgyzstan.",
+      "director": "Central Asian people, as in Kazakhstan, Uzbekistan, Kyrgyzstan or Tajikistan"
+    },
+    {
+      "id": "arab_world",
+      "label": "Arab world / Middle East",
+      "hint": "For example Egypt, Saudi Arabia, Morocco, Iraq, Lebanon.",
+      "director": "Arab and Middle Eastern people, as in Egypt, Saudi Arabia, the Gulf states, Morocco, Iraq or Lebanon"
+    },
+    {
+      "id": "africa",
+      "label": "Africa",
+      "hint": "For example Nigeria, Kenya, Ethiopia, Ghana, South Africa.",
+      "director": "African people from south of the Sahara, as in Nigeria, Kenya, Ethiopia, Ghana or South Africa"
+    },
+    {
+      "id": "europe",
+      "label": "Europe",
+      "hint": "For example France, Poland, Italy, Spain, Sweden.",
+      "director": "European people, as in France, Poland, Italy, Spain or Sweden"
+    },
+    {
+      "id": "latin_america",
+      "label": "Latin America",
+      "hint": "South and Central America and Mexico.",
+      "director": "Latin American people, as in Mexico, Brazil, Colombia, Peru or Argentina"
+    },
+    {
+      "id": "north_america",
+      "label": "North America",
+      "hint": "The USA and Canada: a natural mix of people.",
+      "director": "people as you meet them in the USA or Canada today, a natural mix of backgrounds"
+    },
+    {
+      "id": "oceania",
+      "label": "Oceania",
+      "hint": "Australia, New Zealand and the Pacific Islands.",
+      "director": "people as you meet them in Australia, New Zealand and the Pacific Islands today, a natural mix of backgrounds"
+    },
+    {
+      "id": "mixed",
+      "label": "A mix from everywhere",
+      "hint": "People from many parts of the world.",
+      "director": "a natural mix of people from many parts of the world"
+    }
+  ]
+}
