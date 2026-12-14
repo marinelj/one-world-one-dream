@@ -1,6 +1,6 @@
-# Your steps: what only you can do (2026-12-13)
+# Your steps: what only you can do (2026-12-13, updated 14 Dec: B and C done)
 
-Claude and Antigravity can't make accounts, click in your consoles, hold your keys or pay. These steps are yours.
+Claude and Antigravity can't make accounts, type your passwords, hold your keys or pay. These steps are yours.
 Do them in this order. Steps 1 to 14 are free. Step 17 is where money starts (your "yes").
 Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac Studio.
 
@@ -19,27 +19,43 @@ Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac S
    ```
    If you also want `make_dream.py` runs by hand, save the same key at `~/.config/dashscope/key` (`pbpaste > ~/.config/dashscope/key`).
 
-## B. Supabase: database and sign-in (15 minutes, free)
+## B. Supabase: database and sign-in (done by Claude, 14 Dec 2026)
 
-4. Do **A** in [`web/README.md`](../web/README.md) ("Set it up"): make the project, run the first SQL file, open the API keys page.
-5. Run the second and third SQL files the same way, in this order: SQL Editor > New query > paste
-   [`supabase/migrations/20261213000000_dream_films.sql`](../supabase/migrations/20261213000000_dream_films.sql) > Run,
-   then a new query with
-   [`supabase/migrations/20261214000000_film_options.sql`](../supabase/migrations/20261214000000_film_options.sql)
-   (film style and "faces and people" choices) > Run.
-   If you already ran the first two files before 14 Dec 2026, run only the third one now.
-6. Save the Supabase address and secret key on the Mac Studio, for the film worker. Copy the **Project URL**, run line 1;
-   copy the **secret key** (`sb_secret_...`), run line 2:
+Claude set it up from your MacBook Air with the access token you saved there
+(scripts: [`scripts/site-setup/`](../scripts/site-setup/README.md)).
+
+- Project `onedream` in your free organization, region **Tokyo** (`ap-northeast-1`). Hong Kong is closed to new
+  accounts, and a project can't change region later.
+- Address: `https://xhjqnqfkjwlcbcmoyrjq.supabase.co`. The 3 SQL files ran in order, the 1,000 sample dreams are
+  loaded, and `films_open` is `false`.
+- The keys and the database password are only on the Air, in `~/.config/onedream/` (mode 600): `site.env` (website),
+  `worker.env` (film worker, with its own secret key `film_worker`) and `supabase-db-password`.
+
+4. ✅ Done: project, the 3 SQL files and the sample dreams.
+5. ✅ Done: sign-in Site URL and Redirect URLs point to the site.
+6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
+   `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
-   printf 'SUPABASE_URL=%s\n' "$(pbpaste)" > ~/.config/onedream/worker.env
-   printf 'SUPABASE_SECRET_KEY=%s\n' "$(pbpaste)" >> ~/.config/onedream/worker.env && chmod 600 ~/.config/onedream/worker.env
+   mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
+   pbpaste > ~/.config/onedream/worker.env && chmod 600 ~/.config/onedream/worker.env
    ```
+   Then copy any other text, so the key doesn't stay in the clipboard. If the clipboard isn't shared, AirDrop the
+   file and move it to `~/.config/onedream/worker.env`.
 
-## C. Vercel: the website (10 minutes, free)
+## C. Vercel: the website (done by Claude, 14 Dec 2026)
 
-7. Do **B** in `web/README.md`: import the repo, Root Directory `web`, the 3 environment variables, Deploy.
-8. Do **C** in `web/README.md`: in Supabase, set the Site URL and Redirect URLs to your Vercel address.
-9. Do **D** in `web/README.md`: open `/setup`, make your account, press **Load the 1,000 sample dreams**.
+- Live at **https://onedream-delta.vercel.app**. Team `marine-team` (Hobby, free), project `onedream`, root folder
+  `web`, server code in Tokyo (`hnd1`, next to the database). The 3 environment variables are set, and the secret one
+  is "sensitive", so nobody can read it back.
+
+7. **Make your account.** Open https://onedream-delta.vercel.app/login, sign up with your email, and click the link in
+   the email from Supabase. Supabase's built-in email only reaches members of your Supabase organization (about 2
+   mails an hour), so friends need step 14 first.
+8. **Let GitHub pushes update the site.** vercel.com > `onedream` > Settings > Git > Connect Git Repository > GitHub.
+   Allow the Vercel app on `marinelj/one-world-one-dream`, then pick that repo. Until then, new versions go out from
+   the Air: `cd ~/Projects/onedream-setup && python3 setup_vercel.py` (Claude can run it for you).
+9. **After step 8, delete the 2 setup tokens:** supabase.com > Account > Access Tokens, and vercel.com > Account
+   Settings > Tokens. Then delete `~/.config/onedream/supabase-token` and `~/.config/onedream/vercel-token` on the Air.
 
 ## D. A domain that works in China (30 minutes, about 60 to 100 CNY a year)
 

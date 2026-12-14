@@ -44,6 +44,7 @@ from idea to a working product.
 - **API key hygiene and plan rules:** never paste keys in chat; subscription "coding plan" keys can't be used for
   app backends, so production needs a normal key.
 - **Shipping in China:** .vercel.app is often blocked, so a custom domain and phone tests without VPN are needed;
+  Supabase's Hong Kong region is closed to new accounts, so the database is in Tokyo;
   payments (WeChat Pay/Alipay) need a business licence; minors' rules under PIPL.
 - **Managing AI agents:** clear standing rules (state cost and get a yes before paid calls; merge authority),
   numbered owner to-do lists, PR-based review, and handoffs between agents with a written HANDOFF doc.
@@ -146,3 +147,16 @@ Vercel, GitHub.
   grey), and a three.js sphere's texture seam starts at longitude -90, so a world map needs a +0.25 u offset.
 - **Proof:** `index.html` and `web/app/(site)/site.css` (painted tokens), `js/globe.js` (painted earth shader,
   clouds, lanterns), `assets/previews/painted/before-after.jpg`.
+
+#### 2026-12-14: Setting up the cloud accounts with API tokens, not clicks
+- **What happened:** the owner asked Claude to do the Supabase and Vercel setup. Claude had no browser tools, so the
+  owner saved two short-lived API tokens on the MacBook Air, and Claude ran two re-runnable scripts there through a
+  Remote Control session. About 20 minutes later the site was live at https://onedream-delta.vercel.app with the
+  database in Tokyo and the 1,000 sample dreams loaded, all on free plans.
+- **Lesson:** the Management APIs (Supabase, Vercel) turn a 30-minute click-through into one script that is safe to
+  run again: keys go straight into private files and never into chat. Three surprises: Supabase's Hong Kong region
+  is "private" for new accounts (Tokyo was picked instead, and a project can't move later). Vercel can't link a
+  GitHub repo until its GitHub app is installed, so the script falls back to the Vercel CLI. Newer Supabase projects
+  may skip the usual default grants on `public`, so set them before running SQL files that were written for them.
+  Test such scripts against a fake API first, so the only surprises left on the real run are the account ones.
+- **Proof:** `scripts/site-setup/`, the updated `docs/OWNER-STEPS.md` (sections B and C), the live `/setup` page.
