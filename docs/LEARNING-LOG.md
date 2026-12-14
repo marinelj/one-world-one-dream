@@ -132,3 +132,17 @@ Vercel, GitHub.
   One JSON file feeds the website, the director and the worker, so a new style needs no database change.
 - **Proof:** `data/film-options.json`, rules 9a and 9b in `dreamclip/auto/pipeline.py`,
   `supabase/migrations/20261214000000_film_options.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.
+
+#### 2026-12-14: A new look from a reference, without copying it
+- **What happened:** the owner disliked the dark "night glass" website and pointed to a famous adventure game as the
+  feel they wanted. The site was restyled to a painted "dawn meadow" look: parchment panel, ribbon tabs, brass
+  buttons, a painted 3D globe with lantern dreams, and an original guide (Pip the dream moth).
+- **Lesson:** take only the genre feel from a reference (palette mood, painted light, paper and leather materials)
+  and make every figure, font and shape original; say this rule to the owner up front. A plan doc plus a mood board
+  with a CSS prototype screenshot got a yes on the first card. Antigravity's built-in image tool (in the owner's plan,
+  no per-call bill) made four usable concept paintings in about 5 minutes, and Blender made the globe texture.
+  When the gateway says `project_busy`, send the second task without `project_id` and give it its own clone.
+  Two shader lessons: on a light background, glow and lines need normal blending (additive blending washes out to
+  grey), and a three.js sphere's texture seam starts at longitude -90, so a world map needs a +0.25 u offset.
+- **Proof:** `index.html` and `web/app/(site)/site.css` (painted tokens), `js/globe.js` (painted earth shader,
+  clouds, lanterns), `assets/previews/painted/before-after.jpg`.

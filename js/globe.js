@@ -1,4 +1,5 @@
-// 3D night globe: dotted land, atmosphere, star field, glowing dream orbs and light threads.
+// 3D painted globe: hand-painted Earth texture with soft cel shading, drifting clouds,
+// a pale sky glow, warm dream lanterns and golden threads (painted dawn look).
 (function () {
   const T = THREE;
   const canvas = document.getElementById('globe');
@@ -14,53 +15,65 @@
   const D2R = Math.PI / 180;
   function ll(lat, lon, r) { const p = lat * D2R, l = lon * D2R; return new T.Vector3(r * Math.cos(p) * Math.sin(l), r * Math.sin(p), r * Math.cos(p) * Math.cos(l)); }
 
-  // Core sphere with a soft rim.
-  const core = new T.Mesh(new T.SphereGeometry(0.995, 64, 64), new T.ShaderMaterial({
-    uniforms: {}, vertexShader: 'varying vec3 vN;varying vec3 vP;void main(){vN=normalize(normalMatrix*normal);vP=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(vP,1.);}',
-    fragmentShader: 'varying vec3 vN;varying vec3 vP;void main(){float f=pow(1.-abs(dot(vN,normalize(-vP))),2.5);vec3 c=mix(vec3(.02,.035,.11),vec3(.25,.35,.95),f);gl_FragColor=vec4(c,1.);}'
+  const NORM_VS = 'varying vec3 vN;varying vec3 vP;varying vec3 vO;varying vec2 vUv;void main(){vUv=uv;vO=position;vN=normalize(normalMatrix*normal);vP=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(vP,1.);}';
+  // Light comes from the upper left, fixed to the camera, like a painted sun.
+  const LIGHT_GLSL = 'float lit(vec3 n){return dot(normalize(n),normalize(vec3(-.55,.55,.7)));}';
+
+  // Painted Earth: assets/textures/painted-earth-2k.jpg (equirectangular, made in Blender from
+  // Natural Earth shapes). Three soft shading steps, cool shadows and a pale rim.
+  const earthTex = new T.TextureLoader().load('assets/textures/painted-earth-2k.jpg');
+  earthTex.wrapS = T.RepeatWrapping;
+  earthTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const core = new T.Mesh(new T.SphereGeometry(0.995, 96, 64), new T.ShaderMaterial({
+    uniforms: { map: { value: earthTex } }, vertexShader: NORM_VS,
+    // The sphere's u = 0 sits at longitude -90, the texture's at -180: shift by a quarter turn.
+    fragmentShader: 'uniform sampler2D map;varying vec3 vN;varying vec3 vP;varying vec2 vUv;' + LIGHT_GLSL +
+      'void main(){vec3 base=texture2D(map,vec2(vUv.x+.25,vUv.y)).rgb;float d=lit(vN);' +
+      'float s=.58+.3*smoothstep(-.3,-.12,d)+.2*smoothstep(.3,.48,d);vec3 c=base*s;' +
+      'c=mix(c,c*vec3(.82,.9,1.12),1.-smoothstep(-.3,0.,d));' +
+      'float rim=pow(1.-abs(dot(normalize(vN),normalize(-vP))),3.);c=mix(c,vec3(.86,.94,.98),rim*.55);gl_FragColor=vec4(c,1.);}'
   }));
   globe.add(core);
 
-  // Atmosphere glow.
-  const atmo = new T.Mesh(new T.SphereGeometry(1.16, 64, 64), new T.ShaderMaterial({
-    side: T.BackSide, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
-    vertexShader: 'varying vec3 vN;varying vec3 vP;void main(){vN=normalize(normalMatrix*normal);vP=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(vP,1.);}',
-    fragmentShader: 'varying vec3 vN;varying vec3 vP;void main(){float f=pow(max(0.,dot(vN,normalize(vP))+.05),3.);gl_FragColor=vec4(vec3(.35,.45,1.)*f*1.6,f);}'
+  // Painted clouds: a thin shell of soft noise that drifts slowly.
+  const clouds = new T.Mesh(new T.SphereGeometry(1.006, 96, 64), new T.ShaderMaterial({
+    uniforms: { t: { value: 0 } }, vertexShader: NORM_VS, transparent: true, depthWrite: false,
+    fragmentShader: 'uniform float t;varying vec3 vN;varying vec3 vP;varying vec3 vO;' + LIGHT_GLSL +
+      'float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}' +
+      'float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}' +
+      'float fbm(vec3 p){float v=0.,a=.5;for(int k=0;k<5;k++){v+=a*n3(p);p=p*2.03+3.1;a*=.5;}return v;}' +
+      'void main(){vec3 p=vO*vec3(2.2,4.4,2.2)+vec3(t*.012,0.,0.);float n=fbm(p);float a=smoothstep(.56,.74,n)*.62;' +
+      'float d=lit(vN);vec3 c=mix(vec3(.78,.82,.9),vec3(1.,.99,.96),smoothstep(-.35,.2,d));gl_FragColor=vec4(c,a);}'
+  }));
+  globe.add(clouds);
+
+  // Pale sky glow around the globe.
+  const atmo = new T.Mesh(new T.SphereGeometry(1.14, 64, 64), new T.ShaderMaterial({
+    side: T.BackSide, transparent: true, depthWrite: false, vertexShader: NORM_VS,
+    fragmentShader: 'varying vec3 vN;varying vec3 vP;void main(){float f=pow(max(0.,dot(vN,normalize(vP))+.05),2.4);gl_FragColor=vec4(vec3(.93,.98,1.),f*.9);}'
   }));
   scene.add(atmo);
 
-  // Stars.
-  { const n = 2500, pos = new Float32Array(n * 3), sz = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const v = new T.Vector3().randomDirection().multiplyScalar(30 + Math.random() * 30); pos.set([v.x, v.y, v.z], i * 3); sz[i] = Math.random(); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('s', new T.BufferAttribute(sz, 1));
-    scene.add(new T.Points(g, new T.ShaderMaterial({ uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float s;varying float a;uniform float t;void main(){a=.25+.5*s*(.6+.4*sin(t*.8+s*40.));vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=1.+s*1.8;gl_Position=projectionMatrix*mv;}',
-      fragmentShader: 'varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(.85,.9,1.),a*smoothstep(.5,.0,d));}' }))); }
-
   const uni = { t: { value: 0 }, px: { value: renderer.getPixelRatio() } };
   const orbMat = new T.ShaderMaterial({
-    uniforms: uni, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: uni, transparent: true, depthWrite: false,
     vertexShader: `attribute vec3 col;attribute float sz;attribute float ph;attribute float hi;attribute float vis;
       varying vec3 vC;varying float vA;varying float vH;uniform float t;uniform float px;
       void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize((modelViewMatrix*vec4(position,0.)).xyz);
         float facing=smoothstep(-.15,.25,dot(n,normalize(-mv.xyz)));
         float tw=.75+.25*sin(t*1.7+ph*6.283);vC=col;vH=hi;vA=facing*vis*(.55+.45*tw)*(1.+hi);
-        gl_PointSize=(sz*(1.+hi*1.6)*tw)*px*(260./-mv.z);gl_Position=projectionMatrix*mv;}`,
+        gl_PointSize=(sz*(1.+hi*1.2)*(.85+.15*tw))*px*(420./-mv.z);gl_Position=projectionMatrix*mv;}`,
+    // A lantern: a warm core tinted by the dream's colour, a thin ink edge, a soft glow; "yours" gets a blue ring.
     fragmentShader: `varying vec3 vC;varying float vA;varying float vH;void main(){float d=length(gl_PointCoord-.5)*2.;
-      float core=smoothstep(.35,0.,d);float glow=exp(-d*d*4.)*.7;float ring=vH*smoothstep(.08,0.,abs(d-.8))*.6;
-      gl_FragColor=vec4(vC*(glow*1.3+core*1.1)+vec3(core*.25)+vC*ring,(glow+core*.8+ring)*vA);}`
+      float core=smoothstep(.42,.32,d);float edge=smoothstep(.52,.42,d)-core;float glow=exp(-d*d*4.)*.45;
+      float ring=vH*smoothstep(.1,0.,abs(d-.78));
+      vec3 lc=mix(vC,vec3(1.,.84,.4),.7)+vec3(.12)*smoothstep(.2,0.,d);
+      vec3 col=mix(vec3(1.,.86,.5),lc,core);col=mix(col,vec3(.23,.18,.16),edge*.85);col=mix(col,vec3(.18,.44,.56),ring);
+      float a=max(max(core,edge*.9),max(glow,ring*.95));gl_FragColor=vec4(col,a*vA);}`
   });
 
-  let landPts = null;
-  function setLand(arr) {
-    const n = arr.length / 2, pos = new Float32Array(n * 3), rnd = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const v = ll(arr[i * 2 + 1], arr[i * 2], 1.0); pos.set([v.x, v.y, v.z], i * 3); rnd[i] = Math.random(); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('r', new T.BufferAttribute(rnd, 1));
-    landPts = new T.Points(g, new T.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float r;varying float a;varying float y;uniform float px;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize((modelViewMatrix*vec4(position,0.)).xyz);a=smoothstep(-.1,.4,dot(n,normalize(-mv.xyz)));y=position.y;gl_PointSize=(1.6+r*.6)*px*(4.2/-mv.z);gl_Position=projectionMatrix*mv;}',
-      fragmentShader: 'varying float a;varying float y;void main(){float d=length(gl_PointCoord-.5);vec3 c=mix(vec3(.38,.5,1.),vec3(.6,.85,1.),y*.5+.5);gl_FragColor=vec4(c,a*.55*smoothstep(.5,.2,d));}' }));
-    globe.add(landPts);
-  }
+  // The painted texture already shows the land, so the land points are not drawn any more.
+  function setLand() {}
 
   // Dream orbs.
   let orbs = null, list = [], posArr = null;
@@ -95,9 +108,9 @@
 
   // Light threads between dreams, with a pulse travelling along each.
   const arcs = new T.Group(); globe.add(arcs);
-  const arcMat = (c) => new T.ShaderMaterial({ uniforms: { t: uni.t, c: { value: new T.Color(c) }, o: { value: Math.random() } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  const arcMat = (c) => new T.ShaderMaterial({ uniforms: { t: uni.t, c: { value: new T.Color(c) }, o: { value: Math.random() } }, transparent: true, depthWrite: false,
     vertexShader: 'varying float u;void main(){u=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform float t;uniform vec3 c;uniform float o;varying float u;void main(){float p=fract(t*.35+o);float head=smoothstep(.12,0.,abs(u-p));float base=.22*smoothstep(0.,.08,u)*smoothstep(1.,.92,u);gl_FragColor=vec4(c,base+head*.9);}' });
+    fragmentShader: 'uniform float t;uniform vec3 c;uniform float o;varying float u;void main(){float p=fract(t*.35+o);float head=smoothstep(.12,0.,abs(u-p));float base=.6*smoothstep(0.,.08,u)*smoothstep(1.,.92,u);gl_FragColor=vec4(mix(c,vec3(1.,.93,.7),head*.6),min(1.,base+head*.9));}' });
   function setArcs(pairs) {
     arcs.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); arcs.clear();
     for (const [a, b, color, w] of pairs) {
@@ -105,12 +118,12 @@
       const ang = va.angleTo(vb); if (ang < 0.01) continue;
       const mid = va.clone().add(vb).normalize().multiplyScalar(1.02 + ang * 0.35);
       const curve = new T.QuadraticBezierCurve3(va, mid, vb);
-      arcs.add(new T.Mesh(new T.TubeGeometry(curve, 48, 0.0025 + 0.003 * (w || 0.5), 6, false), arcMat(color || '#ffcf5a')));
+      arcs.add(new T.Mesh(new T.TubeGeometry(curve, 48, 0.0025 + 0.003 * (w || 0.5), 6, false), arcMat(color || '#B8862B')));
     }
   }
 
   // Ring pulse at a selected dream.
-  const ring = new T.Mesh(new T.RingGeometry(0.02, 0.026, 48), new T.MeshBasicMaterial({ color: 0xffcf5a, transparent: true, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+  const ring = new T.Mesh(new T.RingGeometry(0.02, 0.026, 48), new T.MeshBasicMaterial({ color: 0x2f6f8f, transparent: true, side: T.DoubleSide, depthWrite: false }));
   ring.visible = false; ring.material.depthTest = false; ring.renderOrder = 3; globe.add(ring);
   let ringT = 0;
   function mark(d) {
@@ -155,7 +168,7 @@
   }
 
 
-  // Cartoon characters in 3D: Snoozy the Moon and Puff orbit the Earth; Dreamlings pop up above chosen dreams.
+  // Pip the dream moth flies around the Earth; Dreamlings pop up above chosen dreams.
   const texCache = new Map();
   function tex(key, svg) {
     if (texCache.has(key)) return texCache.get(key);
@@ -167,9 +180,7 @@
   const orbiters = [];
   function initToons() {
     if (!window.Toons || orbiters.length) return;
-    const moon = sprite(tex('snoozy', Toons.snoozy(100)), 0.4); scene.add(moon); orbiters.push({ sp: moon, r: 1.75, sp0: 0.12, ph: 0.6, tilt: 0.35, base: 0.4 });
-    const puff = sprite(tex('puff', Toons.dreamling('flying', 100)), 0.32); scene.add(puff); orbiters.push({ sp: puff, r: 1.45, sp0: -0.22, ph: 2.4, tilt: -0.25, base: 0.32 });
-    const noodle = sprite(tex('noodle', Toons.dreamling('snake', 100)), 0.26); scene.add(noodle); orbiters.push({ sp: noodle, r: 1.6, sp0: 0.17, ph: 4.2, tilt: 0.6, base: 0.26 });
+    const pip = sprite(new T.TextureLoader().load(Toons.PIP_SRC), 0.2); scene.add(pip); orbiters.push({ sp: pip, r: 1.7, sp0: 0.14, ph: 2.2, tilt: 0.3, base: 0.2, asp: 1.68 });
   }
   const pops = new T.Group(); globe.add(pops);
   function popToons(ds) {
@@ -191,7 +202,7 @@
       const behind = o.sp.position.z < -0.2 && Math.hypot(o.sp.position.x, o.sp.position.y) < 1.05;
       const near = o.sp.position.distanceTo(camera.position);
       o.sp.material.opacity = behind ? 0 : Math.max(0, Math.min(1, (near - 1.2) / 0.8));
-      const k = 1 + Math.sin(t * 2 + o.ph) * 0.04; o.sp.scale.set(o.base * k, o.base * k, 1);
+      const k = 1 + Math.sin(t * 2 + o.ph) * 0.04; o.sp.scale.set(o.base * k * (o.asp || 1), o.base * k * (1 - Math.abs(Math.sin(t * 9)) * 0.08), 1);
     }
     for (const sp of pops.children) {
       const u = sp.userData, age = Math.max(0, t - u.born);
@@ -214,6 +225,7 @@
     // Shift the globe left on wide screens so the panel does not cover it.
     const shift = canvas.clientWidth > 760 ? -0.55 * (dist / 4.2) : 0;
     camera.position.set(-shift, canvas.clientWidth > 760 ? 0 : -0.75 * (dist / 4.2), dist); camera.lookAt(-shift, canvas.clientWidth > 760 ? 0 : -0.75 * (dist / 4.2), 0);
+    clouds.material.uniforms.t.value = uni.t.value; if (!reduce) clouds.rotation.y = uni.t.value * 0.004;
     animToons(uni.t.value);
     if (ring.visible) { ringT += dt; const s = 1 + (ringT % 1.6) * 2.2; ring.scale.set(s, s, s); ring.material.opacity = Math.max(0, 1 - (ringT % 1.6) / 1.6); }
     renderer.render(scene, camera);

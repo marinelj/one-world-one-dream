@@ -104,7 +104,11 @@
     return `<svg class="tn av" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${ears}<circle cx="50" cy="56" r="36" fill="${c}" stroke="${d}" stroke-width="2.5"/>${face(50, 54, 1, mood)}</svg>`;
   }
 
-  // ---- Snoozy the Moon: the host ----
+  // ---- Pip the dream moth: the guide (a Blender render in assets/ui/pip.png) ----
+  const PIP_SRC = 'assets/ui/pip.png';
+  function pip(size) { const w = Math.round(size * 1.35), h = Math.round(w / 1.68); return `<img class="pip" src="${PIP_SRC}" width="${w}" height="${h}" alt="">`; }
+
+  // ---- Snoozy the Moon: the old host, still drawn in night scenes ----
   function snoozy(size, mood) {
     return `<svg class="tn tn-bob" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${snoozyBody(mood)}</svg>`;
   }
@@ -214,5 +218,5 @@
     });
   }
 
-  window.Toons = { DREAMLINGS, SYMCOLOR, dreamling, avatar, snoozy, snoozyBody, stage, toImage, body, person, OBJ };
+  window.Toons = { DREAMLINGS, SYMCOLOR, dreamling, avatar, pip, PIP_SRC, snoozy, snoozyBody, stage, toImage, body, person, OBJ };
 })();
