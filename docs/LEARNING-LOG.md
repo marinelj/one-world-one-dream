@@ -88,10 +88,11 @@ Vercel, GitHub.
 - **Proof:** PR #3, `dreamclip/auto/`.
 
 #### 2026-12-13: A cheap director model is good enough
-- **What happened:** Qwen4-Max writes the storyboard and all prompts for 0.11 CNY per dream; a premium model was ~0.7 CNY.
+- **What happened:** Qwen4-Max writes the storyboard and all prompts for 0.11 CNY per dream (measured). The plan's
+  estimate for a premium model (Claude Opus) doing the same job was ~0.7 CNY ($0.10).
 - **Lesson:** pick the model by cost vs quality for each step. The director is a small part of the cost, but at scale
   the cheap one saves money with almost no quality loss.
-- **Proof:** PR #3 (`dreamclip/auto/pipeline.py`).
+- **Proof:** PR #3 (`dreamclip/auto/pipeline.py`); cost estimate in `docs/product-architecture.md`.
 
 #### 2026-12-13: Small storyboard rules fix big visual mistakes
 - **What happened:** reviewing the first automated films, the biggest mistakes were about direction, not the models:
