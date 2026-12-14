@@ -8,6 +8,7 @@ saved there. They need only Python 3.9+ and curl. No secret is ever printed.
 | `setup_supabase.py` | Uses your only organization (or makes "OneDream" on Free), makes project `onedream` in Tokyo (`ap-northeast-1`; Hong Kong is closed to new accounts), runs the 3 files in `supabase/migrations/` in order, loads the 1,000 sample dreams, saves the keys to `~/.config/onedream/site.env` and `worker.env`. |
 | `setup_supabase.py auth-urls URL [PATTERN ...]` | Sets the sign-in Site URL and adds Redirect URLs. |
 | `setup_vercel.py` | Makes Vercel project `onedream` (root `web`, server code in Tokyo `hnd1`), sets the 3 environment variables, builds `main` for production, then sets the sign-in links. If Vercel can't link GitHub, it uploads a fresh copy of `main` with the Vercel CLI (needs Node.js). `--cli` forces that. |
+| `apple_secret.py --team ... --client-id ... --p8 ...` | Makes the "Secret Key (for OAuth)" for Sign in with Apple from Apple's `.p8` key, valid 6 months (`docs/OWNER-STEPS.md` step 31). Uses only `openssl`; prints the secret, never the key. |
 
 Run them on the Mac that holds the tokens, from this folder (or from a copy with `sql/` and `data/dreams.json` next to
 the scripts):

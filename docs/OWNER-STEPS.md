@@ -1,7 +1,8 @@
-# Your steps: what only you can do (2026-12-13, updated 14 Dec: B and C done)
+# Your steps: what only you can do (2026-12-13, updated 14 Dec: B and C done, step 8 done, H and I added)
 
 Claude and Antigravity can't make accounts, type your passwords, hold your keys or pay. These steps are yours.
-Do them in this order. Steps 1 to 14 are free. Step 17 is where money starts (your "yes").
+Do them in this order. Steps 1 to 14 and 19 to 25 are free. Money starts at step 17 (dream films, your "yes")
+and step 26 (Apple sign-in, 99 USD a year, later).
 Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac Studio.
 
 ## A. Keys (10 minutes)
@@ -51,9 +52,8 @@ Claude set it up from your MacBook Air with the access token you saved there
 7. **Make your account.** Open https://onedream-delta.vercel.app/login, sign up with your email, and click the link in
    the email from Supabase. Supabase's built-in email only reaches members of your Supabase organization (about 2
    mails an hour), so friends need step 14 first.
-8. **Let GitHub pushes update the site.** vercel.com > `onedream` > Settings > Git > Connect Git Repository > GitHub.
-   Allow the Vercel app on `marinelj/one-world-one-dream`, then pick that repo. Until then, new versions go out from
-   the Air: `cd ~/Projects/onedream-setup && python3 setup_vercel.py` (Claude can run it for you).
+8. ✅ Done (14 Dec): Vercel is connected to GitHub, so every merge into `main` updates the site, and every pull
+   request gets its own preview address.
 9. **After step 8, delete the 2 setup tokens:** supabase.com > Account > Access Tokens, and vercel.com > Account
    Settings > Tokens. Then delete `~/.config/onedream/supabase-token` and `~/.config/onedream/vercel-token` on the Air.
 
@@ -101,3 +101,88 @@ filing is needed, because Vercel's servers are outside mainland China.
   Free Supabase projects pause after a week without use; Supabase Pro is $25 a month.
 - Still open from before: Beijing vs Singapore video region, Inngest vs Temporal (not needed yet: the film worker does
   the job for the pilot).
+
+## H. "Continue with Google" on the sign-in page (20 minutes, free)
+
+The button is already on the site, hidden. It shows by itself about a minute after step 23.
+Google sign-in doesn't work in mainland China without a VPN (Google is blocked there), so email sign-in stays.
+
+19. **Make a Google Cloud project.** Open https://console.cloud.google.com and sign in with your Google account.
+    Top bar > project list > **New project** > name `OneDream` > **Create**. Check that `OneDream` is now picked in the
+    top bar.
+20. **Set up the sign-in screen.** Open https://console.cloud.google.com/auth/overview > **Get started**.
+    App name `One World, One Dream`, user support email = your email > **Next**. Audience: **External** > **Next**.
+    Contact email = your email > **Next**. Tick the agreement > **Continue** > **Create**.
+    Leave the logo empty for now: a logo makes Google review the app first, which takes days.
+21. **Pick what the site may read.** Left menu > **Data Access** > **Add or remove scopes**. Tick `openid`,
+    `.../auth/userinfo.email` and `.../auth/userinfo.profile` > **Update** > **Save**. These three are "non-sensitive",
+    so Google doesn't need to review anything.
+22. **Make the client.** Left menu > **Clients** > **Create client**. Application type **Web application**,
+    name `OneDream website`.
+    - Authorized JavaScript origins > **Add URI**: `https://onedream-delta.vercel.app`
+    - Authorized redirect URIs > **Add URI**: `https://xhjqnqfkjwlcbcmoyrjq.supabase.co/auth/v1/callback`
+
+    Press **Create**. A box shows the **Client ID** and the **Client secret**. Google shows the secret only now, so keep
+    this box open for step 23 (or press **Download JSON**). Never paste the secret into a chat.
+23. **Give them to Supabase.** Open
+    https://supabase.com/dashboard/project/xhjqnqfkjwlcbcmoyrjq/auth/providers > **Google**. Switch it on. Paste the
+    Client ID into **Client IDs** and the secret into **Client Secret (for OAuth)**. Leave the other switches off >
+    **Save**. Then copy any other text, so the secret doesn't stay in the clipboard.
+24. **Open it to everyone.** Back in Google: left menu > **Audience** > **Publish app** > **Confirm**. The status
+    becomes "In production". (Before this, only the "test users" listed there can sign in.)
+25. **Test.** Wait a minute, then open https://onedream-delta.vercel.app/login in a private window. "Continue with
+    Google" shows above the email form. Sign in with it. `/setup` now says "Sign in with Google is on".
+
+Good to know:
+- Google's screen says "to continue to xhjqnqfkjwlcbcmoyrjq.supabase.co". That is normal and safe, but it looks odd.
+  To show your own name there later, Supabase has a custom domain add-on (10 USD a month, needs Supabase Pro).
+- When you get your own domain (step 11), add `https://your-domain` to the Authorized JavaScript origins in step 22.
+- If someone made an account with email and password and later uses Google with the same email, Supabase joins
+  them into one account, so they keep their dreams.
+
+## I. "Continue with Apple" (later: needs the Apple Developer Program, 99 USD a year)
+
+You chose Google first (14 Dec). The Apple button is on the site too, hidden until step 32. Apple sign-in works in
+mainland China, so it matters for dreamers there.
+
+26. **Join the Apple Developer Program.** https://developer.apple.com/programs/enroll > sign in with your Apple
+    Account (two-factor sign-in must be on) > enroll as an **Individual** > pay 99 USD a year (shown in your local
+    currency). Apple can take up to 48 hours to approve.
+27. **Find your Team ID.** https://developer.apple.com/account > **Membership details** > **Team ID** (10 letters
+    and digits). Write it down.
+28. **Make an App ID.** Certificates, IDs & Profiles > **Identifiers** > **+** > **App IDs** > Continue > **App** >
+    Continue. Description `OneDream`, Bundle ID **Explicit**, for example `com.marinelj.onedream`. Under
+    Capabilities tick **Sign in with Apple** > Continue > **Register**.
+29. **Make the website's Services ID.** Identifiers > **+** > **Services IDs** > Continue. Description
+    `One World, One Dream` (people see this name on Apple's screen), Identifier for example
+    `com.marinelj.onedream.web` > Continue > **Register**. Click it in the list > tick **Sign in with Apple** >
+    **Configure**:
+    - Primary App ID: `OneDream`
+    - Domains and Subdomains: `xhjqnqfkjwlcbcmoyrjq.supabase.co`
+    - Return URLs: `https://xhjqnqfkjwlcbcmoyrjq.supabase.co/auth/v1/callback`
+
+    **Next** > **Done** > **Continue** > **Save**.
+30. **Make the key.** **Keys** > **+** > name `OneDream sign in` > tick **Sign in with Apple** > **Configure** >
+    Primary App ID `OneDream` > Save > Continue > **Register** > **Download**. You can download
+    `AuthKey_XXXXXXXXXX.p8` only once. Keep it private, on the Mac Studio:
+    ```bash
+    mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
+    mv ~/Downloads/AuthKey_*.p8 ~/.config/onedream/ && chmod 600 ~/.config/onedream/AuthKey_*.p8
+    ```
+31. **Make the secret.** Apple doesn't give you one: you sign it with the key. On the Mac Studio (nothing is sent
+    anywhere, and the key is never shown):
+    ```bash
+    cd ~/Projects/one-world-one-dream && git pull
+    python3 scripts/site-setup/apple_secret.py --team YOUR_TEAM_ID --client-id com.marinelj.onedream.web \
+      --p8 ~/.config/onedream/AuthKey_XXXXXXXXXX.p8 | pbcopy
+    ```
+    It prints the date the secret stops working (6 months from today).
+32. **Give it to Supabase.** Supabase > Authentication > Sign In / Providers > **Apple**. Switch it on. Client IDs:
+    `com.marinelj.onedream.web` (the Services ID, not the App ID). **Secret Key (for OAuth)**: paste > **Save**. Test it
+    like step 25.
+33. **Every 6 months: a new secret.** Put a reminder in your calendar for a week before the date from step 31. Then do
+    steps 31 and 32 again. If you forget, Apple sign-in stops with "invalid_client" (email and Google keep working).
+
+Later, after section E (your domain and Resend): people can pick "Hide My Email", and Apple then gives a relay
+address. For mails to reach them, add your domain in Certificates, IDs & Profiles > **Services** > **Sign in with
+Apple for Email Communication**. Sign-in itself works without this.

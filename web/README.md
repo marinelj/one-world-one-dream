@@ -142,6 +142,7 @@ npm run test:db                             # 22 tests of the safety rules and d
 npm run build && npm start &                # and in another terminal:
 node tests/e2e.cjs                          # needs Playwright
 node tests/e2e-films.cjs                    # dream films in the browser, with the fake film worker
+node tests/e2e-social.cjs                   # "Continue with Google / Apple", round trip through a pretend provider
 ```
 
 On a normal computer you can use the Supabase CLI instead (`npx supabase init`, then `npx supabase start`); it reads the

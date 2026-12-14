@@ -160,3 +160,16 @@ Vercel, GitHub.
   may skip the usual default grants on `public`, so set them before running SQL files that were written for them.
   Test such scripts against a fake API first, so the only surprises left on the real run are the account ones.
 - **Proof:** `scripts/site-setup/`, the updated `docs/OWNER-STEPS.md` (sections B and C), the live `/setup` page.
+
+#### 2026-12-14: "Continue with Google / Apple" that never shows a broken button
+- **What happened:** the owner asked for Apple and Google sign-in. Both buttons went onto `/login`, but each one shows
+  only after its provider is switched on in Supabase. The owner chose Google first; Apple waits for the 99 USD a
+  year Apple Developer Program.
+- **Lesson:** ask Supabase's public `/auth/v1/settings` which providers are on before drawing a button: a button for a
+  provider that is still off sends people to a bare JSON error page. Google sign-in is blocked in mainland China, so
+  for Chinese dreamers it is an extra, never the only way in (Apple works there). Apple's web secret is a token you
+  sign yourself with the `.p8` key, and Apple accepts it for at most 6 months, so the owner needs a tool and a
+  calendar reminder. To test the whole round trip offline, a 30-line pretend provider (Supabase Auth's "keycloak"
+  type) stands in for Google. A Playwright route can't catch a redirect, so wait for the request instead.
+- **Proof:** `web/lib/auth-providers.ts`, `web/tests/e2e-social.cjs`, `web/tests/local-supabase/fake-idp.mjs`,
+  `scripts/site-setup/apple_secret.py`, `docs/OWNER-STEPS.md` sections H and I.
