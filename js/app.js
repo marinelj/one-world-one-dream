@@ -103,14 +103,37 @@
   const FILM_STEPS = { director: 'Writing the storyboard (step 1 of 4)', stills: 'Drawing the key pictures (step 2 of 4)', clips: 'Filming the 3 clips (step 3 of 4, the longest)', join: 'Putting the clips together (step 4 of 4)', upload: 'Almost there: saving your film' };
   const filmOf = d => (onSite() && d && (Store.state.films || []).find(f => f.dreamId === d.id)) || null;
   const studioResting = () => { const w = (Store.state.filmSettings || {}).workerSeenAt; return !w || Date.now() - Date.parse(w) > 10 * 60000; };
+  // The dreamer's film choices (data/film-options.json, shared with the film director): film style and how the people
+  // look. Loaded once, on the site only. The last choice is remembered on this device, so a re-render keeps it.
+  let filmOpts = null, filmOptsWait = null;
+  const LS_FILM = 'owod.filmPick';
+  function loadFilmOpts() {
+    if (filmOpts || filmOptsWait) return;
+    filmOptsWait = fetch('data/film-options.json').then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
+      filmOpts = j && Array.isArray(j.styles) && Array.isArray(j.people) ? j : { styles: [], people: [] };
+      if (current && $('#v-dream').classList.contains('on')) renderDream();
+    });
+  }
+  const filmPick = () => { let p = {}; try { p = JSON.parse(localStorage.getItem(LS_FILM)) || {}; } catch (e) {} return { style: p.style || 'auto', people: p.people || 'auto' }; };
+  const optOf = (kind, id) => ((filmOpts || {})[kind] || []).find(o => o.id === id) || null;
+  const styleName = id => (id && id !== 'auto' && (optOf('styles', id) || {}).label) || '';
+  function filmChoices() {
+    if (!filmOpts) { loadFilmOpts(); return ''; }
+    if (!filmOpts.styles.length || !filmOpts.people.length) return '';
+    const p = filmPick();
+    const sel = (id, kind, cur, label) => `<label class="f" for="${id}">${label}</label><select id="${id}">${filmOpts[kind].map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="meta" id="${id}Hint" style="margin-top:4px">${esc((optOf(kind, cur) || filmOpts[kind][0]).hint)}</div>`;
+    return `<div id="filmChoices">${sel('filmStyle', 'styles', optOf('styles', p.style) ? p.style : 'auto', 'Film style')}${sel('filmPeople', 'people', optOf('people', p.people) ? p.people : 'auto', 'Faces and people')}
+      <p class="note">Styles have plain genre names, so your film gets its own original look and characters. "Faces and people" only changes how the people look; the places still follow your dream.</p></div>`;
+  }
   function filmBox(d) {
     if (!onSite() || !Store.requestFilm) return '';
+    loadFilmOpts();
     const f = filmOf(d), a = acct(), set = Store.state.filmSettings || {}, own = mine(d);
     const card = inner => `<div class="card" id="filmBox" style="margin-top:10px;border-color:rgba(63,213,200,.45)">${inner}<div id="filmErr" class="err" role="alert"></div></div>`;
     if (f && f.status === 'done') return card(`<video id="filmVid" data-film="${esc(f.id)}" controls playsinline preload="metadata" style="width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;display:block"></video>
-      <div class="meta" style="margin-top:6px">Dream film${f.title ? ': <b style="color:var(--ink)">' + esc(f.title) + '</b>' : ''} · ${esc(f.seconds || 20)} s${own && !d.isPublic ? ' · Only you can see it while this dream is private.' : ''}</div>`);
+      <div class="meta" style="margin-top:6px">Dream film${f.title ? ': <b style="color:var(--ink)">' + esc(f.title) + '</b>' : ''}${styleName(f.style) ? ' · ' + esc(styleName(f.style)) : ''} · ${esc(f.seconds || 20)} s${own && !d.isPublic ? ' · Only you can see it while this dream is private.' : ''}</div>`);
     if (!own) return '';
-    if (f && (f.status === 'queued' || f.status === 'running')) return card(`<b>Your dream film is being made</b>
+    if (f && (f.status === 'queued' || f.status === 'running')) return card(`<b>Your dream film is being made</b>${styleName(f.style) ? ' <span class="meta">· ' + esc(styleName(f.style)) + '</span>' : ''}
       <p class="meta" style="margin:6px 0"><span class="live"></span>${f.status === 'queued' ? 'In line. It starts soon.' : esc(FILM_STEPS[f.step] || 'Starting…')}</p>
       <p class="note">It takes about 10 minutes. You can leave this page: the film appears here when it is ready.${studioResting() ? ' The film studio is resting right now, so it may take longer.' : ''}</p>`);
     if (f && f.status === 'failed') return card(f.tries < 3
@@ -118,17 +141,27 @@
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
     if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>');
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dream videos left. Packs of 10 for 99 CNY open soon.</p>');
-    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p><button class="btn sm" id="filmGo">Make my dream film</button>`);
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices()}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
     const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid');
     if (vid && keepVid && keepVid.dataset.film === vid.dataset.film && keepVid.src) { vid.replaceWith(keepVid); return; }
     if (vid && f) Store.filmUrls(f).then(u => { if (u.poster) vid.poster = u.poster; if (u.video) vid.src = u.video; else $('#filmErr').textContent = 'The film could not be loaded. Please reload the page.'; }).catch(() => {});
+    for (const [id, kind, key] of [['filmStyle', 'styles', 'style'], ['filmPeople', 'people', 'people']]) {
+      const el = $('#' + id);
+      if (el) el.onchange = () => {
+        const p = Object.assign(filmPick(), { [key]: el.value });
+        try { localStorage.setItem(LS_FILM, JSON.stringify(p)); } catch (x) {}
+        const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint;
+      };
+    }
     if (go) go.onclick = async () => {
       const a = acct(), retry = f && f.status === 'failed';
-      if (!retry && !confirm(`Make a 20-second film of this dream?\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
+      const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto' };
+      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: 'Let the dream decide' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.`;
+      if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
       go.disabled = true;
-      try { await Store.requestFilm(d.id); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
+      try { await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
     };
   }
 

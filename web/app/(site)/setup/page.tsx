@@ -71,6 +71,11 @@ export default async function SetupPage() {
     if (fsError || !fs) {
       checks.push({ state: 'wait', title: 'Dream films are not set up yet', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261213000000_dream_films.sql</code> and press Run.</> });
     } else {
+      // The film choices (style, faces and people) need the third SQL file.
+      const { error: styleError } = await supabase.from('dream_films').select('style').limit(1);
+      if (styleError) {
+        checks.push({ state: 'wait', title: 'Film choices are not set up yet', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261214000000_film_options.sql</code> and press Run.</> });
+      }
       const seenMin = fs.worker_seen_at ? Math.round((Date.now() - Date.parse(fs.worker_seen_at)) / 60000) : null;
       checks.push(
         seenMin !== null && seenMin <= 10

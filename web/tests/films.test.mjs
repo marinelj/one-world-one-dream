@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,14 +91,28 @@ test('only the dreamer can ask for a film of a dream', async () => {
   assert.ok(visitor.error, 'visitors who are not signed in cannot ask');
 });
 
-test('asking spends 1 credit once and puts the film in line', async () => {
-  const r = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream });
+test('a film choice that is not an id is refused, and no credit is spent', async () => {
+  for (const bad of [{ p_style: 'Film Noir!' }, { p_people: "x'; drop table dreams; --" }, { p_style: 'a'.repeat(41) }]) {
+    const r = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, ...bad });
+    assert.equal(r.error?.hint, 'bad_film_option', JSON.stringify(bad));
+  }
+  const { data: credits } = await users.a.client.rpc('my_dream_credits');
+  assert.equal(credits, 1);
+});
+
+test('asking spends 1 credit once and puts the film in line, with the chosen style and people', async () => {
+  const r = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'painted_fantasy', p_people: 'east_asia' });
   assert.equal(r.error, null);
   assert.equal(r.data.status, 'queued');
   assert.equal(r.data.user_id, users.a.id);
+  assert.equal(r.data.style, 'painted_fantasy');
+  assert.equal(r.data.people, undefined, 'how people look is not on the film row browsers read');
   users.a.film = r.data.id;
-  const again = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream });
+  const job = await admin.from('film_jobs').select('people').eq('film_id', users.a.film).single();
+  assert.equal(job.data.people, 'east_asia', 'kept in the server-only table');
+  const again = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'film_noir' });
   assert.equal(again.data.id, users.a.film, 'asking twice gives the same film');
+  assert.equal(again.data.style, 'painted_fantasy', 'and keeps the first choice');
   const { data: credits } = await users.a.client.rpc('my_dream_credits');
   assert.equal(credits, 0, 'charged once');
   const empty = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.second });
@@ -142,6 +156,10 @@ test('the worker makes the film, stores it privately and records the costs', asy
   assert.equal(f.video_path, users.a.film + '/film.mp4');
   assert.equal(f.poster_path, users.a.film + '/poster.jpg');
   assert.match(f.title, /^Test film/);
+  assert.equal(f.style, 'painted_fantasy');
+  const told = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
+  assert.match(told, /^The dreamer lives in Havana, Cuba\.\nFilm style: Painted fantasy adventure: /, 'the director gets the style');
+  assert.match(told, /\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia\.\nDream:/, '...and the people');
 
   const signed = await users.a.client.storage.from('films').createSignedUrl(f.video_path, 600);
   assert.equal(signed.error, null);
@@ -167,6 +185,9 @@ test('the worker makes the film, stores it privately and records the costs', asy
 test('the daily cost cap stops new films before they start', async () => {
   const r = await users.b.client.rpc('request_dream_film', { p_dream_id: users.b.dream });
   assert.equal(r.error, null);
+  assert.equal(r.data.style, 'auto', 'no choice = auto (older pages still work)');
+  const job = await admin.from('film_jobs').select('people').eq('film_id', r.data.id).single();
+  assert.equal(job.data.people, 'auto');
   const out = await runWorker('--daily-cap-cny', '10');
   assert.match(out, /daily cap reached/);
   const { data: f } = await admin.from('dream_films').select('status').eq('id', r.data.id).single();

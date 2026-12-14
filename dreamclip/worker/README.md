@@ -22,6 +22,15 @@ bash install-mac.sh stop                       # stop it
 tail -f ~/Library/Logs/onedream-film-worker.log
 ```
 
+## Film choices
+
+The dreamer picks a **film style** and **faces and people** on the film card (lists in
+[`data/film-options.json`](../../data/film-options.json)). `request_dream_film(p_dream_id, p_style, p_people)` keeps the
+style on `dream_films.style` (anyone who can see the film may see it) and the people choice on `film_jobs.people`
+(server only: it can hint at the dreamer's own background). `claim_dream_film` hands both to the worker, which passes
+them to the pipeline. A retry keeps the first choices. After adding a choice to the JSON file, `git pull` on the worker's
+computer too: a film with a choice the worker doesn't know fails before any paid step (and can be tried again free).
+
 ## Money safety
 
 | Guard | Where | Default |

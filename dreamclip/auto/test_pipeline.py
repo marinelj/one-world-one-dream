@@ -135,6 +135,44 @@ class Normalize(unittest.TestCase):
         self.assertEqual(pipeline.normalize(dict(GOOD_PLAN, tone="scary"))["tone"], "dusk")
 
 
+class Options(unittest.TestCase):
+    """data/film-options.json: the website, the director and the worker all read it."""
+
+    def setUp(self):
+        with open(pipeline.OPTIONS_FILE, encoding="utf-8") as f:
+            self.raw = json.load(f)
+
+    def test_shape(self):
+        import re
+        for kind in ("styles", "people"):
+            items = self.raw[kind]
+            self.assertEqual(items[0]["id"], "auto", kind + ": auto comes first")
+            self.assertEqual(items[0]["director"], "")
+            ids = [e["id"] for e in items]
+            self.assertEqual(len(ids), len(set(ids)), kind + ": ids are unique")
+            for e in items:
+                self.assertRegex(e["id"], r"^[a-z0-9_]{1,40}$")  # same rule as the database check
+                self.assertTrue(e["label"] and e["hint"], e["id"])
+                self.assertTrue(e["id"] == "auto" or len(e["director"]) > 20, e["id"])
+                self.assertIsNone(re.search(r"[<>{}]", e["label"] + e["hint"] + e["director"]), e["id"])
+
+    def test_styles_use_generic_genre_words(self):
+        banned = ["zelda", "hyrule", "nintendo", "inception", "nolan", "ghibli", "miyazaki", "totoro", "pixar", "disney",
+                  "blade runner", "akira", "aardman", "wallace", "laika", "marvel", "star wars", "matrix", "breath of the wild",
+                  "studio-style", "in the style of"]
+        for e in self.raw["styles"]:
+            text = (e["label"] + " " + e["hint"] + " " + e["director"]).lower()
+            for word in banned:
+                self.assertNotIn(word, text, "%s names %r" % (e["id"], word))
+
+    def test_people_text_is_respectful(self):
+        import re
+        for e in self.raw["people"]:
+            text = (e["label"] + " " + e["hint"] + " " + e["director"]).lower()
+            for word in ("race", "exotic", "tribal", "primitive", "costume", "slanted", "typical"):
+                self.assertIsNone(re.search(r"\b%s\b" % word, text), "%s says %r" % (e["id"], word))
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         Fake.log.clear()
@@ -205,6 +243,46 @@ class Run(unittest.TestCase):
         self.assertEqual(sorted(r["status"] for r in st["clip_results"].values()), ["SUCCEEDED"] * 3)
         self.assertEqual(len(st["clip_failures"]), 1)
         self.assertLessEqual(st["total_cny"], 7.8)
+
+    def test_director_gets_style_and_people(self):
+        st = pipeline.run(DREAM, "opts", self.root, 7.8, log=quiet, steps=("director",), place="Havana, Cuba",
+                          style="painted_fantasy", people="east_asia")
+        q = [b for k, b in Fake.log if k == "qwen"][0]
+        system, user = q["messages"][0]["content"], q["messages"][1]["content"]
+        self.assertTrue(user.startswith("The dreamer lives in Havana, Cuba.\nFilm style: Painted fantasy adventure:"))
+        self.assertIn("\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia.\nDream:", user)
+        self.assertIn("9a. Film style", system)
+        self.assertIn("never name or copy a film, game, studio, franchise", system)
+        self.assertIn("no stereotypes", system)
+        self.assertEqual((st["plan"]["style"], st["plan"]["people"]), ("painted_fantasy", "east_asia"))
+        self.assertEqual((st["style"], st["people"]), ("painted_fantasy", "east_asia"))
+
+    def test_auto_adds_nothing(self):
+        for s, p in ((None, None), ("auto", "auto"), ("", "")):
+            msg = pipeline.director_message(DREAM, None, pipeline.pick_option("styles", s), pipeline.pick_option("people", p))
+            self.assertTrue(msg.startswith("Dream:"), msg)
+
+    def test_style_reaches_every_still_and_clip(self):
+        pipeline.run(DREAM, "noir", self.root, 7.8, log=quiet, style="film_noir", people="mixed")
+        stills = [b["input"][0]["text"] for k, b in Fake.log if k == "banana"]
+        self.assertEqual(len(stills), 3)
+        self.assertTrue(all("Art style of the whole picture: Film noir: high-contrast black and white" in t for t in stills))
+        clips = [b["input"]["prompt"] for k, b in Fake.log if k == "clip"]
+        self.assertTrue(all("Film style (every frame): Film noir:" in c for c in clips))
+
+    def test_unknown_option_is_refused_before_any_call(self):
+        for kw in ({"style": "a_famous_game"}, {"people": "martians"}):
+            with self.assertRaises(pipeline.PipelineError):
+                pipeline.run(DREAM, "bad", self.root, 7.8, log=quiet, **kw)
+        self.assertEqual(Fake.log, [])
+
+    def test_a_film_keeps_its_choices(self):
+        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="storybook")
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("stills",), style="neon_city")
+        n = len(Fake.log)
+        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="storybook")
+        self.assertEqual(Fake.log[n:], [])  # same choices: continues, nothing paid twice
 
     def test_other_dream_in_same_folder_is_refused(self):
         pipeline.run(DREAM, "same", self.root, 7.8, log=quiet, steps=("director",))

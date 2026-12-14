@@ -33,7 +33,9 @@ Do Supabase first, then Vercel, then the last Supabase step.
    [`supabase/migrations/20261212000000_foundation.sql`](../supabase/migrations/20261212000000_foundation.sql) on GitHub,
    press **Copy raw file**, paste it into the editor, and press **Run**. You should see "Success. No rows returned".
    Then do the same with [`supabase/migrations/20261213000000_dream_films.sql`](../supabase/migrations/20261213000000_dream_films.sql)
-   (dream films: the queue, private video storage, costs).
+   (dream films: the queue, private video storage, costs), and then with
+   [`supabase/migrations/20261214000000_film_options.sql`](../supabase/migrations/20261214000000_film_options.sql)
+   (the film style and "faces and people" choices).
 4. Open **Settings > API Keys** and keep this tab open. You need the **publishable key** (starts with `sb_publishable_`)
    and a **secret key** (starts with `sb_secret_`). If you only see `anon` and `service_role`, use those instead.
    The **Project URL** (`https://xxxx.supabase.co`) is in the **Connect** dialog at the top of the project page.
