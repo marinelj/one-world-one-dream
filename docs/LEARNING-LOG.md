@@ -174,4 +174,4 @@ Vercel, GitHub.
   price a film costs about $1.10, so after Stripe's ~4.4% + $0.30 on a foreign card the 8-pack nearly only
   [breaks even](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1119-break-even--break-even-point-bep).
 - **Proof:** `supabase/migrations/20261214190000_dream_packs.sql`, `web/lib/stripe.ts`, `web/app/api/stripe/webhook/`,
-  `web/tests/packs.test.mjs`, `web/tests/e2e-packs.cjs`, `web/tests/fake-stripe.mjs`, `docs/OWNER-STEPS.md` part H.
+  `web/tests/packs.test.mjs`, `web/tests/e2e-packs.cjs`, `web/tests/fake-stripe.mjs`, `docs/OWNER-STEPS.md` part J.

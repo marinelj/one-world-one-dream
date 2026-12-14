@@ -102,7 +102,7 @@ export default async function SetupPage() {
   const mode = stripeMode();
   checks.push(
     mode === 'off'
-      ? { state: 'wait', title: 'Stripe is not connected', detail: <>To sell dream packs, add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> in Vercel. Steps: <code>docs/OWNER-STEPS.md</code>, part H.</> }
+      ? { state: 'wait', title: 'Stripe is not connected', detail: <>To sell dream packs, add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> in Vercel. Steps: <code>docs/OWNER-STEPS.md</code>, part J.</> }
       : mode === 'test'
         ? { state: 'yes', title: 'Stripe is connected in test mode', detail: <>No real money. Try a purchase on <a href="/buy">/buy</a> with card 4242 4242 4242 4242.</> }
         : { state: 'yes', title: 'Stripe is connected in live mode', detail: 'Real payments. Packs can be bought while dream films are open.' }

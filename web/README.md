@@ -59,7 +59,7 @@ Do Supabase first, then Vercel, then the last Supabase step.
    | `SUPABASE_SECRET_KEY` | the secret key (server only; never put it in a `NEXT_PUBLIC_` name) |
 
    Later, to sell dream packs, two more (server only, Sensitive): `STRIPE_SECRET_KEY` (`sk_test_...` while testing)
-   and `STRIPE_WEBHOOK_SECRET` (`whsec_...`). Steps: [`docs/OWNER-STEPS.md`](../docs/OWNER-STEPS.md), part H.
+   and `STRIPE_WEBHOOK_SECRET` (`whsec_...`). Steps: [`docs/OWNER-STEPS.md`](../docs/OWNER-STEPS.md), part J.
 
 5. Press **Deploy** and wait about 2 minutes. Vercel gives you an address like `https://one-world-one-dream.vercel.app`.
 

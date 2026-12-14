@@ -104,7 +104,7 @@ Only Claude can republish these. Don't try to edit them; change the code in git 
   videos in Cloudflare R2; Langfuse logs. Recommendations in SQL (0.7 similarity + 0.2 tone + 0.1 likes).
 - **Pricing (decided 2026-12-14, replaces the 99 CNY for 10 plan):** every new user gets **1 free dream**; then
   **5 dreams for $6.99** or **8 for $9.99**, paid with **Stripe** (`/buy`, `web/lib/packs.ts`, webhook adds the
-  credits once; see `docs/OWNER-STEPS.md` part H). One credit = one dream made into a video; posting text is free.
+  credits once; see `docs/OWNER-STEPS.md` part J). One credit = one dream made into a video; posting text is free.
   Stripe can't open an account for a mainland China business: real payments need a business in a Stripe country.
 - **Video:** model `happywan` (not `happywan-prime`, which is dearer in Beijing), 480P, Beijing price 0.30 CNY per
   output second, so a 20 s clip = 6 CNY. The user said 720P (12 CNY per clip) is too expensive. Failed tasks are free.

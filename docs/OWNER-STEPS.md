@@ -1,8 +1,8 @@
-# Your steps: what only you can do (2026-12-13, updated 14 Dec: B and C done, step 8 done, new part H: Stripe)
+# Your steps: what only you can do (2026-12-13, updated 14 Dec: B and C done, step 8 done, new part J: Stripe; parts H and I are Google and Apple sign-in)
 
 Claude and Antigravity can't make accounts, type your passwords, hold your keys or pay. These steps are yours.
 Do them in this order. Steps 1 to 14 are free. Step 17 is where money starts (your "yes").
-Part H (selling dream packs with Stripe) is free in test mode; real payments need step 28, your "yes".
+Part J (selling dream packs with Stripe) is free in test mode; real payments need step 43, your "yes".
 Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac Studio.
 
 ## A. Keys (10 minutes)
@@ -90,10 +90,10 @@ filing is needed, because Vercel's servers are outside mainland China.
 
 ## G. Decisions only you can make
 
-- **Payments (decided 14 Dec: Stripe, 1 free dream, then 5 for $6.99 or 8 for $9.99):** the code is built (part H).
+- **Payments (decided 14 Dec: Stripe, 1 free dream, then 5 for $6.99 or 8 for $9.99):** the code is built (part J).
   Still yours: **which business sells**. Stripe does not open accounts for businesses in mainland China, so real
   payments need a company (or a person with a bank account) in a Stripe country, for example a US company through
-  Stripe Atlas or a Hong Kong / Singapore company. See part H, step 27.
+  Stripe Atlas or a Hong Kong / Singapore company. See part J, step 42.
 - **Prices vs. cost:** one film costs about 7.7 CNY (about $1.10) at list price, and Stripe keeps about 4.4% + $0.30 of
   a payment from a card issued outside the US. So the 8-pack leaves about $0.04 a dream and the 5-pack about $0.16, before
   the free dream (about $1.10 each new user) and Vercel Pro + Supabase Pro ($45 a month). The prices are one line each
@@ -107,7 +107,7 @@ filing is needed, because Vercel's servers are outside mainland China.
 - Still open from before: Beijing vs Singapore video region, Inngest vs Temporal (not needed yet: the film worker does
   the job for the pilot).
 
-## H. Sell dream packs with Stripe (test mode first: free, no real money)
+## J. Sell dream packs with Stripe (test mode first: free, no real money)
 
 What is built: a shop page at `/buy` (1 free dream, 5 for $6.99, 8 for $9.99), Stripe's own payment page (cards,
 and Alipay / WeChat Pay once you turn them on), and a webhook that adds the dreams once per payment. Prices live on the
@@ -120,41 +120,41 @@ WeChat Pay needs a working website with prices and is for selling to people (B2C
 
 Test mode (about 20 minutes, free):
 
-19. **Make a Stripe account:** https://dashboard.stripe.com/register (email, name, password), then confirm the email.
-    It asks for a country: pick the country of the business you will sell through later (step 27). A Stripe account
+34. **Make a Stripe account:** https://dashboard.stripe.com/register (email, name, password), then confirm the email.
+    It asks for a country: pick the country of the business you will sell through later (step 42). A Stripe account
     can't change country later, but test mode works right away, before any business check.
-20. **Copy the test secret key:** in the Dashboard, make sure the top bar says **Test mode** or **Sandbox**. Then
+35. **Copy the test secret key:** in the Dashboard, make sure the top bar says **Test mode** or **Sandbox**. Then
     Developers > **API keys** > Secret key > Reveal. It starts with `sk_test_`.
-21. **Put it in Vercel:** vercel.com > `onedream` > Settings > **Environment Variables** > Add. Key
+36. **Put it in Vercel:** vercel.com > `onedream` > Settings > **Environment Variables** > Add. Key
     `STRIPE_SECRET_KEY`, value = the `sk_test_...` key, environments Production and Preview, tick **Sensitive**, Save.
-22. **Make the webhook:** Stripe Dashboard (still in test mode) > Workbench > **Webhooks** > **Create an event destination**.
+37. **Make the webhook:** Stripe Dashboard (still in test mode) > Workbench > **Webhooks** > **Create an event destination**.
     - Events from: **Your account**. Payload: **Snapshot** (keep the API version it shows).
     - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
       `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`. Continue.
     - Destination type: **Webhook endpoint**. Continue.
     - Endpoint URL: `https://onedream-delta.vercel.app/api/stripe/webhook` (your own domain instead, after part D). Create.
     - On the destination's page, **Reveal** the Signing secret. It starts with `whsec_`.
-23. **Put it in Vercel:** same place as step 21. Key `STRIPE_WEBHOOK_SECRET`, value = the `whsec_...` secret, Sensitive, Save.
-24. **Add the dream packs to the database:** Supabase > SQL Editor > New query > paste all of
+38. **Put it in Vercel:** same place as step 36. Key `STRIPE_WEBHOOK_SECRET`, value = the `whsec_...` secret, Sensitive, Save.
+39. **Add the dream packs to the database:** Supabase > SQL Editor > New query > paste all of
     `supabase/migrations/20261214190000_dream_packs.sql` > Run. (It is safe to run twice. Claude can run it from your
     Air instead, like the first 3 files, if you say so.)
-25. **Restart the site with the new keys:** Vercel > `onedream` > Deployments > the newest one > ⋯ > **Redeploy**.
+40. **Restart the site with the new keys:** Vercel > `onedream` > Deployments > the newest one > ⋯ > **Redeploy**.
     (Keys added in Vercel only reach new deployments.)
-26. **Try it:** open `/setup`: it should say **Stripe is connected in test mode** and **The Stripe webhook secret is set**.
+41. **Try it:** open `/setup`: it should say **Stripe is connected in test mode** and **The Stripe webhook secret is set**.
     Then open `/buy`, sign in, press **Buy 5 dreams**, and pay with card `4242 4242 4242 4242`, any future date, any 3
     numbers. You come back to "Thank you! 5 dreams were added". In Stripe, Workbench > Webhooks > your destination >
     Event deliveries should show `200`. Tell Claude, and Claude checks the order in the database.
 
 Going live (real money, later, needs your "yes"):
 
-27. **Pick the business that sells**, then activate it in Stripe (Settings > Business > Activate payments: company,
+42. **Pick the business that sells**, then activate it in Stripe (Settings > Business > Activate payments: company,
     ID, bank account). Options: a US company through Stripe Atlas (stripe.com/atlas: $500 once, then $100 a year for the
     registered agent plus Delaware's yearly tax), or a Hong Kong / Singapore company with a bank account there.
     Ask an accountant about tax on sales to China (VAT on digital services).
-28. **Your yes to real payments:** upgrade Vercel to Pro ($20 a month; Hobby is for non-commercial use). In Stripe,
+43. **Your yes to real payments:** upgrade Vercel to Pro ($20 a month; Hobby is for non-commercial use). In Stripe,
     turn on Alipay and WeChat Pay (Settings > **Payment methods**; cards, including UnionPay, are on already). Then
-    redo steps 20 to 23 with test mode **off** (the keys start with `sk_live_`, and the live webhook has its own
+    redo steps 35 to 38 with test mode **off** (the keys start with `sk_live_`, and the live webhook has its own
     `whsec_`), replace both values in Vercel, and redeploy. Packs can be bought only while `films_open` is true.
-29. **Refunds:** refund in Stripe (Payments > the payment > Refund). A full refund takes back that pack's dreams that are
+44. **Refunds:** refund in Stripe (Payments > the payment > Refund). A full refund takes back that pack's dreams that are
     not used yet; a part refund leaves the dreams alone.
 
