@@ -204,3 +204,17 @@ Vercel, GitHub.
   post dreams must make them private or delete them, because other tests count the dreams they can see.
 - **Proof:** `supabase/migrations/20261215140000_film_picks.sql`, `saveFilmPicks` in `web/lib/site-bridge.ts`,
   `savedPick` in `js/app.js`, tests in `web/tests/film-picks.test.mjs` and `web/tests/e2e-films.cjs` (2c, 2d).
+
+#### 2026-12-15: Reading the place out of a dream, for free
+- **What happened:** the owner asked that the site read the place from a dream's plain text, the way "Find symbols"
+  reads the symbols. Now a city, country, region or landmark in the dream (in any of the 10 site languages) picks the
+  "Nearest big city" on the Share tab, and in the search box it sets the region filter, with a note and a "Search
+  everywhere" link. Cost: $0, no API or model call; the names come from Natural Earth (public domain) and live in
+  `data/places.json` (about 1,350 places, 85 KB gzipped).
+- **Lesson:** place names are everyday words in other languages: "praia" is a beach in Portuguese (and Cape Verde's
+  capital), "جدة" is a grandmother (and Jeddah), "los ángeles" are angels, "того" is "that" in Russian, "パリパリ" is
+  crunchy. Matching names alone gives wrong places, so a name that is also a word counts only with a capital and a
+  place word before it ("in Turkey", "en Lima", "в Вене", "在京都"). Test a text reader against a corpus that has no
+  places (the 1,000 sample dreams): it must find none. A field picked by hand always wins over the automatic pick.
+- **Proof:** `js/places.js`, `scripts/build-places.mjs`, tests in `web/tests/places.unit.test.mjs` (incl. 0 hits in
+  the 1,000 sample dreams) and `web/tests/e2e-places.cjs`.

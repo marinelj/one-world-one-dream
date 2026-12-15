@@ -327,6 +327,23 @@
   }
   let qTimer = 0;
   ['#q', '#fRegion', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
+  // A place in the search words sets the region, the way the symbols are read from them:
+  // "teeth falling out in Tokyo" searches East Asia. A region picked by hand always wins,
+  // and "Search everywhere" sets that place aside until the words change.
+  let regionAuto = '', regionHit = null, regionSkip = '';
+  $('#fRegion').addEventListener('change', () => { regionAuto = ''; regionHit = null; });
+  function autoRegion(q) {
+    const sel = $('#fRegion');
+    if (!q) regionSkip = '';
+    if (sel.value && !regionAuto) return;
+    const hit = q ? Places.pick(q) : null;
+    const c = hit && hit.city ? CITIES.find(x => x.city === hit.city) : null;
+    const r = hit && hit.label !== regionSkip ? (c ? c.region : hit.region) : '';
+    const ok = !!r && [...sel.options].some(o => o.value === r);
+    sel.value = ok ? r : ''; regionAuto = ok ? r : ''; regionHit = ok ? hit : null;
+  }
+  const regionNote = () => regionHit ? `<p style="margin:10px 0 0;font-size:13px;color:var(--dim)">Only dreamers in <b>${esc(regionAuto)}</b>, because you wrote “${esc(regionHit.raw)}”. <button class="linkbtn" id="regionAll">Search everywhere</button></p>` : '';
+  $('#discoverOut').addEventListener('click', e => { if (e.target.id === 'regionAll' && regionHit) { regionSkip = regionHit.label; $('#fRegion').value = ''; regionAuto = ''; regionHit = null; runDiscover(); } });
   function filtered() {
     const r = $('#fRegion').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
     return all.filter(d => (!r || d.region === r) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
@@ -336,12 +353,12 @@
   function renderHost() { $('#host').innerHTML = Toons.pip(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
   setInterval(() => { tipI++; if ($('#v-discover').classList.contains('on')) renderHost(); }, 9000);
   function runDiscover() {
-    const q = $('#q').value.trim(); const pool = filtered(); const out = $('#discoverOut');
+    const q = $('#q').value.trim(); autoRegion(q); const pool = filtered(); const out = $('#discoverOut');
     let res, head;
     if (q) {
       const t = Match.tag(q); const qd = Object.assign({ id: '_q', text: q }, t);
       res = Match.rank(qd, pool, { min: t.symbols.length ? 0.2 : 0.05, limit: 60 });
-      head = `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
+      head = regionNote() + `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
       Globe.focus(new Map(res.map(x => [x.d.id, Math.min(1, x.sc * 1.4)])), true);
       Globe.setArcs([]);
       out.innerHTML = head + (res.length ? res.slice(0, 40).map(x => item(x.d, x.sc)).join('') : '<p class="lead">No match yet. Be the first to share this dream.</p>');
@@ -523,7 +540,7 @@
   }
   function scheduleScript() { const text = $('#cText').value.trim(); if (!sample || text.length < 12 || scriptCache.has(text)) return; clearTimeout(scheduleScript.t); scheduleScript.t = setTimeout(() => { if ($('#cText').value.trim() !== text) return; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); }, 1600); }
   let capTimer = 0;
-  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(() => { renderStage(); scheduleScript(); }, 900); });
+  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(() => { renderStage(); scheduleScript(); autoCity(); }, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
     if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
@@ -539,7 +556,7 @@
     if (!t.color && comp.feelings.size) { const f = [...comp.feelings][0]; comp.color = { fear: 'crimson', calm: 'teal', joy: 'gold', awe: 'violet', love: 'rose', sadness: 'indigo', anxiety: 'orange' }[f] || comp.color; }
     renderComposer();
   }
-  $('#autoTag').onclick = () => { const t = Match.tag($('#cText').value); applyTags(t); const n = t.symbols.length + t.figures.length + t.objects.length + t.feelings.length; $('#tagMsg').textContent = n ? `Found ${n} things. Check and adjust below.` : 'Nothing found. Pick them by hand below.'; };
+  $('#autoTag').onclick = () => { const t = Match.tag($('#cText').value); applyTags(t); const h = autoCity(true); const n = t.symbols.length + t.figures.length + t.objects.length + t.feelings.length + (h ? 1 : 0); $('#tagMsg').textContent = n ? `Found ${n} things${h ? `, with the place “${h.raw}”` : ''}. Check and adjust below.` : 'Nothing found. Pick them by hand below.'; };
   $('#aiTag').onclick = async () => {
     const text = $('#cText').value.trim(); if (!text || !sample) return;
     $('#tagMsg').textContent = 'Claude is reading your dream…';
@@ -580,6 +597,7 @@
         applyTags(Object.assign({}, t, { figures: [...new Set(t.figures.concat(...syms.map(x => P.SCENES[x].fig)))], objects: [...new Set(t.objects.concat(...syms.map(x => P.SCENES[x].obj)))], feelings: t.feelings.length ? t.feelings : [feel] }));
         msg.textContent = syms.length ? 'Simple version (Claude is not available here). Edit the text to make it yours.' : 'Claude is not available here, so we could only fill a little. Add details below.';
       }
+      autoCity();
     } catch (e) { msg.textContent = 'Could not write it now. Try again, or write the dream below.'; }
     $('#oneGo').disabled = false;
   };
@@ -594,6 +612,24 @@
     return '';
   }
   const CITIES = [];
+  // The place in the dream's words picks the nearest big city, the way "Find symbols" picks the symbols:
+  // "I got lost in Kyoto" -> Osaka, Japan. A city picked by hand stays, until "Find symbols" is pressed.
+  let cityHand = false, cityAuto = null, cityHome = 0;
+  $('#cCity').addEventListener('change', () => { cityHand = true; cityAuto = null; cityNote(); });
+  function autoCity(force) {
+    if (force) cityHand = false;
+    if (cityHand || !CITIES.length) return null;
+    const hit = Places.pick($('#cText').value);
+    const i = hit && hit.city ? CITIES.findIndex(c => c.city === hit.city) : -1;
+    if (i >= 0) { $('#cCity').value = String(i); cityAuto = hit; }
+    else if (cityAuto) { $('#cCity').value = String(cityHome); cityAuto = null; }
+    cityNote();
+    return i >= 0 ? hit : null;
+  }
+  function cityNote() {
+    const c = CITIES[+$('#cCity').value], h = cityAuto, box = $('#cityMsg'); if (!box) return;
+    box.textContent = h && c ? `Found in your words: “${h.raw}” → ${c.city}, ${c.country}${h.label === c.city ? '' : ' (the nearest big city on the map)'}. You can pick another city.` : '';
+  }
   function fillCities() {
     const seen = new Map(); mock.forEach(d => { if (!seen.has(d.city)) seen.set(d.city, d); });
     CITIES.push(...[...seen.values()].map(d => ({ city: d.city, country: d.country, region: d.region, lat: +d.lat.toFixed(1), lon: +d.lon.toFixed(1) })).sort((a, b) => a.city.localeCompare(b.city)));
@@ -601,6 +637,7 @@
     const zone = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/')[0];
     const fallback = { Europe: 'London', America: 'New York', Asia: 'Tokyo', Africa: 'Nairobi', Australia: 'Sydney', Pacific: 'Auckland' }[zone] || 'London';
     const pickCity = CITIES.some(c => c.city === tz) ? tz : fallback;
+    cityHome = Math.max(0, CITIES.findIndex(c => c.city === pickCity));
     $('#cCity').innerHTML = CITIES.map((c, i) => `<option value="${i}"${c.city === pickCity ? ' selected' : ''}>${esc(c.city)}, ${esc(c.country)}</option>`).join('');
   }
   $('#post').onclick = async () => {
@@ -610,6 +647,7 @@
     if (onSite() && !acct().consentAt && !($('#cConsent') && $('#cConsent').checked)) return er.textContent = 'Please tick the consent box above first. It says what we keep.';
     const bad = check(text); if (bad) return er.textContent = bad;
     if (!comp.symbols.size) { const t = Match.tag(text); applyTags(t); }
+    autoCity();
     const c = CITIES[+$('#cCity').value] || CITIES[0];
     const count = Math.max(1, Math.min(999, parseInt($('#cCount').value, 10) || 1));
     const signals = [...comp.signals]; if (count > 1 && !signals.includes('recurring')) signals.push('recurring');
@@ -623,7 +661,7 @@
       if (onSite()) { if (!acct().consentAt) await Store.giveConsent(); const vis = document.querySelector('#siteBox input[name=vis]:checked'); d.isPublic = !!(vis && vis.value === 'public'); }
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
-      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer();
+      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer(); autoCity();
       const wait = Date.now();
       const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();
@@ -718,6 +756,7 @@
     fillFilters(); fillCities(); renderComposer();
     const draft = site && site.takeDraft(); if (draft) { $('#cText').value = draft; show('share'); renderStage(); }
     rebuild(); renderHost(); runDiscover(); Globe.initToons();
+    Places.load().then(() => { if ($('#q').value.trim()) runDiscover(); autoCity(); });
     let lastSig = '';
     Store.on(() => {
       if (onSite()) { syncProfile(); renderSiteBox(); }

@@ -12,7 +12,7 @@
     "start": "next start",
     "typecheck": "node scripts/sync-game.mjs && tsc --noEmit",
     "test:db": "node --test --test-concurrency=1 tests/db.test.mjs tests/films.test.mjs tests/recs.test.mjs tests/film-picks.test.mjs",
-    "test:unit": "node --test tests/recs.unit.test.mjs"
+    "test:unit": "node --test tests/recs.unit.test.mjs tests/places.unit.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
