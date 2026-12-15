@@ -446,8 +446,7 @@
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
       ${whoStats(res)}
       <div class="card" style="border-color:rgba(255,207,90,.5)">${DreamWalk.slot(walkSpec(d, shown(d).text))}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
-      <div class="row" style="margin:14px 0 2px;gap:8px;align-items:center;flex-wrap:nowrap"><label for="sameSort" class="meta" style="white-space:nowrap">Sort by</label><select id="sameSort" style="flex:1;min-width:0">${Recs.SORTS.map(o => `<option value="${o.id}"${o.id === sameSort ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>
-      <p class="note" id="sameHint" style="margin-top:4px"></p>
+      <div class="sortbar"><span id="sameCount"></span><label>Sort <select id="sameSort">${Recs.SORTS.map(o => `<option value="${o.id}"${o.id === sameSort ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label></div>
       <div id="sameList"></div>`;
     $('#sameSort').onchange = e => { sameSort = e.target.value; try { localStorage.setItem(LS_SORT, sameSort); } catch (x) {} renderSameList(); };
     renderSameList();
@@ -460,11 +459,11 @@
     const top = list.slice(0, 40);
     Globe.focus(new Map([[d.id, 1], ...list.map(x => [x.d.id, Math.min(1, Math.max(x.sc, 0.3))])]), true);
     Globe.setArcs(top.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#B8862B' : '#2F6F8F', x.sc]));
+    // The sort stays small: its explanation is a tooltip, so the list keeps the focus.
     const opt = Recs.SORTS.find(o => o.id === sameSort) || Recs.SORTS[0];
-    const backed = list.filter(x => x.people).length;
-    $('#sameHint').textContent = sameSort !== 'best' ? opt.hint
-      : backed ? `${opt.hint} ${backed} of these ${backed > 1 ? 'are' : 'is'} backed by what other dreamers did.`
-      : 'For now this is mostly how alike the dreams are. As dreamers like, comment on and open dreams, their choices start to count too.';
+    const backed = sameSort === 'best' && list.some(x => x.people);
+    $('#sameSort').title = opt.hint + (sameSort !== 'best' ? '' : backed ? ' Dreams marked "dreamers like you" are backed by what other dreamers did.' : ' For now this is mostly how alike the dreams are, until dreamers like, comment on and open dreams.');
+    $('#sameCount').textContent = list.length > top.length ? `Top ${top.length} of ${list.length}` : `${list.length} dream${list.length === 1 ? '' : 's'}`;
     const extra = x => (sameSort === 'near' ? kmText(x.km) : '') + (x.people ? ` · <span style="color:var(--teal)" title="People who engaged with this dream, or with dreams you engaged with, also liked, commented on or opened this one">${x.people} dreamer${x.people > 1 ? 's' : ''} like you</span>` : '');
     box.innerHTML = top.map(x => item(x.d, x.sc, extra(x))).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>';
   }

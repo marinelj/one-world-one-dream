@@ -12,11 +12,11 @@
 // local copies, where every like and comment is in the browser, neighbors() below does the same maths.
 (function () {
   const SORTS = [
-    { id: 'best', label: 'Best match for you', hint: 'How alike the dreams are, plus what dreamers like you liked, commented on and opened.' },
+    { id: 'best', label: 'Best match', hint: 'How alike the dreams are, plus what dreamers like you liked, commented on and opened.' },
     { id: 'alike', label: 'Most alike', hint: 'Only how alike the dreams are: shared symbols, feelings, things and words.' },
     { id: 'new', label: 'Newest', hint: 'The latest dreams first.' },
     { id: 'liked', label: 'Most liked', hint: 'The dreams with the most likes first.' },
-    { id: 'near', label: 'Nearest to this dream', hint: 'Dreamers closest to where this dream was dreamt first.' },
+    { id: 'near', label: 'Nearest', hint: 'Dreamers closest to where this dream was dreamt first.' },
     { id: 'often', label: 'Dreamt most often', hint: 'Recurring dreams first: the ones dreamt again and again.' }
   ];
   const W = { alike: 0.6, people: 0.25, liked: 0.1, fresh: 0.05 };
