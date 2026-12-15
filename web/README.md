@@ -42,7 +42,9 @@ Do Supabase first, then Vercel, then the last Supabase step.
    [`supabase/migrations/20261214190000_film_choices.sql`](../supabase/migrations/20261214190000_film_choices.sql)
    (place, tone, voices, recurring, age, gender and work for the film), and then with
    [`supabase/migrations/20261215140000_film_picks.sql`](../supabase/migrations/20261215140000_film_picks.sql)
-   (the film card remembers each dreamer's choices). Any other new file in that folder runs the same way, in name order.
+   (the film card remembers each dreamer's choices), and then with
+   [`supabase/migrations/20261215160000_dream_packs.sql`](../supabase/migrations/20261215160000_dream_packs.sql)
+   (dream packs bought with Stripe). Any other new file in that folder runs the same way, in name order.
 4. Open **Settings > API Keys** and keep this tab open. You need the **publishable key** (starts with `sb_publishable_`)
    and a **secret key** (starts with `sb_secret_`). If you only see `anon` and `service_role`, use those instead.
    The **Project URL** (`https://xxxx.supabase.co`) is in the **Connect** dialog at the top of the project page.
@@ -59,6 +61,9 @@ Do Supabase first, then Vercel, then the last Supabase step.
    | `NEXT_PUBLIC_SUPABASE_URL` | the Project URL |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key |
    | `SUPABASE_SECRET_KEY` | the secret key (server only; never put it in a `NEXT_PUBLIC_` name) |
+
+   Later, to sell dream packs, two more (server only, Sensitive): `STRIPE_SECRET_KEY` (`sk_test_...` while testing)
+   and `STRIPE_WEBHOOK_SECRET` (`whsec_...`). Steps: [`docs/OWNER-STEPS.md`](../docs/OWNER-STEPS.md), part J.
 
 5. Press **Deploy** and wait about 2 minutes. Vercel gives you an address like `https://one-world-one-dream.vercel.app`.
 
@@ -111,8 +116,8 @@ Before inviting friends: add your own email service (for example Resend's free p
 | `comments` | comments on dreams | whoever can see the dream |
 | `messages` | messages to a dream's owner | sender and receiver |
 | `links` | "Connect": one of your dreams to another dream | whoever can see both dreams |
-| `credit_ledger` | dream credits: +1 free at sign-up, -1 per dream video | the owner |
-| `orders` | credit packs, 10 dreams for 99 CNY (no payments yet) | the owner |
+| `credit_ledger` | dream credits: +1 free at sign-up, +5 or +8 per pack, -1 per dream video, - unspent dreams on a refund | the owner |
+| `orders` | dream packs bought with Stripe (5 for $6.99, 8 for $9.99): pending, paid, failed or refunded | the owner |
 | `dream_films` | one film per dream: in line, being made (which step), done (paths in the private `films` bucket), failed | whoever can see the dream |
 | `film_settings` | one row: films open or closed, daily limits, when the worker last checked in | everyone (only the owner changes it) |
 | `film_jobs`, `cost_ledger` | the worker's lock and last error; every AI cost in CNY | the server only |
@@ -120,6 +125,12 @@ Before inviting friends: add your own email service (for example Resend's free p
 Row Level Security is on for every table. Triggers fill in who posted, the dream name and the dates, so a browser cannot
 fake them. Credits can only change on the server: `spend_dream_credit(dream_id)` (secret key only) charges a dream once,
 and fails with `no_dream_credits` when the balance is 0.
+
+Packs: `/buy` posts a pack id to `/api/checkout`, which makes a `pending` order and a Stripe Checkout Session for it
+(prices only in `lib/packs.ts`). Stripe calls `/api/stripe/webhook` (signature checked with the raw body); the server
+asks Stripe for the session again and calls `fulfill_dream_pack` (secret key only), which adds the dreams once even when
+the webhook and the thank-you page arrive together. `charge.refunded` (full refunds) calls `refund_dream_pack`, which
+takes back only the pack's unspent dreams. In live mode, packs can be bought only while films are open.
 
 Films: the browser calls `request_dream_film(dream_id)`. It checks that the dream is yours, that films are open and the
 daily limits, then spends 1 credit and puts the film in line; asking again for a failed film is free (3 tries in all).
@@ -141,11 +152,14 @@ Tests (they need a local Supabase, never the real one):
 ```bash
 bash tests/local-supabase/start.sh          # Docker: Postgres + Auth + REST + Storage, applies the migrations
 set -a; source /tmp/onedream-local.env; set +a
-npm run test:db                             # 22 tests of the safety rules and dream films (fake film worker, no AI)
-# Browser test: put the same values in .env.local as NEXT_PUBLIC_..., then
+npm run test:db                             # 28 tests: safety rules, dream films (fake film worker, no AI), dream packs
+# Browser test: put the same values in .env.local as NEXT_PUBLIC_..., plus for the packs test
+# STRIPE_SECRET_KEY=sk_test_fake, STRIPE_WEBHOOK_SECRET=whsec_test_e2e, STRIPE_API_BASE=http://127.0.0.1:12111, then
+node tests/fake-stripe.mjs &                # a fake Stripe API (no keys, no money)
 npm run build && npm start &                # and in another terminal:
 node tests/e2e.cjs                          # needs Playwright
 node tests/e2e-films.cjs                    # dream films in the browser, with the fake film worker
+node tests/e2e-packs.cjs                    # buy, pay, webhook, refund, against the fake Stripe
 ```
 
 On a normal computer you can use the Supabase CLI instead (`npx supabase init`, then `npx supabase start`); it reads the
@@ -153,6 +167,6 @@ same `supabase/migrations` folder.
 
 ## Next phases
 
-Similar Dream search with embeddings (phase 2), payments for credit packs, Google sign-in, account deletion and launch
+Similar Dream search with embeddings (phase 2), Google sign-in, account deletion and launch
 checks. Dream films (phase 3) are built: see section E. See the
 [product plan](https://claude.ai/artifact/E23BNgZhGzf7n3ydwTzxyV).

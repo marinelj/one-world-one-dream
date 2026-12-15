@@ -218,3 +218,18 @@ Vercel, GitHub.
   places (the 1,000 sample dreams): it must find none. A field picked by hand always wins over the automatic pick.
 - **Proof:** `js/places.js`, `scripts/build-places.mjs`, tests in `web/tests/places.unit.test.mjs` (incl. 0 hits in
   the 1,000 sample dreams) and `web/tests/e2e-places.cjs`.
+
+#### 2026-12-14: Selling dream packs with Stripe, and who Stripe can take
+- **What happened:** the owner set new prices (1 free dream, then 5 for $6.99 or 8 for $9.99) and asked for Stripe.
+  Claude built `/buy`, a server-only checkout route and a signed webhook, and tested every path against a fake Stripe
+  and the local database (no keys, no money): pay and come back, pay and close the tab, the same webhook 3 times at
+  once, forged signatures, cancel, expiry, part and full refunds.
+- **Lesson:** never trust the webhook body or the browser: verify the signature on the raw body, then ask Stripe for
+  the session again and let one locked database function add the credits, so the webhook and the thank-you page can
+  both call it safely ([can't be gamed](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#156-cant-be-gamed)).
+  Check the country before the code: Stripe does not open accounts for mainland China businesses, but buyers in China
+  can still pay a Hong Kong, Singapore or US account with UnionPay, Alipay or WeChat Pay. And check the margin: at list
+  price a film costs about $1.10, so after Stripe's ~4.4% + $0.30 on a foreign card the 8-pack nearly only
+  [breaks even](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1119-break-even--break-even-point-bep).
+- **Proof:** `supabase/migrations/20261215160000_dream_packs.sql`, `web/lib/stripe.ts`, `web/app/api/stripe/webhook/`,
+  `web/tests/packs.test.mjs`, `web/tests/e2e-packs.cjs`, `web/tests/fake-stripe.mjs`, `docs/OWNER-STEPS.md` part J.

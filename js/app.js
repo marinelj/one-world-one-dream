@@ -231,7 +231,7 @@
       ? '<b>This film did not work out</b><p class="note">Something went wrong while making it. Trying again is free: it does not use another dream video.</p><button class="btn sm" id="filmGo">Try again</button>'
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
     if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>');
-    if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dream videos left. Packs of 10 for 99 CNY open soon.</p>');
+    if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dreams left to make into films. <a href="/buy">Get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>');
     return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
@@ -708,7 +708,7 @@
     $('#v-me').innerHTML = `<div class="meet">${Toons.avatar(S.nick, 72)}<h2>${esc(S.nick)}</h2></div><p class="lead">Your anonymous dream name. ${onSite() ? 'Your dreams are private unless you make them public.' : S.mode === 'shared' ? 'Your dreams are shared with everyone who opens this page.' : 'Offline mode: your dreams are saved in this browser only.'}</p>
       ${a ? `<div class="card"><div class="meta">Signed in as <b style="color:var(--ink)">${esc(a.email)}</b></div>
         <p style="margin:8px 0 2px">Dream videos left: <b class="score" style="font-size:16px">${esc(a.credits)}</b></p>
-        <p class="note" style="margin:4px 0 10px">${(Store.state.filmSettings || {}).open ? 'Open one of your dreams and press "Make my dream film". ' : ''}Your first dream video is free. After that, 10 more cost 99 CNY${(Store.state.filmSettings || {}).open ? ' (packs open soon)' : '. Making videos and buying packs open later'}.</p>
+        <p class="note" style="margin:4px 0 10px">${(Store.state.filmSettings || {}).open ? 'Open one of your dreams and press "Make my dream film". ' : ''}Your first dream video is free. After that, <a href="/buy">get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>
         <form method="post" action="/auth/signout"><button class="btn sm ghost" type="submit">Sign out</button></form></div>` : ''}
       <h3 style="margin:16px 0 6px">About you (optional)</h3>
       <p class="note">Shown with your dreams so people can see who dreams what. Leave blank to stay fully anonymous.</p>

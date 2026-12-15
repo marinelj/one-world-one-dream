@@ -90,7 +90,7 @@ class SiteError extends Error {
 
 const FILM_ERRORS: Record<string, string> = {
   films_closed: 'Dream films are not open yet. Please come back soon.',
-  no_dream_credits: 'You have no dream videos left. Packs of 10 for 99 CNY open soon.',
+  no_dream_credits: 'You have no dreams left to make into films. Get more on the "More dreams" page (/buy).',
   films_user_limit: 'You have made as many films as you can today. Please try again tomorrow.',
   films_busy: 'Many dream films are being made today. Please try again tomorrow.',
   film_gave_up: 'This film did not work after 3 tries. We are looking into it.',
