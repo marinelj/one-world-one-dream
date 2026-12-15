@@ -246,3 +246,15 @@ Vercel, GitHub.
   films being closed, and take the unspent test dreams back when going live.
 - **Proof:** `scripts/site-setup/setup_stripe.py` (state saved after the webhook, Vercel 403 STOP, `--live` takes back
   test dreams), `web/app/api/checkout/route.ts`, `web/tests/e2e-packs.cjs` step 9b.
+
+#### 2026-12-15: "Too big" meant the whole block above the list, not only the control I had just built
+- **What happened:** the owner said the sort widget pulled focus from the recommend list, and PR #14 shrank the sort
+  line on the Same Dream tab. A few hours later they sent a picture of the Discover tab: the region, language and tone
+  boxes, "Recurring only", "More filters" and a sentence about the region still stood between the search box and the
+  dreams (148 px), and asked if I had changed this at all. I had not.
+- **Lesson:** when someone says a control pulls focus, look at every control above every list, not only the one just
+  built, and send a picture of each screen you changed. Boxes above a list
+  [bury the lead](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1170-bury-the-lead-or-bury-the-lede--bury-an-exception):
+  fold them under one small "Filters" line, and show what is on as small chips with ×, so nothing is hidden. The
+  search box to the first result went from 148 px to 46 px.
+- **Proof:** `index.html` (`.fbar`, `.fchip`, `.fpanel`), `js/app.js` (`renderFilterChips`), `web/tests/e2e-places.cjs`.
