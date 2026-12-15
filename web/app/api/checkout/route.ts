@@ -29,11 +29,12 @@ export async function POST(request: NextRequest) {
   const pack = findPack(form?.get('pack'));
   if (!pack) return back(request, 'error=bad_pack');
 
-  // Selling for real only makes sense once dreams can be made into films.
-  if (stripeMode() === 'live') {
-    const { data: fs } = await admin.from('film_settings').select('films_open').maybeSingle();
-    if (!fs?.films_open) return back(request, 'error=closed');
-  }
+  // Selling for real only makes sense once dreams can be made into films. And test mode (free
+  // dreams with card 4242) only while films are closed, so a test dream can never pay for a real film.
+  const { data: fs } = await admin.from('film_settings').select('films_open').maybeSingle();
+  const filmsOpen = Boolean(fs?.films_open);
+  if (stripeMode() === 'live' && !filmsOpen) return back(request, 'error=closed');
+  if (stripeMode() === 'test' && filmsOpen) return back(request, 'error=test_closed');
 
   // Someone pressing Buy again and again: at most 5 unfinished orders an hour.
   const hourAgo = new Date(Date.now() - 3600_000).toISOString();

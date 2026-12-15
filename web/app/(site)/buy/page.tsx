@@ -9,6 +9,7 @@ const ERRORS: Record<string, string> = {
   not_ready: 'Buying dreams is not open yet. Please come back soon.',
   bad_pack: 'Please pick one of the packs below.',
   closed: 'Packs open together with dream films. Please come back soon.',
+  test_closed: 'Test buying is closed while dream films are open. Real buying opens soon.',
   busy: 'You started several payments in the last hour. Please finish one, or try again later.',
   stripe: 'The payment page could not open. Nothing was charged. Please try again.',
   server: 'Something went wrong on our side. Nothing was charged. Please try again.'
@@ -59,7 +60,9 @@ export default async function BuyPage({ searchParams }: { searchParams: Promise<
     orders = orders.filter(o => o.status !== 'pending');
   }
 
-  const canBuy = mode === 'test' || (mode === 'live' && filmsOpen);
+  // Test mode gives free dreams (card 4242), so it only sells while films are closed: a test dream
+  // must never pay for a real film. Live mode sells only while films are open.
+  const canBuy = (mode === 'test' && !filmsOpen) || (mode === 'live' && filmsOpen);
   const error = sp.error ? ERRORS[sp.error] ?? ERRORS.server : null;
 
   return (
@@ -109,7 +112,7 @@ export default async function BuyPage({ searchParams }: { searchParams: Promise<
         ))}
       </div>
 
-      {!canBuy ? <p className="note">{mode === 'off' ? 'Buying dreams opens soon.' : 'Packs open together with dream films.'}</p> : null}
+      {!canBuy ? <p className="note">{mode === 'live' ? 'Packs open together with dream films.' : mode === 'test' ? 'Test buying is closed while dream films are open. Real buying opens soon.' : 'Buying dreams opens soon.'}</p> : null}
       {canBuy && !filmsOpen ? <p className="note">Dream films are not open yet. Dreams you buy wait in your account until they are.</p> : null}
       <p className="note">Payments go through Stripe. Pay by card, and where Stripe offers it, Alipay or WeChat Pay. We never see your card number.</p>
 

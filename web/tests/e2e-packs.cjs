@@ -1,7 +1,7 @@
 // Browser test of dream packs against a local Supabase (tests/local-supabase/start.sh) and a fake Stripe
 // (tests/fake-stripe.mjs). No real Stripe, no keys, no money. It checks: the shop page, Buy -> Stripe's page ->
 // Pay -> thank-you with the dreams added; the webhook alone (buyer closed the tab), sent 3 times at once;
-// bad signatures; cancel and expiry; a full refund; and the links from the game.
+// bad signatures; cancel and expiry; a full refund; the links from the game; and test mode closing while films are open.
 // Needs the site running with STRIPE_SECRET_KEY=sk_test_fake, STRIPE_WEBHOOK_SECRET=whsec_test_e2e,
 // STRIPE_API_BASE=http://127.0.0.1:12111 and the local Supabase keys:
 //   set -a; source /tmp/onedream-local.env; set +a; BASE=http://localhost:3000 node tests/e2e-packs.cjs
@@ -157,6 +157,21 @@ const sessionOf = url => new URL(url).pathname.split('/').pop();
   await page.goto(B + '/setup');
   assert.match(await page.textContent('main'), /Stripe is connected in test mode/);
   assert.match(await page.textContent('main'), /The Stripe webhook secret is set/);
+
+  step('9b test mode closes while films are open (a free test dream must never pay for a real film)');
+  await admin.from('film_settings').update({ films_open: true }).eq('id', true);
+  try {
+    await page.goto(B + '/buy');
+    assert.equal(await page.locator('button:has-text("Buy 5 dreams")').isDisabled(), true);
+    assert.match(await page.textContent('main'), /Test buying is closed while dream films are open/);
+    r = await fetch(B + '/api/checkout', { method: 'POST', headers: { cookie }, body: new URLSearchParams({ pack: 'dreams_5' }), redirect: 'manual' });
+    assert.equal(r.status, 303);
+    assert.match(r.headers.get('location'), /error=test_closed/);
+    await page.goto(B + '/setup');
+    assert.match(await page.textContent('main'), /Stripe is in test mode, so buying is closed while films are open/);
+  } finally {
+    await admin.from('film_settings').update({ films_open: false }).eq('id', true);
+  }
 
   step('10 phone');
   const phone = await browser.newContext({ ...devices['iPhone 13'], storageState: await ctx.storageState() });

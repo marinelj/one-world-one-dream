@@ -66,12 +66,14 @@ export default async function SetupPage() {
   checks.push(sampleCheck);
 
   // Dream films (phase 3): the table, the film worker on the Mac Studio, and the owner's switch.
+  let filmsOpen = false;
   if (hasSupabase && tablesOk) {
     const supabase = await createClient();
     const { data: fs, error: fsError } = await supabase.from('film_settings').select('films_open,worker_seen_at,worker_note').maybeSingle();
     if (fsError || !fs) {
       checks.push({ state: 'wait', title: 'Dream films are not set up yet', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261213000000_dream_films.sql</code> and press Run.</> });
     } else {
+      filmsOpen = Boolean(fs.films_open);
       // The film choices (style, faces and people) need the third SQL file.
       const { error: styleError } = await supabase.from('dream_films').select('style').limit(1);
       if (styleError) {
@@ -103,8 +105,10 @@ export default async function SetupPage() {
   checks.push(
     mode === 'off'
       ? { state: 'wait', title: 'Stripe is not connected', detail: <>To sell dream packs, add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> in Vercel. Steps: <code>docs/OWNER-STEPS.md</code>, part J.</> }
+      : mode === 'test' && filmsOpen
+        ? { state: 'wait', title: 'Stripe is in test mode, so buying is closed while films are open', detail: <>Test dreams are free (card 4242), so they must never pay for real films. To sell, switch to live keys: <code>docs/OWNER-STEPS.md</code>, step 43.</> }
       : mode === 'test'
-        ? { state: 'yes', title: 'Stripe is connected in test mode', detail: <>No real money. Try a purchase on <a href="/buy">/buy</a> with card 4242 4242 4242 4242.</> }
+        ? { state: 'yes', title: 'Stripe is connected in test mode', detail: <>No real money. Try a purchase on <a href="/buy">/buy</a> with card 4242 4242 4242 4242. Test buying closes by itself when films open.</> }
         : { state: 'yes', title: 'Stripe is connected in live mode', detail: 'Real payments. Packs can be bought while dream films are open.' }
   );
   if (mode !== 'off') {
