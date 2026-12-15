@@ -67,7 +67,7 @@ const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,style,sec
 const FILM_COLUMNS_OLD = FILM_COLUMNS.replace(',style,', ',');
 /** Film choices are ids from data/film-options.json: lowercase letters, digits and _. */
 const FILM_OPTION = /^[a-z0-9_]{1,40}$/;
-/** The dreamer's other film choices (film_jobs.choices, supabase/migrations/20261214180000_film_choices.sql). */
+/** The dreamer's other film choices (film_jobs.choices, supabase/migrations/20261214190000_film_choices.sql). */
 const FILM_CHOICE_KEYS = ['place', 'tone', 'voice', 'recurring', 'age', 'gender', 'job'];
 const FILM_BUCKET = 'films';
 
@@ -162,6 +162,11 @@ export function makeSiteBridge(sb: SupabaseClient) {
   let emit: () => void = () => {};
   const likeTotals = new Map<string, number>();
   const signed = new Map<string, { url: string; until: number }>();
+  /** "Same dream" neighbours from the database (collaborative filtering), kept for a minute per dream. */
+  const neighborCache = new Map<string, { at: number; map: Map<string, { score: number; people: number }> }>();
+  /** Turns false when the database does not have the recommender yet (its migration has not run). */
+  let recsReady = true;
+  const viewed = new Set<string>();
   let filmTimer: ReturnType<typeof setTimeout> | undefined;
 
   function loginUrl(next = '/') {
@@ -422,6 +427,31 @@ export function makeSiteBridge(sb: SupabaseClient) {
           out[k] = data.signedUrl;
         }
         return out;
+      },
+      /** What people do, for "Who has the same dream as you": dream id -> { score, people }. Null when the
+       *  database cannot answer (then the list falls back to how alike the dreams are). */
+      async sameNeighbors(dreamId: string) {
+        if (!recsReady) return null;
+        const hit = neighborCache.get(dreamId);
+        if (hit && Date.now() - hit.at < 60000) return hit.map;
+        const { data, error } = await sb.rpc('same_dream_neighbors', { p_dream_id: dreamId, p_limit: 300 });
+        if (error) {
+          if (error.code === 'PGRST202') recsReady = false; // the recommender's migration has not run yet
+          console.warn('OneDream: no same-dream neighbours', error.message);
+          return null;
+        }
+        const map = new Map<string, { score: number; people: number }>();
+        for (const r of (data || []) as { dream_id: string; score: number; people: number }[]) map.set(r.dream_id, { score: r.score, people: r.people });
+        neighborCache.set(dreamId, { at: Date.now(), map });
+        return map;
+      },
+      /** Note that a signed-in person opened a dream (once per page visit; the database counts once per 10 minutes). */
+      noteView(dreamId: string) {
+        if (!state?.account || !recsReady || viewed.has(dreamId)) return;
+        viewed.add(dreamId);
+        sb.rpc('note_dream_view', { p_dream_id: dreamId }).then(({ error }) => {
+          if (error && error.code === 'PGRST202') recsReady = false;
+        });
       },
       async saveProfile(p: { birthYear?: number | null; gender?: string; occupation?: string }) {
         const a = me();

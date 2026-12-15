@@ -39,7 +39,7 @@ Do Supabase first, then Vercel, then the last Supabase step.
    (dream films: the queue, private video storage, costs), and then with
    [`supabase/migrations/20261214000000_film_options.sql`](../supabase/migrations/20261214000000_film_options.sql)
    (the film style and "faces and people" choices), and then with
-   [`supabase/migrations/20261214180000_film_choices.sql`](../supabase/migrations/20261214180000_film_choices.sql)
+   [`supabase/migrations/20261214190000_film_choices.sql`](../supabase/migrations/20261214190000_film_choices.sql)
    (place, tone, voices, recurring, age, gender and work for the film).
 4. Open **Settings > API Keys** and keep this tab open. You need the **publishable key** (starts with `sb_publishable_`)
    and a **secret key** (starts with `sb_secret_`). If you only see `anon` and `service_role`, use those instead.

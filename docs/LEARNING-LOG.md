@@ -161,6 +161,21 @@ Vercel, GitHub.
   Test such scripts against a fake API first, so the only surprises left on the real run are the account ones.
 - **Proof:** `scripts/site-setup/`, the updated `docs/OWNER-STEPS.md` (sections B and C), the live `/setup` page.
 
+#### 2026-12-14: A recommender when likes are private and nobody has used the site yet
+- **What happened:** the owner asked for "the same dreams as me" to become a recommender based on collaborative
+  filtering, with sort choices. It now mixes how alike the dreams are with what people do (likes, comments,
+  connections, opened dreams), and the list can be sorted by best match, most alike, newest, most liked, nearest
+  to this dream, or dreamt most often. Cost: $0, no embedding or model calls.
+- **Lesson:** row rules hide each person's likes from everyone else, so the browser cannot do collaborative
+  filtering itself. A `security definer` SQL function can: it reads everyone's actions but returns only dream ids,
+  scores and head counts, never who, and leaves the caller's own actions out of the evidence. For the cold start,
+  blend instead of switch: the people part is trusted more as more people back a dream (n / (n + 2)), so with no
+  behaviour the list quietly falls back to how alike the dreams are. Check sample data before using it as fake
+  behaviour: dreams that share a sample author share symbols no more often than random pairs (7.3% vs 6.9%), so
+  they were left out rather than seeded as "people who dreamt this also dreamt that".
+- **Proof:** `supabase/migrations/20261214180000_same_dream_recs.sql`, `js/recs.js`, tests in `web/tests/recs.test.mjs`,
+  `web/tests/recs.unit.test.mjs` and `web/tests/e2e-same.cjs`.
+
 #### 2026-12-14: Flags instead of dots, and choices that really change the film
 - **What happened:** the owner said the many small yellow rings on the globe felt like trypophobia, and asked that
   the search options (region, language, tone, recurring, age, gender, job) really change the film art, not only
@@ -174,4 +189,4 @@ Vercel, GitHub.
   the real request bodies with fake APIs. A prompt-diff report built from a real storyboard proves it with no paid call.
 - **Proof:** `js/globe.js` + `assets/flags/` (flag-icons, MIT, `scripts/build-flags.mjs`), `data/film-options.json`,
   `art_lines` and rule 9c in `dreamclip/auto/pipeline.py`, `docs/film-choices-prompt-diffs.md`,
-  `supabase/migrations/20261214180000_film_choices.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.
+  `supabase/migrations/20261214190000_film_choices.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.

@@ -33,9 +33,14 @@ Claude set it up from your MacBook Air with the access token you saved there
 
 4. ✅ Done: project, the 3 SQL files and the sample dreams.
 5. ✅ Done: sign-in Site URL and Redirect URLs point to the site.
-5a. **New, before step 17: run the 4th SQL file** (14 Dec 2026, the film choices: place, tone, voices, recurring, age,
-    gender, work). Supabase > **SQL Editor** > **New query**. Open
-    [`supabase/migrations/20261214180000_film_choices.sql`](../supabase/migrations/20261214180000_film_choices.sql) on
+   - New SQL file, 14 Dec: `20261214180000_same_dream_recs.sql` (the "same dream" recommender). Claude can run it
+     from the Air (`python3 setup_supabase.py migrate` in a fresh clone of `main`, in `scripts/site-setup/`), or you
+     paste the whole file into Supabase > SQL Editor > New query > Run. Until then, the list still sorts, using how
+     alike the dreams are.
+5a. **New, before step 17: run the film choices SQL file** (14 Dec 2026: place, tone, voices, recurring, age,
+    gender, work). Easiest: ask Claude to run `python3 setup_supabase.py migrate` on the Air (it runs this file and
+    the one above, each only once). Or by hand: Supabase > **SQL Editor** > **New query**, open
+    [`supabase/migrations/20261214190000_film_choices.sql`](../supabase/migrations/20261214190000_film_choices.sql) on
     GitHub, press **Copy raw file**, paste it, press **Run**. You should see "Success. No rows returned". Run it once.
     Films stay closed until step 17, so nothing breaks before you do this.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
