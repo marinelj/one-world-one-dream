@@ -27,6 +27,26 @@ versions on the website until the paid phase.
 
 Do Supabase first, then Vercel, then the last Supabase step.
 
+### Cloudflare Workers (where the site is moving, Dec 2026)
+
+Vercel Hobby is for non-commercial use only, and the site sells dream packs, so it moves to **Cloudflare Workers**
+(free plan). [OpenNext](https://opennext.js.org/cloudflare) turns the Next.js build into a Worker; nothing in the pages
+changes. Cloudflare builds from GitHub (Workers Builds) on every merge to `main`:
+
+| Setting | Value |
+| --- | --- |
+| Worker name | `onedream` (must match `name` in `wrangler.jsonc`) |
+| Root directory | `web` (the build still reads `../js`, `../data`, `../assets`) |
+| Build command | `npx opennextjs-cloudflare build` |
+| Deploy command | `npx opennextjs-cloudflare deploy` (other branches: `npx opennextjs-cloudflare upload`) |
+| Build variables | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| Worker secrets | `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+
+`scripts/site-setup/setup_cloudflare.py` sets the variables, secrets, Stripe webhook and sign-in links (owner steps:
+`docs/OWNER-STEPS.md` part K). Try the Worker on your computer with `npm run cf:preview` (put the server values in
+`web/.dev.vars`, which git ignores). Free plan limits to watch: 100,000 Worker requests a day (the game's files don't
+count) and 10 ms of CPU per request; `setup_cloudflare.py --check` shows the CPU time.
+
 ### A. Supabase (the database and sign-in)
 
 1. Go to [supabase.com](https://supabase.com), press **Start your project**, and sign in with GitHub.

@@ -4,7 +4,7 @@
 // The game code itself stays where it is (the repo root), because the Claude
 // artifacts are built from the same files. Runs before `dev` and `build`.
 // On Vercel this needs "Include files outside the root directory in the Build
-// Step", which is on by default.
+// Step", which is on by default. Cloudflare Workers Builds clones the whole repo, so it just works.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
