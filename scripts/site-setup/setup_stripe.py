@@ -11,6 +11,10 @@ Saves the webhook's signing secret to ~/.config/onedream/stripe-webhook-secret (
 ~/.config/onedream/stripe-setup.json (no secrets). Never prints a key. Makes no charge: it only reads the
 account and makes (or reuses) one webhook endpoint. Afterwards, redeploy (python3 setup_vercel.py) so the
 site picks up the two values.
+
+With --live it also takes back the unspent dreams from test purchases (card 4242, free), using
+~/.config/onedream/site.env, so a test dream can never pay for a real film. Those test orders then show
+as refunded.
 """
 import json
 import os
@@ -119,6 +123,16 @@ def set_vercel_env(key, secret):
         url = VERCEL + path + ('&teamId=' + team if team else '')
         return call(method, url, {'Authorization': 'Bearer ' + token, 'Accept': 'application/json'}, body)
 
+    def no_access(e):
+        # Vercel says "Not authorized: Trying to access resource under scope ..." when the token
+        # was made for another account or team. A new token fixes it; another type would not.
+        if e.status == 403 and 'scope' in str(e.body):
+            raise SystemExit('STOP: the Vercel token cannot reach the team that holds the onedream project (%s). '
+                             'Make a new token on vercel.com (Account Settings > Tokens > Create) with that team '
+                             'as its Scope, save it with: (umask 077; pbpaste > ~/.config/onedream/vercel-token), '
+                             'then run this again. Stripe is already set up; the webhook is reused.'
+                             % (proj.get('team_slug') or team or 'unknown'))
+
     def items(kind):
         return [{'key': k, 'value': v, 'type': kind, 'target': ['production', 'preview'],
                  'comment': 'Server only (dream packs). Set by setup_stripe.py.'}
@@ -127,9 +141,40 @@ def set_vercel_env(key, secret):
         vc('POST', '/v10/projects/%s/env?upsert=true' % pid, items('sensitive'))
         say('Vercel: STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set as "sensitive" (nobody can read them back).')
     except HttpError as e:
+        no_access(e)
         say('  "sensitive" type refused (%s); using "encrypted" instead.' % e.status)
-        vc('POST', '/v10/projects/%s/env?upsert=true' % pid, items('encrypted'))
+        try:
+            vc('POST', '/v10/projects/%s/env?upsert=true' % pid, items('encrypted'))
+        except HttpError as e2:
+            no_access(e2)
+            raise
         say('Vercel: STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set (encrypted).')
+
+
+def take_back_test_dreams():
+    """Going live: every paid TEST order gives back its unspent dreams (refund_dream_pack, once per order)."""
+    env = {}
+    for line in open(conf_path('site.env')):
+        if '=' in line:
+            k, v = line.strip().split('=', 1)
+            env[k] = v
+    url, secret = env.get('NEXT_PUBLIC_SUPABASE_URL'), env.get('SUPABASE_SECRET_KEY')
+    if not url or not secret:
+        raise SystemExit('STOP: site.env has no NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY.')
+    headers = {'apikey': secret, 'Accept': 'application/json'}
+    if secret.startswith('eyJ'):
+        headers['Authorization'] = 'Bearer ' + secret
+    rows = call('GET', url + '/rest/v1/orders?select=id,payment_ref,dreams'
+                '&provider=eq.stripe&livemode=is.false&status=eq.paid', headers) or []
+    taken, skipped = 0, 0
+    for r in rows:
+        if not r.get('payment_ref'):
+            skipped += 1
+            continue
+        taken += call('POST', url + '/rest/v1/rpc/refund_dream_pack', headers, {'p_payment_ref': r['payment_ref']}) or 0
+    n = len(rows) - skipped
+    say('Test purchases: took back %d unspent dreams from %d test order%s (now shown as refunded).%s' % (
+        taken, n, '' if n == 1 else 's', ' %d had no payment id and were left as they are.' % skipped if skipped else ''))
 
 
 def main():
@@ -154,12 +199,16 @@ def main():
         return
 
     endpoint_id, made = ensure_webhook(url, mode)
+    state = {'mode': mode, 'account_id': acct.get('id'), 'country': acct.get('country'), 'endpoint_id': endpoint_id,
+             'webhook_url': url, 'events': EVENTS}
+    # Saved now, so a later step that stops (say, Vercel) does not make the next run replace the webhook.
+    write_private(STATE, json.dumps(state, indent=2) + '\n')
     secret = read_secret('stripe-webhook-secret')
     set_vercel_env(KEY, secret)
-    write_private(STATE, json.dumps({
-        'mode': mode, 'account_id': acct.get('id'), 'country': acct.get('country'), 'endpoint_id': endpoint_id,
-        'webhook_url': url, 'events': EVENTS, 'finished_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())},
-        indent=2) + '\n')
+    if mode == 'live':
+        take_back_test_dreams()
+    state['finished_at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    write_private(STATE, json.dumps(state, indent=2) + '\n')
     say('STRIPE DONE (%s mode). Next: redeploy so the site reads the new values: python3 setup_vercel.py' % mode)
 
 

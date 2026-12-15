@@ -136,7 +136,7 @@ Test mode (about 10 minutes for you, free). Claude does steps 36 to 40 from your
 
 34. ✅ Done (15 Dec): you made a Stripe account. (The `pk_live_...` key you sent is the publishable key. It is public,
     and the site doesn't need it: Stripe's own payment page is used.)
-35. **Save the TEST secret key on the Air.** Stripe Dashboard > switch on **Test mode** (or open your **Sandbox**) >
+35. ✅ Done (15 Dec): **Save the TEST secret key on the Air.** Stripe Dashboard > switch on **Test mode** (or open your **Sandbox**) >
     Developers > **API keys** > Secret key > **Reveal** > copy. It must start with `sk_test_`. Then on the Air, in Terminal:
     ```bash
     mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
@@ -145,7 +145,10 @@ Test mode (about 10 minutes for you, free). Claude does steps 36 to 40 from your
     Then copy any other text, so the key doesn't stay in the clipboard. Never paste a secret key into a chat.
 36. **Key into Vercel** (Claude: `python3 setup_stripe.py`). By hand: vercel.com > `onedream` > Settings >
     **Environment Variables** > Add `STRIPE_SECRET_KEY` = the `sk_test_...` key, Production and Preview, **Sensitive**.
-37. **The webhook** (Claude: same script; it makes the webhook with the Stripe API and saves its secret on the Air).
+    If the script says the Vercel token **cannot reach the team** (Vercel answers 403), make a new token:
+    vercel.com > Account Settings > **Tokens** > **Create** > Scope = **marine-team** (the team that holds `onedream`) >
+    copy it, then on the Air: `(umask 077; pbpaste > ~/.config/onedream/vercel-token)`. (15 Dec: needed once.)
+37. ✅ Done (15 Dec, test mode): **The webhook** (Claude: same script; it makes the webhook with the Stripe API and saves its secret on the Air).
     By hand: Stripe Dashboard (test mode) > Workbench > **Webhooks** > **Create an event destination** > **Your account** >
     Payload **Snapshot** > events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
     `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded` > **Webhook endpoint** >
@@ -161,18 +164,22 @@ Test mode (about 10 minutes for you, free). Claude does steps 36 to 40 from your
     Then open `/buy`, sign in, press **Buy 5 dreams**, and pay with card `4242 4242 4242 4242`, any future date, any 3
     numbers. You come back to "Thank you! 5 dreams were added". In Stripe, Workbench > Webhooks > your destination >
     Event deliveries should show `200`. Tell Claude, and Claude checks the order in the database.
+    Test buying gives free dreams, so it **closes by itself while `films_open` is true**: a test dream can never pay
+    for a real film. Opening films for real means going live first (steps 42-43).
 
 Going live (real money, later, needs your "yes"):
 
 42. **Pick the business that sells**, then activate it in Stripe (Settings > Business > Activate payments: company,
-    ID, bank account). Options: a US company through Stripe Atlas (stripe.com/atlas: $500 once, then $100 a year for the
+    ID, bank account). 15 Dec: your Stripe account is a **US** account and Stripe says it can already take payments,
+    so this may be done; check that Settings > Business shows the company or person you want to sell as. Options: a US company through Stripe Atlas (stripe.com/atlas: $500 once, then $100 a year for the
     registered agent plus Delaware's yearly tax), or a Hong Kong / Singapore company with a bank account there.
     Ask an accountant about tax on sales to China (VAT on digital services).
 43. **Your yes to real payments:** upgrade Vercel to Pro ($20 a month; Hobby is for non-commercial use). In Stripe,
     turn on Alipay and WeChat Pay (Settings > **Payment methods**; cards, including UnionPay, are on already). Then
     save the live secret key (`sk_live_...`, test mode **off**) on the Air the same way as step 35, and tell Claude
-    "go live": Claude runs `setup_stripe.py --live` (a live webhook with its own secret, both values replaced in Vercel)
-    and redeploys. Packs can be bought only while `films_open` is true.
+    "go live": Claude runs `setup_stripe.py --live` (a live webhook with its own secret, both values replaced in Vercel;
+    it also takes back the unspent dreams from test purchases, which then show as refunded) and redeploys. Packs can be
+    bought only while `films_open` is true.
 44. **Refunds:** refund in Stripe (Payments > the payment > Refund). A full refund takes back that pack's dreams that are
     not used yet; a part refund leaves the dreams alone.
 

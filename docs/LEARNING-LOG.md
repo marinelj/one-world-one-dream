@@ -233,3 +233,16 @@ Vercel, GitHub.
   [breaks even](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1119-break-even--break-even-point-bep).
 - **Proof:** `supabase/migrations/20261215160000_dream_packs.sql`, `web/lib/stripe.ts`, `web/app/api/stripe/webhook/`,
   `web/tests/packs.test.mjs`, `web/tests/e2e-packs.cjs`, `web/tests/fake-stripe.mjs`, `docs/OWNER-STEPS.md` part J.
+
+#### 2026-12-15: Test keys on a public site, and a setup script that saved its notes too late
+- **What happened:** the owner saved the Stripe test key on the Air. `setup_stripe.py` made the test webhook, then
+  stopped: the Vercel token from 14 Dec now got `403 ... re-authenticate to this scope` for the team that holds the
+  project, although it had deployed that morning. Because the script wrote `stripe-setup.json` only at the very end,
+  the next run would have replaced the new webhook instead of reusing it.
+- **Lesson:** save a setup script's notes right after each step that changes something outside, not only at the end,
+  and turn a known refusal (a token without access to the team) into one clear STOP with the fix. And test keys on a
+  public site give free dreams to anyone who can sign in, so
+  [gate](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2190-gate-a-behind-b) test buying behind
+  films being closed, and take the unspent test dreams back when going live.
+- **Proof:** `scripts/site-setup/setup_stripe.py` (state saved after the webhook, Vercel 403 STOP, `--live` takes back
+  test dreams), `web/app/api/checkout/route.ts`, `web/tests/e2e-packs.cjs` step 9b.
