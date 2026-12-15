@@ -1,0 +1,299 @@
+{
+ "about": "Small national flags for the globe, built by scripts/build-flags.mjs from flag-icons 7.8.0 (MIT, see LICENSE). Each cell is 128x96 px (4:3). Countries not listed here, and the neutral list, get a plain painted pennant.",
+ "file": "flags.png",
+ "cell": [
+  128,
+  96
+ ],
+ "cols": 10,
+ "rows": 8,
+ "neutral": [
+  "Taiwan"
+ ],
+ "countries": {
+  "Algeria": {
+   "iso": "dz",
+   "cell": 0
+  },
+  "Angola": {
+   "iso": "ao",
+   "cell": 1
+  },
+  "Argentina": {
+   "iso": "ar",
+   "cell": 2
+  },
+  "Australia": {
+   "iso": "au",
+   "cell": 3
+  },
+  "Bangladesh": {
+   "iso": "bd",
+   "cell": 4
+  },
+  "Belgium": {
+   "iso": "be",
+   "cell": 5
+  },
+  "Bolivia": {
+   "iso": "bo",
+   "cell": 6
+  },
+  "Brazil": {
+   "iso": "br",
+   "cell": 7
+  },
+  "Canada": {
+   "iso": "ca",
+   "cell": 8
+  },
+  "Chile": {
+   "iso": "cl",
+   "cell": 9
+  },
+  "China": {
+   "iso": "cn",
+   "cell": 10
+  },
+  "Colombia": {
+   "iso": "co",
+   "cell": 11
+  },
+  "Cuba": {
+   "iso": "cu",
+   "cell": 12
+  },
+  "Côte d'Ivoire": {
+   "iso": "ci",
+   "cell": 13
+  },
+  "DR Congo": {
+   "iso": "cd",
+   "cell": 14
+  },
+  "Ecuador": {
+   "iso": "ec",
+   "cell": 15
+  },
+  "Egypt": {
+   "iso": "eg",
+   "cell": 16
+  },
+  "Ethiopia": {
+   "iso": "et",
+   "cell": 17
+  },
+  "Fiji": {
+   "iso": "fj",
+   "cell": 18
+  },
+  "France": {
+   "iso": "fr",
+   "cell": 19
+  },
+  "Germany": {
+   "iso": "de",
+   "cell": 20
+  },
+  "Ghana": {
+   "iso": "gh",
+   "cell": 21
+  },
+  "Greece": {
+   "iso": "gr",
+   "cell": 22
+  },
+  "Iceland": {
+   "iso": "is",
+   "cell": 23
+  },
+  "India": {
+   "iso": "in",
+   "cell": 24
+  },
+  "Indonesia": {
+   "iso": "id",
+   "cell": 25
+  },
+  "Iran": {
+   "iso": "ir",
+   "cell": 26
+  },
+  "Iraq": {
+   "iso": "iq",
+   "cell": 27
+  },
+  "Ireland": {
+   "iso": "ie",
+   "cell": 28
+  },
+  "Italy": {
+   "iso": "it",
+   "cell": 29
+  },
+  "Japan": {
+   "iso": "jp",
+   "cell": 30
+  },
+  "Jordan": {
+   "iso": "jo",
+   "cell": 31
+  },
+  "Kazakhstan": {
+   "iso": "kz",
+   "cell": 32
+  },
+  "Kenya": {
+   "iso": "ke",
+   "cell": 33
+  },
+  "Lebanon": {
+   "iso": "lb",
+   "cell": 34
+  },
+  "Malaysia": {
+   "iso": "my",
+   "cell": 35
+  },
+  "Mexico": {
+   "iso": "mx",
+   "cell": 36
+  },
+  "Mongolia": {
+   "iso": "mn",
+   "cell": 37
+  },
+  "Morocco": {
+   "iso": "ma",
+   "cell": 38
+  },
+  "Mozambique": {
+   "iso": "mz",
+   "cell": 39
+  },
+  "Nepal": {
+   "iso": "np",
+   "cell": 40
+  },
+  "Netherlands": {
+   "iso": "nl",
+   "cell": 41
+  },
+  "New Zealand": {
+   "iso": "nz",
+   "cell": 42
+  },
+  "Nigeria": {
+   "iso": "ng",
+   "cell": 43
+  },
+  "Pakistan": {
+   "iso": "pk",
+   "cell": 44
+  },
+  "Peru": {
+   "iso": "pe",
+   "cell": 45
+  },
+  "Philippines": {
+   "iso": "ph",
+   "cell": 46
+  },
+  "Poland": {
+   "iso": "pl",
+   "cell": 47
+  },
+  "Portugal": {
+   "iso": "pt",
+   "cell": 48
+  },
+  "Russia": {
+   "iso": "ru",
+   "cell": 49
+  },
+  "Rwanda": {
+   "iso": "rw",
+   "cell": 50
+  },
+  "Saudi Arabia": {
+   "iso": "sa",
+   "cell": 51
+  },
+  "Senegal": {
+   "iso": "sn",
+   "cell": 52
+  },
+  "Singapore": {
+   "iso": "sg",
+   "cell": 53
+  },
+  "South Africa": {
+   "iso": "za",
+   "cell": 54
+  },
+  "South Korea": {
+   "iso": "kr",
+   "cell": 55
+  },
+  "Spain": {
+   "iso": "es",
+   "cell": 56
+  },
+  "Sweden": {
+   "iso": "se",
+   "cell": 57
+  },
+  "Switzerland": {
+   "iso": "ch",
+   "cell": 58
+  },
+  "Tanzania": {
+   "iso": "tz",
+   "cell": 59
+  },
+  "Thailand": {
+   "iso": "th",
+   "cell": 60
+  },
+  "Tunisia": {
+   "iso": "tn",
+   "cell": 61
+  },
+  "Turkey": {
+   "iso": "tr",
+   "cell": 62
+  },
+  "UAE": {
+   "iso": "ae",
+   "cell": 63
+  },
+  "UK": {
+   "iso": "gb",
+   "cell": 64
+  },
+  "USA": {
+   "iso": "us",
+   "cell": 65
+  },
+  "Uganda": {
+   "iso": "ug",
+   "cell": 66
+  },
+  "Ukraine": {
+   "iso": "ua",
+   "cell": 67
+  },
+  "Uruguay": {
+   "iso": "uy",
+   "cell": 68
+  },
+  "Uzbekistan": {
+   "iso": "uz",
+   "cell": 69
+  },
+  "Vietnam": {
+   "iso": "vn",
+   "cell": 70
+  }
+ }
+}

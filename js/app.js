@@ -97,33 +97,124 @@
   }
   function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Claude is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
   const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
+  // The country's small flag (assets/flags, the same sheet as the globe); a plain parchment tag when there is none.
+  let flagInfo = null;
+  fetch('assets/flags/flags.json').then(r => (r.ok ? r.json() : null)).then(j => { flagInfo = j; }).catch(() => {});
+  function flagTag(country, big) {
+    const f = flagInfo && flagInfo.countries[country], w = big ? 40 : 20, h = big ? 30 : 15;
+    const bg = f ? `background-image:url(assets/flags/${esc(flagInfo.file)});background-size:${flagInfo.cols * w}px ${flagInfo.rows * h}px;background-position:-${(f.cell % flagInfo.cols) * w}px -${Math.floor(f.cell / flagInfo.cols) * h}px` : '';
+    return `<span class="flag${big ? ' lg' : ''}" style="${bg}" aria-hidden="true"></span>`;
+  }
+
+  // ---------- One country's dreams (click a flag on the globe) ----------
+  let place = null, placeBack = 'discover';
+  function focusPlace() {
+    if (!place) return;
+    const ds = all.filter(d => d.country === place);
+    Globe.focus(new Map(ds.map(d => [d.id, 0.7])), true); Globe.setArcs([]); Globe.popToons([]);
+    if (ds[0]) Globe.mark(ds[0]);
+  }
+  function openPlace(country) {
+    const ds = all.filter(d => d.country === country);
+    if (!ds.length) return;
+    if (!$('#v-place').classList.contains('on')) placeBack = $('#v-dream').classList.contains('on') ? prevView : (views.find(v => $('#v-' + v).classList.contains('on')) || 'discover');
+    place = country; current = null; show('place');
+    Globe.flyTo(ds[0].lat, ds[0].lon, 3.4);
+    const sorted = ds.slice().sort((a, b) => b.ts.localeCompare(a.ts));
+    const c = {}; ds.forEach(d => (d.symbols || []).forEach(s => c[s] = (c[s] || 0) + 1));
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s]) => symName(s).toLowerCase());
+    const cities = [...new Set(ds.map(d => d.city))];
+    const draw = n => {
+      $('#v-place').innerHTML = `<button class="back" id="placeBack">← Back</button>
+        <div class="meet">${flagTag(country, true)}<div><h2>Dreams from ${esc(country)}</h2><span class="meta">${ds.length} dream${ds.length === 1 ? '' : 's'} from ${cities.slice(0, 4).map(esc).join(', ')}${cities.length > 4 ? ' and more' : ''}</span></div></div>
+        ${top.length ? `<p class="note">Most dreamt here: ${top.map(esc).join(', ')}.</p>` : ''}
+        ${sorted.slice(0, n).map(d => item(d)).join('')}
+        ${sorted.length > n ? `<button class="btn ghost sm" id="placeMore">Show more (${sorted.length - n} left)</button>` : ''}`;
+      $('#placeBack').onclick = () => { place = null; show(placeBack); };
+      if ($('#placeMore')) $('#placeMore').onclick = () => draw(n + 30);
+    };
+    draw(30);
+  }
 
   // ---------- Dream film (website only): the dream made into a 20-second film ----------
   // The site's bridge gives Store.requestFilm and Store.filmUrls; the artifact and local copies never show this.
   const FILM_STEPS = { director: 'Writing the storyboard (step 1 of 4)', stills: 'Drawing the key pictures (step 2 of 4)', clips: 'Filming the 3 clips (step 3 of 4, the longest)', join: 'Putting the clips together (step 4 of 4)', upload: 'Almost there: saving your film' };
   const filmOf = d => (onSite() && d && (Store.state.films || []).find(f => f.dreamId === d.id)) || null;
   const studioResting = () => { const w = (Store.state.filmSettings || {}).workerSeenAt; return !w || Date.now() - Date.parse(w) > 10 * 60000; };
-  // The dreamer's film choices (data/film-options.json, shared with the film director): film style and how the people
-  // look. Loaded once, on the site only. The last choice is remembered on this device, so a re-render keeps it.
+  // The dreamer's film choices (data/film-options.json, shared with the film director): film style, how the people
+  // look, where it takes place, light and mood, the language of the voices, whether it keeps coming back, and the
+  // dreamer's age, gender and work. The film pipeline writes each one into every picture and clip, so they change the
+  // film itself. The card quietly starts from what the dreamer chose before (saved in the database, film_picks):
+  // this dream's own choices first; on a new dream, the choices about the dreamer (style, people, age, gender, work)
+  // carry over from the dream they changed last, and the choices about the dream start from the dream itself.
   let filmOpts = null, filmOptsWait = null;
   const LS_FILM = 'owod.filmPick';
   function loadFilmOpts() {
     if (filmOpts || filmOptsWait) return;
     filmOptsWait = fetch('data/film-options.json').then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
       filmOpts = j && Array.isArray(j.styles) && Array.isArray(j.people) ? j : { styles: [], people: [] };
+      for (const [, kind] of FILM_CHOICES) if (!Array.isArray(filmOpts[kind])) filmOpts[kind] = [];
       if (current && $('#v-dream').classList.contains('on')) renderDream();
     });
   }
   const filmPick = () => { let p = {}; try { p = JSON.parse(localStorage.getItem(LS_FILM)) || {}; } catch (e) {} return { style: p.style || 'auto', people: p.people || 'auto' }; };
   const optOf = (kind, id) => ((filmOpts || {})[kind] || []).find(o => o.id === id) || null;
   const styleName = id => (id && id !== 'auto' && (optOf('styles', id) || {}).label) || '';
-  function filmChoices() {
+  // [key sent to the server, list in film-options.json, element id, label]
+  const FILM_CHOICES = [['place', 'places', 'filmPlace', 'Where it takes place'], ['tone', 'tones', 'filmTone', 'Light and mood'],
+    ['voice', 'voices', 'filmVoice', 'Language of the voices'], ['age', 'ages', 'filmAge', 'Your age'],
+    ['gender', 'genders', 'filmGender', 'Your gender'], ['job', 'jobs', 'filmJob', 'Your work']];
+  const filmEdits = new Map();  // dream id -> choices changed on the card (kept here too, for when nothing is saved)
+  const PERSON_KEYS = ['style', 'people', 'age', 'gender', 'job'];  // about the dreamer, so they carry over
+  const savedPicks = () => S.filmPicks || [];
+  // What the dreamer chose before for this key: on this dream, else (about the dreamer only) on the dream changed last.
+  function savedPick(d, key) {
+    const own = savedPicks().find(p => p.dreamId === d.id);
+    if (own && own.picks[key]) return own.picks[key];
+    if (!PERSON_KEYS.includes(key)) return '';
+    const last = savedPicks().find(p => p.picks[key]);
+    return last ? last.picks[key] : '';
+  }
+  function rememberPick(d, picks) {
+    if (Store.saveFilmPicks) Store.saveFilmPicks(d.id, picks);
+  }
+  // The choice this dream starts with: its region, tone and language, and the dreamer's age, gender and work.
+  function choiceFromDream(d, key) {
+    const kind = (FILM_CHOICES.find(c => c[0] === key) || [])[1];
+    if (key === 'recurring') return (d.count || 1) > 1 ? 'recurring' : 'auto';
+    const v = { place: d.region, tone: d.tone || Match.toneOf(d), voice: d.lang, age: d.age || profile.age, gender: d.gender || profile.gender, job: d.job || profile.job }[key];
+    const e = v && (filmOpts[kind] || []).find(o => (o.from || []).includes(v));
+    return e ? e.id : 'auto';
+  }
+  function filmChoiceNow(d, key) {
+    const ed = filmEdits.get(d.id) || {}, kind = (FILM_CHOICES.find(c => c[0] === key) || [, 'recurring'])[1];
+    const saved = savedPick(d, key);
+    return ed[key] || (saved && optOf(kind, saved) ? saved : '') || choiceFromDream(d, key);
+  }
+  // Film style and faces: this dream's choice, else the last one saved, else the last one on this device.
+  function filmStyleNow(d, key) {
+    const ed = filmEdits.get(d.id) || {}, kind = key === 'style' ? 'styles' : 'people';
+    const saved = savedPick(d, key), dev = filmPick()[key];
+    return [ed[key], saved, dev].find(v => v && optOf(kind, v)) || 'auto';
+  }
+  function filmChoices(d) {
     if (!filmOpts) { loadFilmOpts(); return ''; }
     if (!filmOpts.styles.length || !filmOpts.people.length) return '';
-    const p = filmPick();
     const sel = (id, kind, cur, label) => `<label class="f" for="${id}">${label}</label><select id="${id}">${filmOpts[kind].map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="meta" id="${id}Hint" style="margin-top:4px">${esc((optOf(kind, cur) || filmOpts[kind][0]).hint)}</div>`;
-    return `<div id="filmChoices">${sel('filmStyle', 'styles', optOf('styles', p.style) ? p.style : 'auto', 'Film style')}${sel('filmPeople', 'people', optOf('people', p.people) ? p.people : 'auto', 'Faces and people')}
-      <p class="note">Styles have plain genre names, so your film gets its own original look and characters. "Faces and people" only changes how the people look; the places still follow your dream.</p></div>`;
+    const ch = ([key, kind, id, label]) => filmOpts[kind].length ? sel(id, kind, optOf(kind, filmChoiceNow(d, key)) ? filmChoiceNow(d, key) : 'auto', label) : '';
+    const rec = filmChoiceNow(d, 'recurring') === 'recurring', recOpt = optOf('recurring', 'recurring');
+    const you = FILM_CHOICES.slice(3).map(([key, kind]) => (optOf(kind, filmChoiceNow(d, key)) || {}).label).filter(l => l && l !== 'Not set');
+    return `<div id="filmChoices">${sel('filmStyle', 'styles', filmStyleNow(d, 'style'), 'Film style')}${sel('filmPeople', 'people', filmStyleNow(d, 'people'), 'Faces and people')}
+      ${FILM_CHOICES.slice(0, 3).map(ch).join('')}
+      ${recOpt ? `<label class="row" style="margin-top:12px;font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="filmRecur"${rec ? ' checked' : ''}> ${esc(recOpt.label)}</label><div class="meta" id="filmRecurHint" style="margin-top:4px">${esc((rec ? recOpt : optOf('recurring', 'auto') || recOpt).hint)}</div>` : ''}
+      <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(3).map(ch).join('')}</details>
+      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream and from what you chose before; change any of them. Styles have plain genre names, so your film gets its own original look and characters.</p></div>`;
+  }
+  function filmChoicesPicked(d) {
+    const out = {};
+    for (const [key, , id] of FILM_CHOICES) { const el = $('#' + id); out[key] = el ? el.value : filmChoiceNow(d, key); }
+    const r = $('#filmRecur'); out.recurring = r ? (r.checked ? 'recurring' : 'auto') : filmChoiceNow(d, 'recurring');
+    return out;
   }
   function filmBox(d) {
     if (!onSite() || !Store.requestFilm) return '';
@@ -141,10 +232,12 @@
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
     if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>');
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dreams left to make into films. <a href="/buy">Get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>');
-    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices()}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
     const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid');
+    // A changed choice is kept for this dream and quietly saved, so the card starts from it next time.
+    const keep = (key, v) => { filmEdits.set(d.id, Object.assign({}, filmEdits.get(d.id), { [key]: v })); rememberPick(d, { [key]: v }); };
     if (vid && keepVid && keepVid.dataset.film === vid.dataset.film && keepVid.src) { vid.replaceWith(keepVid); return; }
     if (vid && f) Store.filmUrls(f).then(u => { if (u.poster) vid.poster = u.poster; if (u.video) vid.src = u.video; else $('#filmErr').textContent = 'The film could not be loaded. Please reload the page.'; }).catch(() => {});
     for (const [id, kind, key] of [['filmStyle', 'styles', 'style'], ['filmPeople', 'people', 'people']]) {
@@ -152,13 +245,21 @@
       if (el) el.onchange = () => {
         const p = Object.assign(filmPick(), { [key]: el.value });
         try { localStorage.setItem(LS_FILM, JSON.stringify(p)); } catch (x) {}
+        keep(key, el.value);
         const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint;
       };
     }
+    for (const [key, kind, id] of FILM_CHOICES) {
+      const el = $('#' + id);
+      if (el) el.onchange = () => { keep(key, el.value); const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint; };
+    }
+    const rec = $('#filmRecur');
+    if (rec) rec.onchange = () => { const v = rec.checked ? 'recurring' : 'auto'; keep('recurring', v); const h = $('#filmRecurHint'), o = optOf('recurring', v); if (h && o) h.textContent = o.hint; };
     if (go) go.onclick = async () => {
       const a = acct(), retry = f && f.status === 'failed';
-      const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto' };
-      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: 'Let the dream decide' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.`;
+      const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto', choices: filmChoicesPicked(d) };
+      const named = retry ? [] : FILM_CHOICES.concat([['recurring', 'recurring']]).map(([key, kind]) => pick.choices[key] !== 'auto' && (optOf(kind, pick.choices[key]) || {}).label).filter(Boolean);
+      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: 'Let the dream decide' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
       if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
       go.disabled = true;
       try { await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
@@ -183,7 +284,7 @@
   }
 
   // ---------- Tabs ----------
-  const views = ['discover', 'share', 'same', 'kb', 'health', 'me', 'dream'];
+  const views = ['discover', 'share', 'same', 'kb', 'health', 'me', 'dream', 'place'];
   let prevView = 'discover';
   function show(v) {
     if (v !== 'dream') prevView = v;
@@ -194,17 +295,18 @@
     if (v === 'kb' && !$('#v-kb').innerHTML) renderKB();
     if (v === 'health' && !$('#v-health').innerHTML) renderHealth();
     if (v === 'discover') runDiscover();
+    if (v === 'place') { focusPlace(); return; }
     if (v !== 'dream' && v !== 'same') { Globe.mark(null); Globe.popToons([]); if (v !== 'discover') { Globe.setArcs([]); Globe.focus(null); } }
   }
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
   // ---------- Dream list item ----------
-  function item(d, score) {
+  function item(d, score, extra) {
     const s = shown(d);
     const hs = Match.health(d);
     const sym0 = (d.symbols || [])[0];
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
-      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
+      <div class="meta">${flagTag(d.country)}${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
       <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${(filmOf(d) || {}).status === 'done' ? '<span style="color:var(--teal)">▶ film</span>' : ''}${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
     </div></div>`;
@@ -217,7 +319,6 @@
   function fillFilters() {
     const rs = [...new Set(mock.map(d => d.region))].sort();
     $('#fRegion').innerHTML = '<option value="">All regions</option>' + rs.map(r => `<option>${esc(r)}</option>`).join('');
-    $('#fFeel').innerHTML = '<option value="">Any feeling</option>' + FEELINGS.map(f => `<option>${esc(f)}</option>`).join('');
     $('#fTone').innerHTML = '<option value="">All tones</option>' + TONES.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
     $('#fAge').innerHTML = '<option value="">Any age</option>' + AGES.map(a => `<option>${esc(a)}</option>`).join('');
     $('#fGender').innerHTML = '<option value="">Any gender</option>' + GENDERS.filter(g => g !== 'Prefer not to say').map(a => `<option>${esc(a)}</option>`).join('');
@@ -225,22 +326,39 @@
     $('#fLang').innerHTML = '<option value="">All languages</option>' + P.LANGS.map(l => `<option value="${l}">${esc(P.LANG_NAMES[l])}</option>`).join('');
   }
   let qTimer = 0;
-  ['#q', '#fRegion', '#fFeel', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
-  function filtered() {
-    const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
-    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
+  ['#q', '#fRegion', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
+  // A place in the search words sets the region, the way the symbols are read from them:
+  // "teeth falling out in Tokyo" searches East Asia. A region picked by hand always wins,
+  // and "Search everywhere" sets that place aside until the words change.
+  let regionAuto = '', regionHit = null, regionSkip = '';
+  $('#fRegion').addEventListener('change', () => { regionAuto = ''; regionHit = null; });
+  function autoRegion(q) {
+    const sel = $('#fRegion');
+    if (!q) regionSkip = '';
+    if (sel.value && !regionAuto) return;
+    const hit = q ? Places.pick(q) : null;
+    const c = hit && hit.city ? CITIES.find(x => x.city === hit.city) : null;
+    const r = hit && hit.label !== regionSkip ? (c ? c.region : hit.region) : '';
+    const ok = !!r && [...sel.options].some(o => o.value === r);
+    sel.value = ok ? r : ''; regionAuto = ok ? r : ''; regionHit = ok ? hit : null;
   }
-  const TIPS = ['Hi, I\'m Pip, the dream moth! Every lantern on this world is a dream. Tap one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the golden threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
+  const regionNote = () => regionHit ? `<p style="margin:10px 0 0;font-size:13px;color:var(--dim)">Only dreamers in <b>${esc(regionAuto)}</b>, because you wrote “${esc(regionHit.raw)}”. <button class="linkbtn" id="regionAll">Search everywhere</button></p>` : '';
+  $('#discoverOut').addEventListener('click', e => { if (e.target.id === 'regionAll' && regionHit) { regionSkip = regionHit.label; $('#fRegion').value = ''; regionAuto = ''; regionHit = null; runDiscover(); } });
+  function filtered() {
+    const r = $('#fRegion').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
+    return all.filter(d => (!r || d.region === r) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
+  }
+  const TIPS = ['Hi, I\'m Pip, the dream moth! Every little flag on this world holds the dreams of one country. Tap one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the golden threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
   let tipI = 0;
   function renderHost() { $('#host').innerHTML = Toons.pip(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
   setInterval(() => { tipI++; if ($('#v-discover').classList.contains('on')) renderHost(); }, 9000);
   function runDiscover() {
-    const q = $('#q').value.trim(); const pool = filtered(); const out = $('#discoverOut');
+    const q = $('#q').value.trim(); autoRegion(q); const pool = filtered(); const out = $('#discoverOut');
     let res, head;
     if (q) {
       const t = Match.tag(q); const qd = Object.assign({ id: '_q', text: q }, t);
       res = Match.rank(qd, pool, { min: t.symbols.length ? 0.2 : 0.05, limit: 60 });
-      head = `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
+      head = regionNote() + `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
       Globe.focus(new Map(res.map(x => [x.d.id, Math.min(1, x.sc * 1.4)])), true);
       Globe.setArcs([]);
       out.innerHTML = head + (res.length ? res.slice(0, 40).map(x => item(x.d, x.sc)).join('') : '<p class="lead">No match yet. Be the first to share this dream.</p>');
@@ -261,12 +379,12 @@
   function refreshPulse() {
     const day = all.filter(d => Date.now() - Date.parse(d.ts) < 864e5).length;
     const countries = new Set(all.map(d => d.country)).size;
-    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a lantern to read a dream.`;
+    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a flag to read the dreams from there.`;
   }
 
   // ---------- Dream detail ----------
   async function openDream(d) {
-    if (!d) return; current = d; show('dream');
+    if (!d) return; current = d; show('dream'); markSeen(d);
     Globe.mark(d); Globe.flyTo(d.lat, d.lon, 3.3); Globe.popToons([d]);
     renderDream();
   }
@@ -330,6 +448,23 @@
   }
 
   // ---------- Same dream ----------
+  // A small recommender (js/recs.js): how alike the dreams are, plus what people do (likes, comments,
+  // connections and opened dreams), with a choice of sort. The header counts only the dreams that are alike.
+  const LS_SORT = 'owod.sameSort', LS_SEEN = 'owod.seen';
+  let sameSort = (() => { try { const v = localStorage.getItem(LS_SORT); if (Recs.SORTS.some(x => x.id === v)) return v; } catch (e) {} return 'best'; })();
+  const seen = new Set((() => { try { return JSON.parse(localStorage.getItem(LS_SEEN)) || []; } catch (e) { return []; } })());
+  function markSeen(d) {
+    if (!d || !d.id || d.id === '_q') return;
+    if (Store.noteView && !mine(d)) Store.noteView(d.id);
+    seen.delete(d.id); seen.add(d.id);
+    try { localStorage.setItem(LS_SEEN, JSON.stringify([...seen].slice(-400))); } catch (e) { /* storage full or blocked */ }
+  }
+  // What people do: the database answers on the website; elsewhere every like and comment is in the browser.
+  function peopleFor(d) {
+    if (onSite()) return Store.sameNeighbors ? Store.sameNeighbors(d.id).catch(() => null) : Promise.resolve(null);
+    return Promise.resolve(Recs.neighbors(Recs.eventsFrom(S), d.id, S.uid));
+  }
+  let samePeople = null;
   function whoStats(res) {
     if (res.length < 5) return '';
     const top = key => { const c = {}; res.forEach(x => { const v = x.d[key]; if (v && v !== 'Prefer not to say') c[v] = (c[v] || 0) + 1; }); const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? [e[0], Math.round(e[1] / res.length * 100)] : null; };
@@ -338,14 +473,11 @@
     return parts.length ? `<p class="note">Among them, ${parts.join('; ')}.</p>` : '';
   }
   function showSame(d) {
-    lastQuery = d; current = null;
-    const res = Match.rank(d, all, { min: 0.25 });
+    lastQuery = d; current = null; samePeople = null;
+    const res = Recs.recommend(d, all, { likes: likeCount }).filter(x => x.alike);
     const regionsHit = new Set(res.map(x => x.d.country)).size;
-    const top = res.slice(0, 40);
     show('same');
-    Globe.focus(new Map([[d.id, 1], ...res.map(x => [x.d.id, Math.min(1, x.sc)])]), true);
-    Globe.setArcs(res.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#B8862B' : '#2F6F8F', x.sc]));
-    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6); Globe.popToons([d].concat(res.slice(0, 6).map(x => x.d)));
+    Globe.mark(d); Globe.flyTo(d.lat, d.lon, 4.6); Globe.popToons([d].concat(Recs.sort(res, 'alike').slice(0, 6).map(x => x.d)));
     const sym = (d.symbols || [])[0];
     const symCount = sym ? all.filter(x => (x.symbols || []).includes(sym) && Date.now() - Date.parse(x.ts) < 7 * 864e5).length : 0;
     const cheer = res.length > 20 ? 'Wow! You are not alone at all.' : res.length ? 'Look, someone out there saw it too!' : 'A brand-new dream! You are the first light of its kind.';
@@ -354,7 +486,26 @@
       ${sym ? `<p class="note">${symCount} people dreamt of ${esc(symName(sym).toLowerCase())} this week. <a href="#" data-kb="${esc(sym)}" style="color:var(--teal)">What cultures say about it</a></p>` : ''}
       ${whoStats(res)}
       <div class="card" style="border-color:rgba(255,207,90,.5)">${DreamWalk.slot(walkSpec(d, shown(d).text))}<div class="meta" style="margin-top:8px">Your dream</div><div class="txt">${esc(shown(d).text.slice(0, 200))}</div></div>
-      ${top.map(x => item(x.d, x.sc)).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>'}`;
+      <div class="sortbar"><span id="sameCount"></span><label>Sort <select id="sameSort">${Recs.SORTS.map(o => `<option value="${o.id}"${o.id === sameSort ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label></div>
+      <div id="sameList"></div>`;
+    $('#sameSort').onchange = e => { sameSort = e.target.value; try { localStorage.setItem(LS_SORT, sameSort); } catch (x) {} renderSameList(); };
+    renderSameList();
+    peopleFor(d).then(m => { if (lastQuery !== d || !m || !m.size) return; samePeople = m; if ($('#v-same').classList.contains('on')) renderSameList(); });
+  }
+  const kmText = k => !isFinite(k) ? '' : k < 1 ? ' · same place' : ` · ${Math.round(k).toLocaleString()} km away`;
+  function renderSameList() {
+    const d = lastQuery, box = $('#sameList'); if (!d || !box) return;
+    const list = Recs.sort(Recs.recommend(d, all, { people: samePeople || undefined, seen, likes: likeCount }), sameSort);
+    const top = list.slice(0, 40);
+    Globe.focus(new Map([[d.id, 1], ...list.map(x => [x.d.id, Math.min(1, Math.max(x.sc, 0.3))])]), true);
+    Globe.setArcs(top.slice(0, 24).map(x => [d, x.d, x.sc > 0.6 ? '#B8862B' : '#2F6F8F', x.sc]));
+    // The sort stays small: its explanation is a tooltip, so the list keeps the focus.
+    const opt = Recs.SORTS.find(o => o.id === sameSort) || Recs.SORTS[0];
+    const backed = sameSort === 'best' && list.some(x => x.people);
+    $('#sameSort').title = opt.hint + (sameSort !== 'best' ? '' : backed ? ' Dreams marked "dreamers like you" are backed by what other dreamers did.' : ' For now this is mostly how alike the dreams are, until dreamers like, comment on and open dreams.');
+    $('#sameCount').textContent = list.length > top.length ? `Top ${top.length} of ${list.length}` : `${list.length} dream${list.length === 1 ? '' : 's'}`;
+    const extra = x => (sameSort === 'near' ? kmText(x.km) : '') + (x.people ? ` · <span style="color:var(--teal)" title="People who engaged with this dream, or with dreams you engaged with, also liked, commented on or opened this one">${x.people} dreamer${x.people > 1 ? 's' : ''} like you</span>` : '');
+    box.innerHTML = top.map(x => item(x.d, x.sc, extra(x))).join('') || '<p class="lead">No one yet. Your light is the first of its kind.</p>';
   }
 
   // ---------- Composer ----------
@@ -389,7 +540,7 @@
   }
   function scheduleScript() { const text = $('#cText').value.trim(); if (!sample || text.length < 12 || scriptCache.has(text)) return; clearTimeout(scheduleScript.t); scheduleScript.t = setTimeout(() => { if ($('#cText').value.trim() !== text) return; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); }, 1600); }
   let capTimer = 0;
-  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(() => { renderStage(); scheduleScript(); }, 900); });
+  $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(() => { renderStage(); scheduleScript(); autoCity(); }, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
     if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
@@ -405,7 +556,7 @@
     if (!t.color && comp.feelings.size) { const f = [...comp.feelings][0]; comp.color = { fear: 'crimson', calm: 'teal', joy: 'gold', awe: 'violet', love: 'rose', sadness: 'indigo', anxiety: 'orange' }[f] || comp.color; }
     renderComposer();
   }
-  $('#autoTag').onclick = () => { const t = Match.tag($('#cText').value); applyTags(t); const n = t.symbols.length + t.figures.length + t.objects.length + t.feelings.length; $('#tagMsg').textContent = n ? `Found ${n} things. Check and adjust below.` : 'Nothing found. Pick them by hand below.'; };
+  $('#autoTag').onclick = () => { const t = Match.tag($('#cText').value); applyTags(t); const h = autoCity(true); const n = t.symbols.length + t.figures.length + t.objects.length + t.feelings.length + (h ? 1 : 0); $('#tagMsg').textContent = n ? `Found ${n} things${h ? `, with the place “${h.raw}”` : ''}. Check and adjust below.` : 'Nothing found. Pick them by hand below.'; };
   $('#aiTag').onclick = async () => {
     const text = $('#cText').value.trim(); if (!text || !sample) return;
     $('#tagMsg').textContent = 'Claude is reading your dream…';
@@ -446,6 +597,7 @@
         applyTags(Object.assign({}, t, { figures: [...new Set(t.figures.concat(...syms.map(x => P.SCENES[x].fig)))], objects: [...new Set(t.objects.concat(...syms.map(x => P.SCENES[x].obj)))], feelings: t.feelings.length ? t.feelings : [feel] }));
         msg.textContent = syms.length ? 'Simple version (Claude is not available here). Edit the text to make it yours.' : 'Claude is not available here, so we could only fill a little. Add details below.';
       }
+      autoCity();
     } catch (e) { msg.textContent = 'Could not write it now. Try again, or write the dream below.'; }
     $('#oneGo').disabled = false;
   };
@@ -460,6 +612,24 @@
     return '';
   }
   const CITIES = [];
+  // The place in the dream's words picks the nearest big city, the way "Find symbols" picks the symbols:
+  // "I got lost in Kyoto" -> Osaka, Japan. A city picked by hand stays, until "Find symbols" is pressed.
+  let cityHand = false, cityAuto = null, cityHome = 0;
+  $('#cCity').addEventListener('change', () => { cityHand = true; cityAuto = null; cityNote(); });
+  function autoCity(force) {
+    if (force) cityHand = false;
+    if (cityHand || !CITIES.length) return null;
+    const hit = Places.pick($('#cText').value);
+    const i = hit && hit.city ? CITIES.findIndex(c => c.city === hit.city) : -1;
+    if (i >= 0) { $('#cCity').value = String(i); cityAuto = hit; }
+    else if (cityAuto) { $('#cCity').value = String(cityHome); cityAuto = null; }
+    cityNote();
+    return i >= 0 ? hit : null;
+  }
+  function cityNote() {
+    const c = CITIES[+$('#cCity').value], h = cityAuto, box = $('#cityMsg'); if (!box) return;
+    box.textContent = h && c ? `Found in your words: “${h.raw}” → ${c.city}, ${c.country}${h.label === c.city ? '' : ' (the nearest big city on the map)'}. You can pick another city.` : '';
+  }
   function fillCities() {
     const seen = new Map(); mock.forEach(d => { if (!seen.has(d.city)) seen.set(d.city, d); });
     CITIES.push(...[...seen.values()].map(d => ({ city: d.city, country: d.country, region: d.region, lat: +d.lat.toFixed(1), lon: +d.lon.toFixed(1) })).sort((a, b) => a.city.localeCompare(b.city)));
@@ -467,6 +637,7 @@
     const zone = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/')[0];
     const fallback = { Europe: 'London', America: 'New York', Asia: 'Tokyo', Africa: 'Nairobi', Australia: 'Sydney', Pacific: 'Auckland' }[zone] || 'London';
     const pickCity = CITIES.some(c => c.city === tz) ? tz : fallback;
+    cityHome = Math.max(0, CITIES.findIndex(c => c.city === pickCity));
     $('#cCity').innerHTML = CITIES.map((c, i) => `<option value="${i}"${c.city === pickCity ? ' selected' : ''}>${esc(c.city)}, ${esc(c.country)}</option>`).join('');
   }
   $('#post').onclick = async () => {
@@ -476,6 +647,7 @@
     if (onSite() && !acct().consentAt && !($('#cConsent') && $('#cConsent').checked)) return er.textContent = 'Please tick the consent box above first. It says what we keep.';
     const bad = check(text); if (bad) return er.textContent = bad;
     if (!comp.symbols.size) { const t = Match.tag(text); applyTags(t); }
+    autoCity();
     const c = CITIES[+$('#cCity').value] || CITIES[0];
     const count = Math.max(1, Math.min(999, parseInt($('#cCount').value, 10) || 1));
     const signals = [...comp.signals]; if (count > 1 && !signals.includes('recurring')) signals.push('recurring');
@@ -489,7 +661,7 @@
       if (onSite()) { if (!acct().consentAt) await Store.giveConsent(); const vis = document.querySelector('#siteBox input[name=vis]:checked'); d.isPublic = !!(vis && vis.value === 'public'); }
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
-      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer();
+      $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer(); autoCity();
       const wait = Date.now();
       const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();
@@ -562,9 +734,9 @@
 
   // ---------- Globe events ----------
   const tip = $('#tip');
-  Globe.onHover = (d, x, y) => {
-    if (!d) { tip.style.display = 'none'; return; }
-    tip.textContent = d.city + ': ' + shown(d).text.slice(0, 90) + '…'; tip.style.display = 'block';
+  Globe.onHover = (g, x, y) => {
+    if (!g) { tip.style.display = 'none'; return; }
+    tip.textContent = `${g.country}: ${g.count} dream${g.count === 1 ? '' : 's'}. Click to read them.`; tip.style.display = 'block';
     // Keep the tooltip inside the globe area: never over the panel.
     const pr = document.querySelector('.panel').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
     const wide = innerWidth > 760;
@@ -574,7 +746,7 @@
   };
   document.getElementById('globe').addEventListener('pointerleave', () => { tip.style.display = 'none'; });
   document.querySelector('.panel').addEventListener('pointerenter', () => { tip.style.display = 'none'; });
-  Globe.onPick = d => { if (d) openDream(d); };
+  Globe.onPick = g => { if (g) openPlace(g.country); };
 
   // ---------- Start ----------
   async function start() {
@@ -584,6 +756,7 @@
     fillFilters(); fillCities(); renderComposer();
     const draft = site && site.takeDraft(); if (draft) { $('#cText').value = draft; show('share'); renderStage(); }
     rebuild(); renderHost(); runDiscover(); Globe.initToons();
+    Places.load().then(() => { if ($('#q').value.trim()) runDiscover(); autoCity(); });
     let lastSig = '';
     Store.on(() => {
       if (onSite()) { syncProfile(); renderSiteBox(); }

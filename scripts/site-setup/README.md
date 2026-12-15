@@ -5,8 +5,10 @@ saved there. They need only Python 3.9+ and curl. No secret is ever printed.
 
 | Script | What it does |
 | --- | --- |
-| `setup_supabase.py` | Uses your only organization (or makes "OneDream" on Free), makes project `onedream` in Tokyo (`ap-northeast-1`; Hong Kong is closed to new accounts), runs the 3 files in `supabase/migrations/` in order, loads the 1,000 sample dreams, saves the keys to `~/.config/onedream/site.env` and `worker.env`. |
+| `setup_supabase.py` | Uses your only organization (or makes "OneDream" on Free), makes project `onedream` in Tokyo (`ap-northeast-1`; Hong Kong is closed to new accounts), runs the SQL files in `supabase/migrations/` in order, loads the 1,000 sample dreams, saves the keys to `~/.config/onedream/site.env` and `worker.env`. |
 | `setup_supabase.py auth-urls URL [PATTERN ...]` | Sets the sign-in Site URL and adds Redirect URLs. |
+| `setup_supabase.py migrate` | Only runs SQL files that are new since the last run (for example `20261214180000_same_dream_recs.sql`). Run it from a fresh clone of `main`, so the new files are there. |
+| `setup_stripe.py` | Dream packs: reads the Stripe secret key you saved in `~/.config/onedream/stripe-secret-key`, makes (or reuses) the webhook to `<site>/api/stripe/webhook` with the 5 events the site uses, saves its signing secret to `stripe-webhook-secret`, and sets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in Vercel as sensitive. Test keys only, unless `--live` (real money, owner's yes). `--check` only reads. Then run `setup_vercel.py` to redeploy. |
 | `setup_vercel.py` | Makes Vercel project `onedream` (root `web`, server code in Tokyo `hnd1`), sets the 3 environment variables, builds `main` for production, then sets the sign-in links. If Vercel can't link GitHub, it uploads a fresh copy of `main` with the Vercel CLI (needs Node.js). `--cli` forces that. |
 
 Run them on the Mac that holds the tokens, from this folder (or from a copy with `sql/` and `data/dreams.json` next to

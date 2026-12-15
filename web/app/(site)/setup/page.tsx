@@ -96,7 +96,7 @@ export default async function SetupPage() {
     const supabase = await createClient();
     const { error: packError } = await supabase.from('orders').select('amount_minor').limit(1);
     if (packError) {
-      checks.push({ state: 'wait', title: 'Dream packs are not set up in the database', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261214190000_dream_packs.sql</code> and press Run.</> });
+      checks.push({ state: 'wait', title: 'Dream packs are not set up in the database', detail: <>In Supabase, open SQL Editor, paste <code>supabase/migrations/20261215160000_dream_packs.sql</code> and press Run.</> });
     }
   }
   const mode = stripeMode();

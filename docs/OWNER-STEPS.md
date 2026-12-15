@@ -34,6 +34,19 @@ Claude set it up from your MacBook Air with the access token you saved there
 
 4. ✅ Done: project, the 3 SQL files and the sample dreams.
 5. ✅ Done: sign-in Site URL and Redirect URLs point to the site.
+   - New SQL file, 14 Dec: `20261214180000_same_dream_recs.sql` (the "same dream" recommender). Claude can run it
+     from the Air (`python3 setup_supabase.py migrate` in a fresh clone of `main`, in `scripts/site-setup/`), or you
+     paste the whole file into Supabase > SQL Editor > New query > Run. Until then, the list still sorts, using how
+     alike the dreams are.
+5a. **New, before step 17: run the film choices SQL file** (14 Dec 2026: place, tone, voices, recurring, age,
+    gender, work). Easiest: ask Claude to run `python3 setup_supabase.py migrate` on the Air (it runs this file and
+    the one above, each only once). Or by hand: Supabase > **SQL Editor** > **New query**, open
+    [`supabase/migrations/20261214190000_film_choices.sql`](../supabase/migrations/20261214190000_film_choices.sql) on
+    GitHub, press **Copy raw file**, paste it, press **Run**. You should see "Success. No rows returned". Run it once.
+    Films stay closed until step 17, so nothing breaks before you do this.
+   - New SQL file, 15 Dec: `20261215140000_film_picks.sql` (the film card quietly remembers your choices). You said
+     yes to Claude running it with `migrate` from the Air after its PR merged. Until it runs, the card starts from the
+     dream, as before.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
@@ -118,28 +131,32 @@ server only. In live mode, packs can be bought only while dream films are open (
 Hong Kong, Singapore and the US (and others) take China UnionPay cards, and Alipay and WeChat Pay for buyers in China.
 WeChat Pay needs a working website with prices and is for selling to people (B2C), which fits.
 
-Test mode (about 20 minutes, free):
+Test mode (about 10 minutes for you, free). Claude does steps 36 to 40 from your Air with
+[`scripts/site-setup/setup_stripe.py`](../scripts/site-setup/README.md); the "by hand" lines are the fallback.
 
-34. **Make a Stripe account:** https://dashboard.stripe.com/register (email, name, password), then confirm the email.
-    It asks for a country: pick the country of the business you will sell through later (step 42). A Stripe account
-    can't change country later, but test mode works right away, before any business check.
-35. **Copy the test secret key:** in the Dashboard, make sure the top bar says **Test mode** or **Sandbox**. Then
-    Developers > **API keys** > Secret key > Reveal. It starts with `sk_test_`.
-36. **Put it in Vercel:** vercel.com > `onedream` > Settings > **Environment Variables** > Add. Key
-    `STRIPE_SECRET_KEY`, value = the `sk_test_...` key, environments Production and Preview, tick **Sensitive**, Save.
-37. **Make the webhook:** Stripe Dashboard (still in test mode) > Workbench > **Webhooks** > **Create an event destination**.
-    - Events from: **Your account**. Payload: **Snapshot** (keep the API version it shows).
-    - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-      `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`. Continue.
-    - Destination type: **Webhook endpoint**. Continue.
-    - Endpoint URL: `https://onedream-delta.vercel.app/api/stripe/webhook` (your own domain instead, after part D). Create.
-    - On the destination's page, **Reveal** the Signing secret. It starts with `whsec_`.
-38. **Put it in Vercel:** same place as step 36. Key `STRIPE_WEBHOOK_SECRET`, value = the `whsec_...` secret, Sensitive, Save.
-39. **Add the dream packs to the database:** Supabase > SQL Editor > New query > paste all of
-    `supabase/migrations/20261214190000_dream_packs.sql` > Run. (It is safe to run twice. Claude can run it from your
-    Air instead, like the first 3 files, if you say so.)
-40. **Restart the site with the new keys:** Vercel > `onedream` > Deployments > the newest one > ⋯ > **Redeploy**.
-    (Keys added in Vercel only reach new deployments.)
+34. ✅ Done (15 Dec): you made a Stripe account. (The `pk_live_...` key you sent is the publishable key. It is public,
+    and the site doesn't need it: Stripe's own payment page is used.)
+35. **Save the TEST secret key on the Air.** Stripe Dashboard > switch on **Test mode** (or open your **Sandbox**) >
+    Developers > **API keys** > Secret key > **Reveal** > copy. It must start with `sk_test_`. Then on the Air, in Terminal:
+    ```bash
+    mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
+    pbpaste > ~/.config/onedream/stripe-secret-key && chmod 600 ~/.config/onedream/stripe-secret-key
+    ```
+    Then copy any other text, so the key doesn't stay in the clipboard. Never paste a secret key into a chat.
+36. **Key into Vercel** (Claude: `python3 setup_stripe.py`). By hand: vercel.com > `onedream` > Settings >
+    **Environment Variables** > Add `STRIPE_SECRET_KEY` = the `sk_test_...` key, Production and Preview, **Sensitive**.
+37. **The webhook** (Claude: same script; it makes the webhook with the Stripe API and saves its secret on the Air).
+    By hand: Stripe Dashboard (test mode) > Workbench > **Webhooks** > **Create an event destination** > **Your account** >
+    Payload **Snapshot** > events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+    `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded` > **Webhook endpoint** >
+    URL `https://onedream-delta.vercel.app/api/stripe/webhook` > Create > **Reveal** the signing secret (`whsec_...`).
+38. **Webhook secret into Vercel** (Claude: same script). By hand: add `STRIPE_WEBHOOK_SECRET` = the `whsec_...` value,
+    Sensitive.
+39. **Dream packs in the database** (Claude: `python3 setup_supabase.py migrate`, which runs
+    `supabase/migrations/20261215160000_dream_packs.sql` once). By hand: Supabase > SQL Editor > New query > paste the
+    whole file > Run. Safe to run twice.
+40. **Redeploy** so the site reads the new keys (Claude: `python3 setup_vercel.py`). By hand: Vercel > `onedream` >
+    Deployments > the newest one > ⋯ > **Redeploy**.
 41. **Try it:** open `/setup`: it should say **Stripe is connected in test mode** and **The Stripe webhook secret is set**.
     Then open `/buy`, sign in, press **Buy 5 dreams**, and pay with card `4242 4242 4242 4242`, any future date, any 3
     numbers. You come back to "Thank you! 5 dreams were added". In Stripe, Workbench > Webhooks > your destination >
@@ -153,8 +170,9 @@ Going live (real money, later, needs your "yes"):
     Ask an accountant about tax on sales to China (VAT on digital services).
 43. **Your yes to real payments:** upgrade Vercel to Pro ($20 a month; Hobby is for non-commercial use). In Stripe,
     turn on Alipay and WeChat Pay (Settings > **Payment methods**; cards, including UnionPay, are on already). Then
-    redo steps 35 to 38 with test mode **off** (the keys start with `sk_live_`, and the live webhook has its own
-    `whsec_`), replace both values in Vercel, and redeploy. Packs can be bought only while `films_open` is true.
+    save the live secret key (`sk_live_...`, test mode **off**) on the Air the same way as step 35, and tell Claude
+    "go live": Claude runs `setup_stripe.py --live` (a live webhook with its own secret, both values replaced in Vercel)
+    and redeploys. Packs can be bought only while `films_open` is true.
 44. **Refunds:** refund in Stripe (Payments > the payment > Refund). A full refund takes back that pack's dreams that are
     not used yet; a part refund leaves the dreams alone.
 

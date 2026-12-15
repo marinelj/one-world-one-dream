@@ -92,7 +92,8 @@ test('only the dreamer can ask for a film of a dream', async () => {
 });
 
 test('a film choice that is not an id is refused, and no credit is spent', async () => {
-  for (const bad of [{ p_style: 'Film Noir!' }, { p_people: "x'; drop table dreams; --" }, { p_style: 'a'.repeat(41) }]) {
+  for (const bad of [{ p_style: 'Film Noir!' }, { p_people: "x'; drop table dreams; --" }, { p_style: 'a'.repeat(41) },
+    { p_choices: { colour: 'red' } }, { p_choices: { tone: 'Sunny!' } }, { p_choices: { age: 65 } }, { p_choices: ['tone'] }]) {
     const r = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, ...bad });
     assert.equal(r.error?.hint, 'bad_film_option', JSON.stringify(bad));
   }
@@ -101,15 +102,21 @@ test('a film choice that is not an id is refused, and no credit is spent', async
 });
 
 test('asking spends 1 credit once and puts the film in line, with the chosen style and people', async () => {
-  const r = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'painted_fantasy', p_people: 'east_asia' });
+  const r = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'painted_fantasy', p_people: 'east_asia',
+    p_choices: { place: 'latin_america', tone: 'dusk', voice: 'es', recurring: 'recurring', age: '65_plus', gender: 'woman', job: 'auto' } });
   assert.equal(r.error, null);
   assert.equal(r.data.status, 'queued');
   assert.equal(r.data.user_id, users.a.id);
   assert.equal(r.data.style, 'painted_fantasy');
   assert.equal(r.data.people, undefined, 'how people look is not on the film row browsers read');
+  assert.equal(r.data.choices, undefined, 'nor the other choices (age, gender, work)');
   users.a.film = r.data.id;
-  const job = await admin.from('film_jobs').select('people').eq('film_id', users.a.film).single();
+  const job = await admin.from('film_jobs').select('people,choices').eq('film_id', users.a.film).single();
   assert.equal(job.data.people, 'east_asia', 'kept in the server-only table');
+  assert.deepEqual(job.data.choices, { place: 'latin_america', tone: 'dusk', voice: 'es', recurring: 'recurring', age: '65_plus', gender: 'woman' },
+    'the other choices too, without the auto ones');
+  const peek = await users.a.client.from('film_jobs').select('choices');
+  assert.deepEqual(peek.data || [], [], 'browsers cannot read film_jobs');
   const again = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'film_noir' });
   assert.equal(again.data.id, users.a.film, 'asking twice gives the same film');
   assert.equal(again.data.style, 'painted_fantasy', 'and keeps the first choice');
@@ -159,7 +166,9 @@ test('the worker makes the film, stores it privately and records the costs', asy
   assert.equal(f.style, 'painted_fantasy');
   const told = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
   assert.match(told, /^The dreamer lives in Havana, Cuba\.\nFilm style: Painted fantasy adventure: /, 'the director gets the style');
-  assert.match(told, /\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia\.\nDream:/, '...and the people');
+  assert.match(told, /\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia\.\n/, '...and the people');
+  assert.match(told, /\nThe dreamer's choices \(rule 9c\)[^\n]*\n- Where: The dream takes place in Latin America: [^\n]*\n- Light and mood: Wistful and quiet[^\n]*\n- Voices: Every voice in the film is in Spanish[^\n]*\n- Recurring dream: [^\n]*\n- Age: The dreamer is an older person[^\n]*\n- Gender: The dreamer is a woman[^\n]*\nDream:/,
+    '...and the other choices, in order, with nothing for "auto"');
 
   const signed = await users.a.client.storage.from('films').createSignedUrl(f.video_path, 600);
   assert.equal(signed.error, null);
@@ -186,8 +195,9 @@ test('the daily cost cap stops new films before they start', async () => {
   const r = await users.b.client.rpc('request_dream_film', { p_dream_id: users.b.dream });
   assert.equal(r.error, null);
   assert.equal(r.data.style, 'auto', 'no choice = auto (older pages still work)');
-  const job = await admin.from('film_jobs').select('people').eq('film_id', r.data.id).single();
+  const job = await admin.from('film_jobs').select('people,choices').eq('film_id', r.data.id).single();
   assert.equal(job.data.people, 'auto');
+  assert.deepEqual(job.data.choices, {});
   const out = await runWorker('--daily-cap-cny', '10');
   assert.match(out, /daily cap reached/);
   const { data: f } = await admin.from('dream_films').select('status').eq('id', r.data.id).single();

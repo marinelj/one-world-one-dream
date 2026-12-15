@@ -1,4 +1,4 @@
-// Database rules for dream packs (supabase/migrations/20261214190000_dream_packs.sql).
+// Database rules for dream packs (supabase/migrations/20261215160000_dream_packs.sql).
 // Local Supabase only (tests/local-supabase/start.sh), like db.test.mjs.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
