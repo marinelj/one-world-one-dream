@@ -190,3 +190,17 @@ Vercel, GitHub.
 - **Proof:** `js/globe.js` + `assets/flags/` (flag-icons, MIT, `scripts/build-flags.mjs`), `data/film-options.json`,
   `art_lines` and rule 9c in `dreamclip/auto/pipeline.py`, `docs/film-choices-prompt-diffs.md`,
   `supabase/migrations/20261214190000_film_choices.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.
+
+#### 2026-12-15: Remember choices in the database, and split "about you" from "about the dream"
+- **What happened:** the owner asked that the film card quietly start from the choices they made before, loaded from
+  the database. Each change is now saved at once (half a second later, no message), and the whole set when a film is
+  made, in a private table only the dreamer can read (`film_picks`). On a dream they already changed, the card
+  starts from exactly those choices; on a new dream, only the choices about the dreamer (film style, faces and
+  people, age, gender, work) carry over, while place, light and mood, voices and "recurring" start from the new dream.
+- **Lesson:** "remember what I chose" needs a rule for which choices belong to the person and which to the thing.
+  Carrying a dream's place or mood to the next dream would quietly make the next film wrong. Save on change, not
+  only on submit: while films are closed nobody can submit, so submit-only memory would never fill. Keep the save
+  silent and harmless: before the SQL runs, the site falls back to the old behaviour with no error. Tests that
+  post dreams must make them private or delete them, because other tests count the dreams they can see.
+- **Proof:** `supabase/migrations/20261215140000_film_picks.sql`, `saveFilmPicks` in `web/lib/site-bridge.ts`,
+  `savedPick` in `js/app.js`, tests in `web/tests/film-picks.test.mjs` and `web/tests/e2e-films.cjs` (2c, 2d).

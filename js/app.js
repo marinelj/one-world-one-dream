@@ -141,10 +141,12 @@
   const FILM_STEPS = { director: 'Writing the storyboard (step 1 of 4)', stills: 'Drawing the key pictures (step 2 of 4)', clips: 'Filming the 3 clips (step 3 of 4, the longest)', join: 'Putting the clips together (step 4 of 4)', upload: 'Almost there: saving your film' };
   const filmOf = d => (onSite() && d && (Store.state.films || []).find(f => f.dreamId === d.id)) || null;
   const studioResting = () => { const w = (Store.state.filmSettings || {}).workerSeenAt; return !w || Date.now() - Date.parse(w) > 10 * 60000; };
-  // The dreamer's film choices (data/film-options.json, shared with the film director): film style and how the people
-  // look (the last pick is remembered on this device), and the choices below, which start from this dream: where it
-  // takes place, light and mood, the language of the voices, whether it keeps coming back, and the dreamer's age,
-  // gender and work. The film pipeline writes each one into every picture and clip, so they change the film itself.
+  // The dreamer's film choices (data/film-options.json, shared with the film director): film style, how the people
+  // look, where it takes place, light and mood, the language of the voices, whether it keeps coming back, and the
+  // dreamer's age, gender and work. The film pipeline writes each one into every picture and clip, so they change the
+  // film itself. The card quietly starts from what the dreamer chose before (saved in the database, film_picks):
+  // this dream's own choices first; on a new dream, the choices about the dreamer (style, people, age, gender, work)
+  // carry over from the dream they changed last, and the choices about the dream start from the dream itself.
   let filmOpts = null, filmOptsWait = null;
   const LS_FILM = 'owod.filmPick';
   function loadFilmOpts() {
@@ -162,7 +164,20 @@
   const FILM_CHOICES = [['place', 'places', 'filmPlace', 'Where it takes place'], ['tone', 'tones', 'filmTone', 'Light and mood'],
     ['voice', 'voices', 'filmVoice', 'Language of the voices'], ['age', 'ages', 'filmAge', 'Your age'],
     ['gender', 'genders', 'filmGender', 'Your gender'], ['job', 'jobs', 'filmJob', 'Your work']];
-  const filmEdits = new Map();  // dream id -> choices changed on the card, so a re-render keeps them
+  const filmEdits = new Map();  // dream id -> choices changed on the card (kept here too, for when nothing is saved)
+  const PERSON_KEYS = ['style', 'people', 'age', 'gender', 'job'];  // about the dreamer, so they carry over
+  const savedPicks = () => S.filmPicks || [];
+  // What the dreamer chose before for this key: on this dream, else (about the dreamer only) on the dream changed last.
+  function savedPick(d, key) {
+    const own = savedPicks().find(p => p.dreamId === d.id);
+    if (own && own.picks[key]) return own.picks[key];
+    if (!PERSON_KEYS.includes(key)) return '';
+    const last = savedPicks().find(p => p.picks[key]);
+    return last ? last.picks[key] : '';
+  }
+  function rememberPick(d, picks) {
+    if (Store.saveFilmPicks) Store.saveFilmPicks(d.id, picks);
+  }
   // The choice this dream starts with: its region, tone and language, and the dreamer's age, gender and work.
   function choiceFromDream(d, key) {
     const kind = (FILM_CHOICES.find(c => c[0] === key) || [])[1];
@@ -172,22 +187,28 @@
     return e ? e.id : 'auto';
   }
   function filmChoiceNow(d, key) {
-    const ed = filmEdits.get(d.id) || {};
-    return ed[key] || choiceFromDream(d, key);
+    const ed = filmEdits.get(d.id) || {}, kind = (FILM_CHOICES.find(c => c[0] === key) || [, 'recurring'])[1];
+    const saved = savedPick(d, key);
+    return ed[key] || (saved && optOf(kind, saved) ? saved : '') || choiceFromDream(d, key);
+  }
+  // Film style and faces: this dream's choice, else the last one saved, else the last one on this device.
+  function filmStyleNow(d, key) {
+    const ed = filmEdits.get(d.id) || {}, kind = key === 'style' ? 'styles' : 'people';
+    const saved = savedPick(d, key), dev = filmPick()[key];
+    return [ed[key], saved, dev].find(v => v && optOf(kind, v)) || 'auto';
   }
   function filmChoices(d) {
     if (!filmOpts) { loadFilmOpts(); return ''; }
     if (!filmOpts.styles.length || !filmOpts.people.length) return '';
-    const p = filmPick();
     const sel = (id, kind, cur, label) => `<label class="f" for="${id}">${label}</label><select id="${id}">${filmOpts[kind].map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="meta" id="${id}Hint" style="margin-top:4px">${esc((optOf(kind, cur) || filmOpts[kind][0]).hint)}</div>`;
     const ch = ([key, kind, id, label]) => filmOpts[kind].length ? sel(id, kind, optOf(kind, filmChoiceNow(d, key)) ? filmChoiceNow(d, key) : 'auto', label) : '';
     const rec = filmChoiceNow(d, 'recurring') === 'recurring', recOpt = optOf('recurring', 'recurring');
     const you = FILM_CHOICES.slice(3).map(([key, kind]) => (optOf(kind, filmChoiceNow(d, key)) || {}).label).filter(l => l && l !== 'Not set');
-    return `<div id="filmChoices">${sel('filmStyle', 'styles', optOf('styles', p.style) ? p.style : 'auto', 'Film style')}${sel('filmPeople', 'people', optOf('people', p.people) ? p.people : 'auto', 'Faces and people')}
+    return `<div id="filmChoices">${sel('filmStyle', 'styles', filmStyleNow(d, 'style'), 'Film style')}${sel('filmPeople', 'people', filmStyleNow(d, 'people'), 'Faces and people')}
       ${FILM_CHOICES.slice(0, 3).map(ch).join('')}
       ${recOpt ? `<label class="row" style="margin-top:12px;font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="filmRecur"${rec ? ' checked' : ''}> ${esc(recOpt.label)}</label><div class="meta" id="filmRecurHint" style="margin-top:4px">${esc((rec ? recOpt : optOf('recurring', 'auto') || recOpt).hint)}</div>` : ''}
       <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(3).map(ch).join('')}</details>
-      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream; change any of them. Styles have plain genre names, so your film gets its own original look and characters.</p></div>`;
+      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream and from what you chose before; change any of them. Styles have plain genre names, so your film gets its own original look and characters.</p></div>`;
   }
   function filmChoicesPicked(d) {
     const out = {};
@@ -215,6 +236,8 @@
   }
   function wireFilm(d, keepVid) {
     const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid');
+    // A changed choice is kept for this dream and quietly saved, so the card starts from it next time.
+    const keep = (key, v) => { filmEdits.set(d.id, Object.assign({}, filmEdits.get(d.id), { [key]: v })); rememberPick(d, { [key]: v }); };
     if (vid && keepVid && keepVid.dataset.film === vid.dataset.film && keepVid.src) { vid.replaceWith(keepVid); return; }
     if (vid && f) Store.filmUrls(f).then(u => { if (u.poster) vid.poster = u.poster; if (u.video) vid.src = u.video; else $('#filmErr').textContent = 'The film could not be loaded. Please reload the page.'; }).catch(() => {});
     for (const [id, kind, key] of [['filmStyle', 'styles', 'style'], ['filmPeople', 'people', 'people']]) {
@@ -222,10 +245,10 @@
       if (el) el.onchange = () => {
         const p = Object.assign(filmPick(), { [key]: el.value });
         try { localStorage.setItem(LS_FILM, JSON.stringify(p)); } catch (x) {}
+        keep(key, el.value);
         const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint;
       };
     }
-    const keep = (key, v) => filmEdits.set(d.id, Object.assign({}, filmEdits.get(d.id), { [key]: v }));
     for (const [key, kind, id] of FILM_CHOICES) {
       const el = $('#' + id);
       if (el) el.onchange = () => { keep(key, el.value); const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint; };

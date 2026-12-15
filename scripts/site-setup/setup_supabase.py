@@ -39,6 +39,8 @@ MIGRATIONS = [
     ('20261214190000_film_choices.sql',
      "select exists (select 1 from information_schema.columns where table_schema = 'public' "
      "and table_name = 'film_jobs' and column_name = 'choices') as done"),
+    ('20261215140000_film_picks.sql',
+     "select to_regprocedure('public.save_film_picks(text, jsonb)') is not null as done"),
 ]
 
 # The SQL files expect Supabase's usual setup, where new tables in `public` can be reached by the
