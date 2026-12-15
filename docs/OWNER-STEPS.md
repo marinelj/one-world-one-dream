@@ -33,6 +33,10 @@ Claude set it up from your MacBook Air with the access token you saved there
 
 4. ✅ Done: project, the 3 SQL files and the sample dreams.
 5. ✅ Done: sign-in Site URL and Redirect URLs point to the site.
+   - New SQL file, 14 Dec: `20261214180000_same_dream_recs.sql` (the "same dream" recommender). Claude can run it
+     from the Air (`python3 setup_supabase.py migrate` in a fresh clone of `main`, in `scripts/site-setup/`), or you
+     paste the whole file into Supabase > SQL Editor > New query > Run. Until then, the list still sorts, using how
+     alike the dreams are.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash

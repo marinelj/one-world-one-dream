@@ -103,6 +103,7 @@ All three start as one small Node server on Fly.io, built with the official MCP 
 ### 8. Recommendations: SQL first
 
 - One SQL query ranks dreams: 0.7 x similarity + 0.2 x same tone + 0.1 x likes (log scale), minus dreams the person has already seen. The weights are a first guess to tune.
+- **Built (14 Dec 2026), "Who has the same dream as you":** best match = 0.6 x how alike the dreams are (`js/match.js`) + 0.25 x item-to-item collaborative filtering (people who liked, commented on, connected or opened this dream, and the dreams you engaged with, also engaged with these; trusted more as more people back it) + 0.1 x likes (log) + 0.05 x freshness, and dreams you already opened drop a little. The people part runs in SQL (`same_dream_neighbors()` in `supabase/migrations/20261214180000_same_dream_recs.sql`, free, returns only dream ids, scores and head counts); the blend and the sort run in the browser (`js/recs.js`). Sort choices: best match for you, most alike, newest, most liked, nearest to this dream, dreamt most often. With no behaviour yet (the sample dreams) the list falls back to how alike the dreams are, nudged by likes.
 - No extra service at first. [Bump the recommender to Gorse once likes pass about 100,000](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#368-infrastructure-threshold--auto-scaling-trigger-framing-bump-resource-limit-to-y-once-metric-hits--reaches--breaches-threshold); Gorse is open source and self-hosted, so it adds a server but no licence fee.
 
 ## Where the API keys live
@@ -200,7 +201,7 @@ Done when: you can sign up, write a dream, and see it on the globe.
 
 - [ ] Embedding step for new dreams, and a one-time run for the 1,000 seeds (about 300,000 tokens; needs your yes)
 - [ ] Similar Dream search, with the `js/match.js` fallback
-- [ ] Recommendations query, first version
+- [x] Recommendations query, first version (collaborative filtering in SQL + sort choices, 14 Dec 2026)
 
 Done when: for 10 test dreams you agree the neighbours make sense.
 
