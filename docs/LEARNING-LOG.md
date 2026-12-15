@@ -175,3 +175,18 @@ Vercel, GitHub.
   they were left out rather than seeded as "people who dreamt this also dreamt that".
 - **Proof:** `supabase/migrations/20261214180000_same_dream_recs.sql`, `js/recs.js`, tests in `web/tests/recs.test.mjs`,
   `web/tests/recs.unit.test.mjs` and `web/tests/e2e-same.cjs`.
+
+#### 2026-12-14: Flags instead of dots, and choices that really change the film
+- **What happened:** the owner said the many small yellow rings on the globe felt like trypophobia, and asked that
+  the search options (region, language, tone, recurring, age, gender, job) really change the film art, not only
+  filter a list. The globe now shows one small waving flag per country with a dream count (Taiwan gets a neutral
+  parchment pennant, the owner's pick on a card), and clicking a flag lists that country's dreams. The film card now
+  offers all those options, filled in from the dream, and the film pipeline puts each one into every picture and clip.
+- **Lesson:** many small round marks close together can upset people; group them (one marker per country, with a
+  count) and hide a marker that would cover a bigger one until the viewer zooms in. A flag on a map is a political
+  statement, so ask the owner before drawing a disputed one. To make a choice "really" change AI output, do not rely
+  on the director model passing it on: add its fixed text word for word to every downstream prompt, and test it against
+  the real request bodies with fake APIs. A prompt-diff report built from a real storyboard proves it with no paid call.
+- **Proof:** `js/globe.js` + `assets/flags/` (flag-icons, MIT, `scripts/build-flags.mjs`), `data/film-options.json`,
+  `art_lines` and rule 9c in `dreamclip/auto/pipeline.py`, `docs/film-choices-prompt-diffs.md`,
+  `supabase/migrations/20261214190000_film_choices.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.

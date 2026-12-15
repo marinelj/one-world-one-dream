@@ -97,6 +97,44 @@
   }
   function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Claude is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
   const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
+  // The country's small flag (assets/flags, the same sheet as the globe); a plain parchment tag when there is none.
+  let flagInfo = null;
+  fetch('assets/flags/flags.json').then(r => (r.ok ? r.json() : null)).then(j => { flagInfo = j; }).catch(() => {});
+  function flagTag(country, big) {
+    const f = flagInfo && flagInfo.countries[country], w = big ? 40 : 20, h = big ? 30 : 15;
+    const bg = f ? `background-image:url(assets/flags/${esc(flagInfo.file)});background-size:${flagInfo.cols * w}px ${flagInfo.rows * h}px;background-position:-${(f.cell % flagInfo.cols) * w}px -${Math.floor(f.cell / flagInfo.cols) * h}px` : '';
+    return `<span class="flag${big ? ' lg' : ''}" style="${bg}" aria-hidden="true"></span>`;
+  }
+
+  // ---------- One country's dreams (click a flag on the globe) ----------
+  let place = null, placeBack = 'discover';
+  function focusPlace() {
+    if (!place) return;
+    const ds = all.filter(d => d.country === place);
+    Globe.focus(new Map(ds.map(d => [d.id, 0.7])), true); Globe.setArcs([]); Globe.popToons([]);
+    if (ds[0]) Globe.mark(ds[0]);
+  }
+  function openPlace(country) {
+    const ds = all.filter(d => d.country === country);
+    if (!ds.length) return;
+    if (!$('#v-place').classList.contains('on')) placeBack = $('#v-dream').classList.contains('on') ? prevView : (views.find(v => $('#v-' + v).classList.contains('on')) || 'discover');
+    place = country; current = null; show('place');
+    Globe.flyTo(ds[0].lat, ds[0].lon, 3.4);
+    const sorted = ds.slice().sort((a, b) => b.ts.localeCompare(a.ts));
+    const c = {}; ds.forEach(d => (d.symbols || []).forEach(s => c[s] = (c[s] || 0) + 1));
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s]) => symName(s).toLowerCase());
+    const cities = [...new Set(ds.map(d => d.city))];
+    const draw = n => {
+      $('#v-place').innerHTML = `<button class="back" id="placeBack">← Back</button>
+        <div class="meet">${flagTag(country, true)}<div><h2>Dreams from ${esc(country)}</h2><span class="meta">${ds.length} dream${ds.length === 1 ? '' : 's'} from ${cities.slice(0, 4).map(esc).join(', ')}${cities.length > 4 ? ' and more' : ''}</span></div></div>
+        ${top.length ? `<p class="note">Most dreamt here: ${top.map(esc).join(', ')}.</p>` : ''}
+        ${sorted.slice(0, n).map(d => item(d)).join('')}
+        ${sorted.length > n ? `<button class="btn ghost sm" id="placeMore">Show more (${sorted.length - n} left)</button>` : ''}`;
+      $('#placeBack').onclick = () => { place = null; show(placeBack); };
+      if ($('#placeMore')) $('#placeMore').onclick = () => draw(n + 30);
+    };
+    draw(30);
+  }
 
   // ---------- Dream film (website only): the dream made into a 20-second film ----------
   // The site's bridge gives Store.requestFilm and Store.filmUrls; the artifact and local copies never show this.
@@ -104,26 +142,58 @@
   const filmOf = d => (onSite() && d && (Store.state.films || []).find(f => f.dreamId === d.id)) || null;
   const studioResting = () => { const w = (Store.state.filmSettings || {}).workerSeenAt; return !w || Date.now() - Date.parse(w) > 10 * 60000; };
   // The dreamer's film choices (data/film-options.json, shared with the film director): film style and how the people
-  // look. Loaded once, on the site only. The last choice is remembered on this device, so a re-render keeps it.
+  // look (the last pick is remembered on this device), and the choices below, which start from this dream: where it
+  // takes place, light and mood, the language of the voices, whether it keeps coming back, and the dreamer's age,
+  // gender and work. The film pipeline writes each one into every picture and clip, so they change the film itself.
   let filmOpts = null, filmOptsWait = null;
   const LS_FILM = 'owod.filmPick';
   function loadFilmOpts() {
     if (filmOpts || filmOptsWait) return;
     filmOptsWait = fetch('data/film-options.json').then(r => (r.ok ? r.json() : null)).catch(() => null).then(j => {
       filmOpts = j && Array.isArray(j.styles) && Array.isArray(j.people) ? j : { styles: [], people: [] };
+      for (const [, kind] of FILM_CHOICES) if (!Array.isArray(filmOpts[kind])) filmOpts[kind] = [];
       if (current && $('#v-dream').classList.contains('on')) renderDream();
     });
   }
   const filmPick = () => { let p = {}; try { p = JSON.parse(localStorage.getItem(LS_FILM)) || {}; } catch (e) {} return { style: p.style || 'auto', people: p.people || 'auto' }; };
   const optOf = (kind, id) => ((filmOpts || {})[kind] || []).find(o => o.id === id) || null;
   const styleName = id => (id && id !== 'auto' && (optOf('styles', id) || {}).label) || '';
-  function filmChoices() {
+  // [key sent to the server, list in film-options.json, element id, label]
+  const FILM_CHOICES = [['place', 'places', 'filmPlace', 'Where it takes place'], ['tone', 'tones', 'filmTone', 'Light and mood'],
+    ['voice', 'voices', 'filmVoice', 'Language of the voices'], ['age', 'ages', 'filmAge', 'Your age'],
+    ['gender', 'genders', 'filmGender', 'Your gender'], ['job', 'jobs', 'filmJob', 'Your work']];
+  const filmEdits = new Map();  // dream id -> choices changed on the card, so a re-render keeps them
+  // The choice this dream starts with: its region, tone and language, and the dreamer's age, gender and work.
+  function choiceFromDream(d, key) {
+    const kind = (FILM_CHOICES.find(c => c[0] === key) || [])[1];
+    if (key === 'recurring') return (d.count || 1) > 1 ? 'recurring' : 'auto';
+    const v = { place: d.region, tone: d.tone || Match.toneOf(d), voice: d.lang, age: d.age || profile.age, gender: d.gender || profile.gender, job: d.job || profile.job }[key];
+    const e = v && (filmOpts[kind] || []).find(o => (o.from || []).includes(v));
+    return e ? e.id : 'auto';
+  }
+  function filmChoiceNow(d, key) {
+    const ed = filmEdits.get(d.id) || {};
+    return ed[key] || choiceFromDream(d, key);
+  }
+  function filmChoices(d) {
     if (!filmOpts) { loadFilmOpts(); return ''; }
     if (!filmOpts.styles.length || !filmOpts.people.length) return '';
     const p = filmPick();
     const sel = (id, kind, cur, label) => `<label class="f" for="${id}">${label}</label><select id="${id}">${filmOpts[kind].map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="meta" id="${id}Hint" style="margin-top:4px">${esc((optOf(kind, cur) || filmOpts[kind][0]).hint)}</div>`;
+    const ch = ([key, kind, id, label]) => filmOpts[kind].length ? sel(id, kind, optOf(kind, filmChoiceNow(d, key)) ? filmChoiceNow(d, key) : 'auto', label) : '';
+    const rec = filmChoiceNow(d, 'recurring') === 'recurring', recOpt = optOf('recurring', 'recurring');
+    const you = FILM_CHOICES.slice(3).map(([key, kind]) => (optOf(kind, filmChoiceNow(d, key)) || {}).label).filter(l => l && l !== 'Not set');
     return `<div id="filmChoices">${sel('filmStyle', 'styles', optOf('styles', p.style) ? p.style : 'auto', 'Film style')}${sel('filmPeople', 'people', optOf('people', p.people) ? p.people : 'auto', 'Faces and people')}
-      <p class="note">Styles have plain genre names, so your film gets its own original look and characters. "Faces and people" only changes how the people look; the places still follow your dream.</p></div>`;
+      ${FILM_CHOICES.slice(0, 3).map(ch).join('')}
+      ${recOpt ? `<label class="row" style="margin-top:12px;font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="filmRecur"${rec ? ' checked' : ''}> ${esc(recOpt.label)}</label><div class="meta" id="filmRecurHint" style="margin-top:4px">${esc((rec ? recOpt : optOf('recurring', 'auto') || recOpt).hint)}</div>` : ''}
+      <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(3).map(ch).join('')}</details>
+      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream; change any of them. Styles have plain genre names, so your film gets its own original look and characters.</p></div>`;
+  }
+  function filmChoicesPicked(d) {
+    const out = {};
+    for (const [key, , id] of FILM_CHOICES) { const el = $('#' + id); out[key] = el ? el.value : filmChoiceNow(d, key); }
+    const r = $('#filmRecur'); out.recurring = r ? (r.checked ? 'recurring' : 'auto') : filmChoiceNow(d, 'recurring');
+    return out;
   }
   function filmBox(d) {
     if (!onSite() || !Store.requestFilm) return '';
@@ -141,7 +211,7 @@
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
     if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>');
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dream videos left. Packs of 10 for 99 CNY open soon.</p>');
-    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices()}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
     const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid');
@@ -155,10 +225,18 @@
         const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint;
       };
     }
+    const keep = (key, v) => filmEdits.set(d.id, Object.assign({}, filmEdits.get(d.id), { [key]: v }));
+    for (const [key, kind, id] of FILM_CHOICES) {
+      const el = $('#' + id);
+      if (el) el.onchange = () => { keep(key, el.value); const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint; };
+    }
+    const rec = $('#filmRecur');
+    if (rec) rec.onchange = () => { const v = rec.checked ? 'recurring' : 'auto'; keep('recurring', v); const h = $('#filmRecurHint'), o = optOf('recurring', v); if (h && o) h.textContent = o.hint; };
     if (go) go.onclick = async () => {
       const a = acct(), retry = f && f.status === 'failed';
-      const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto' };
-      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: 'Let the dream decide' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.`;
+      const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto', choices: filmChoicesPicked(d) };
+      const named = retry ? [] : FILM_CHOICES.concat([['recurring', 'recurring']]).map(([key, kind]) => pick.choices[key] !== 'auto' && (optOf(kind, pick.choices[key]) || {}).label).filter(Boolean);
+      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: 'Let the dream decide' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
       if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
       go.disabled = true;
       try { await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
@@ -183,7 +261,7 @@
   }
 
   // ---------- Tabs ----------
-  const views = ['discover', 'share', 'same', 'kb', 'health', 'me', 'dream'];
+  const views = ['discover', 'share', 'same', 'kb', 'health', 'me', 'dream', 'place'];
   let prevView = 'discover';
   function show(v) {
     if (v !== 'dream') prevView = v;
@@ -194,6 +272,7 @@
     if (v === 'kb' && !$('#v-kb').innerHTML) renderKB();
     if (v === 'health' && !$('#v-health').innerHTML) renderHealth();
     if (v === 'discover') runDiscover();
+    if (v === 'place') { focusPlace(); return; }
     if (v !== 'dream' && v !== 'same') { Globe.mark(null); Globe.popToons([]); if (v !== 'discover') { Globe.setArcs([]); Globe.focus(null); } }
   }
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
@@ -204,7 +283,7 @@
     const hs = Match.health(d);
     const sym0 = (d.symbols || [])[0];
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
-      <div class="meta"><span class="dot" style="color:${esc(colorHex(d.color))};background:${esc(colorHex(d.color))}"></span>${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
+      <div class="meta">${flagTag(d.country)}${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
       <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${(filmOf(d) || {}).status === 'done' ? '<span style="color:var(--teal)">▶ film</span>' : ''}${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
     </div></div>`;
@@ -217,7 +296,6 @@
   function fillFilters() {
     const rs = [...new Set(mock.map(d => d.region))].sort();
     $('#fRegion').innerHTML = '<option value="">All regions</option>' + rs.map(r => `<option>${esc(r)}</option>`).join('');
-    $('#fFeel').innerHTML = '<option value="">Any feeling</option>' + FEELINGS.map(f => `<option>${esc(f)}</option>`).join('');
     $('#fTone').innerHTML = '<option value="">All tones</option>' + TONES.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
     $('#fAge').innerHTML = '<option value="">Any age</option>' + AGES.map(a => `<option>${esc(a)}</option>`).join('');
     $('#fGender').innerHTML = '<option value="">Any gender</option>' + GENDERS.filter(g => g !== 'Prefer not to say').map(a => `<option>${esc(a)}</option>`).join('');
@@ -225,12 +303,12 @@
     $('#fLang').innerHTML = '<option value="">All languages</option>' + P.LANGS.map(l => `<option value="${l}">${esc(P.LANG_NAMES[l])}</option>`).join('');
   }
   let qTimer = 0;
-  ['#q', '#fRegion', '#fFeel', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
+  ['#q', '#fRegion', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
   function filtered() {
-    const r = $('#fRegion').value, f = $('#fFeel').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
-    return all.filter(d => (!r || d.region === r) && (!f || (d.feelings || []).includes(f)) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
+    const r = $('#fRegion').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
+    return all.filter(d => (!r || d.region === r) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
   }
-  const TIPS = ['Hi, I\'m Pip, the dream moth! Every lantern on this world is a dream. Tap one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the golden threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
+  const TIPS = ['Hi, I\'m Pip, the dream moth! Every little flag on this world holds the dreams of one country. Tap one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the golden threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
   let tipI = 0;
   function renderHost() { $('#host').innerHTML = Toons.pip(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
   setInterval(() => { tipI++; if ($('#v-discover').classList.contains('on')) renderHost(); }, 9000);
@@ -261,7 +339,7 @@
   function refreshPulse() {
     const day = all.filter(d => Date.now() - Date.parse(d.ts) < 864e5).length;
     const countries = new Set(all.map(d => d.country)).size;
-    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a lantern to read a dream.`;
+    $('#pulse').innerHTML = `<b>${all.length.toLocaleString()}</b> dreams from <b>${countries}</b> countries · <b>${day}</b> in the last 24 hours. Drag to turn the Earth; click a flag to read the dreams from there.`;
   }
 
   // ---------- Dream detail ----------
@@ -596,9 +674,9 @@
 
   // ---------- Globe events ----------
   const tip = $('#tip');
-  Globe.onHover = (d, x, y) => {
-    if (!d) { tip.style.display = 'none'; return; }
-    tip.textContent = d.city + ': ' + shown(d).text.slice(0, 90) + '…'; tip.style.display = 'block';
+  Globe.onHover = (g, x, y) => {
+    if (!g) { tip.style.display = 'none'; return; }
+    tip.textContent = `${g.country}: ${g.count} dream${g.count === 1 ? '' : 's'}. Click to read them.`; tip.style.display = 'block';
     // Keep the tooltip inside the globe area: never over the panel.
     const pr = document.querySelector('.panel').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
     const wide = innerWidth > 760;
@@ -608,7 +686,7 @@
   };
   document.getElementById('globe').addEventListener('pointerleave', () => { tip.style.display = 'none'; });
   document.querySelector('.panel').addEventListener('pointerenter', () => { tip.style.display = 'none'; });
-  Globe.onPick = d => { if (d) openDream(d); };
+  Globe.onPick = g => { if (g) openPlace(g.country); };
 
   // ---------- Start ----------
   async function start() {
