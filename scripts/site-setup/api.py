@@ -13,7 +13,7 @@ import tempfile
 CONF = os.path.expanduser('~/.config/onedream')
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-_KEYISH = re.compile(r'(sb_secret_|sb_publishable_|sbp_|vcp_|eyJ)[A-Za-z0-9._\-]{6,}')
+_KEYISH = re.compile(r'(sb_secret_|sb_publishable_|sbp_|vcp_|eyJ|sk_test_|sk_live_|rk_test_|rk_live_|pk_test_|pk_live_|whsec_)[A-Za-z0-9._\-]{6,}')
 
 
 def redact(text):

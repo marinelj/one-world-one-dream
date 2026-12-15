@@ -165,6 +165,37 @@ class Options(unittest.TestCase):
             for word in banned:
                 self.assertNotIn(word, text, "%s names %r" % (e["id"], word))
 
+    def test_choice_lists(self):
+        import re
+        for _, kind, _ in pipeline.CHOICES:
+            items = self.raw[kind]
+            self.assertEqual(items[0]["id"], "auto", kind + ": auto comes first")
+            self.assertEqual(items[0]["director"], "", kind + ": auto adds nothing")
+            ids = [e["id"] for e in items]
+            self.assertEqual(len(ids), len(set(ids)), kind + ": ids are unique")
+            for e in items[1:]:
+                self.assertRegex(e["id"], r"^[a-z0-9_]{1,40}$")
+                self.assertTrue(e["label"] and e["hint"], e["id"])
+                self.assertGreater(len(e["director"]), 20, "%s/%s must change the art" % (kind, e["id"]))
+                self.assertIsNone(re.search(r"[<>{}%]", e["label"] + e["hint"] + e["director"] + e.get("still", "")), e["id"])
+
+    def test_every_website_value_has_a_choice(self):
+        """The film card fills the choices in from the dream ('from'): every value the site can hold must map to one."""
+        import re
+        root = os.path.join(HERE, "..", "..")
+        with open(os.path.join(root, "data", "dreams.json"), encoding="utf-8") as f:
+            dreams = json.load(f)
+        with open(os.path.join(root, "js", "kb.js"), encoding="utf-8") as f:
+            kb = f.read()
+        with open(os.path.join(root, "js", "phrases.js"), encoding="utf-8") as f:
+            langs = re.findall(r"'([a-z]{2})'", re.search(r"const LANGS = \[([^\]]*)\]", f.read()).group(1))
+        arr = lambda name: re.findall(r"'([^']*)'", re.search(r"const %s = \[([^\]]*)\]" % name, kb).group(1))
+        site = {"places": {d["region"] for d in dreams}, "voices": set(langs), "tones": {"sunny", "dusk", "uncanny", "eerie"},
+                "ages": set(arr("AGES")), "genders": set(arr("GENDERS")), "jobs": set(arr("JOBS"))}
+        for kind, values in site.items():
+            mapped = {v for e in self.raw[kind] for v in e.get("from", [])}
+            self.assertEqual(values - mapped, set(), kind + ": website values with no choice")
+
     def test_people_text_is_respectful(self):
         import re
         for e in self.raw["people"]:
@@ -283,6 +314,85 @@ class Run(unittest.TestCase):
         n = len(Fake.log)
         pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="storybook")
         self.assertEqual(Fake.log[n:], [])  # same choices: continues, nothing paid twice
+
+    # The dreamer's other choices (rule 9c). One full run per choice, with the fake APIs: the request bodies are what
+    # Qwen, Nano Banana 3 and HappyWan would really get.
+    PICKS = {"place": "east_asia", "tone": "sunny", "voice": "fr", "recurring": "recurring", "age": "65_plus",
+             "gender": "woman", "job": "farmer"}
+
+    def bodies(self):
+        q = [b for k, b in Fake.log if k == "qwen"][0]["messages"][1]["content"]
+        stills = [b["input"][0]["text"] for k, b in Fake.log if k == "banana"]
+        clips = [b for k, b in Fake.log if k == "clip"]
+        return q, stills, clips
+
+    def test_every_choice_reaches_the_director_every_still_and_every_clip(self):
+        pipeline.run(DREAM, "base", self.root, 7.8, log=quiet)
+        base_q, base_stills, base_clips = self.bodies()
+        for key, cid in self.PICKS.items():
+            Fake.log.clear()
+            st = pipeline.run(DREAM, "c-" + key, self.root, 7.8, log=quiet, choices={key: cid})
+            q, stills, clips = self.bodies()
+            director = pipeline.choice_text(key, cid)
+            still = pipeline.choice_text(key, cid, still=True)
+            self.assertIn(director, q, key + ": the director is told")
+            self.assertNotIn(director, base_q)
+            self.assertEqual(len(stills), 3)
+            for i, t in enumerate(stills):
+                if still:
+                    self.assertIn(still, t, "%s: still %d" % (key, i + 1))
+                else:
+                    self.assertEqual(t, base_stills[i], key + ": voices are sound only, the pictures stay the same")
+            for i, c in enumerate(clips):
+                self.assertIn(director, c["input"]["prompt"], "%s: clip %d" % (key, i + 1))
+                self.assertNotIn(director, base_clips[i]["input"]["prompt"])
+            self.assertEqual(st["choices"], {key: cid})
+            self.assertEqual(st["plan"]["choices"], {key: cid})
+
+    def test_tone_replaces_the_directors_tone(self):
+        st = pipeline.run(DREAM, "tone", self.root, 7.8, log=quiet, choices={"tone": "sunny"})  # the fake director says eerie
+        self.assertEqual(st["plan"]["tone"], "sunny")
+        _, _, clips = self.bodies()
+        self.assertTrue(all("Mood (sunny): Bright and warm" in c["input"]["prompt"] for c in clips))
+
+    def test_recurring_dream_loops_back_to_the_opening_picture(self):
+        pipeline.run(DREAM, "loop", self.root, 7.8, log=quiet, choices={"recurring": "recurring"})
+        _, _, clips = self.bodies()
+        media = clips[2]["input"]["media"]
+        self.assertEqual([m["type"] for m in media], ["first_frame", "last_frame"])
+        self.assertEqual(media[1]["url"], clips[0]["input"]["media"][0]["url"], "the last clip ends on still 1")
+        self.assertIn("ends exactly on the last frame", clips[2]["input"]["prompt"])
+
+    def test_age_gender_or_job_show_the_hands_in_the_opening_picture(self):
+        pipeline.run(DREAM, "hands", self.root, 7.8, log=quiet, steps=("director", "stills"), choices={"gender": "man"})
+        _, stills, _ = self.bodies()
+        self.assertIn(pipeline.HANDS_LINE, stills[0])
+        self.assertNotIn(pipeline.HANDS_LINE, stills[1] + stills[2])
+
+    def test_people_now_reach_every_still_and_clip(self):
+        pipeline.run(DREAM, "ppl", self.root, 7.8, log=quiet, people="south_asia")
+        _, stills, clips = self.bodies()
+        self.assertTrue(all("People: everyone the dream does not describe otherwise looks like South Asian people" in t for t in stills))
+        self.assertTrue(all("looks like South Asian people" in c["input"]["prompt"] for c in clips))
+
+    def test_all_choices_together_and_auto(self):
+        st = pipeline.run(DREAM, "all", self.root, 7.8, log=quiet, choices=dict(self.PICKS, job="auto"))
+        q, stills, clips = self.bodies()
+        self.assertIn("The dreamer's choices (rule 9c)", q)
+        self.assertNotIn("job", st["choices"])  # auto is dropped
+        self.assertLessEqual(st["total_cny"], 7.8)  # the loop costs nothing extra
+        self.assertTrue(pipeline.director_message(DREAM, None, None, None, {}).startswith("Dream:"))
+
+    def test_unknown_choice_is_refused_before_any_call(self):
+        for ch in ({"colour": "red"}, {"tone": "happy"}, {"age": "100"}):
+            with self.assertRaises(pipeline.PipelineError):
+                pipeline.run(DREAM, "badc", self.root, 7.8, log=quiet, choices=ch)
+        self.assertEqual(Fake.log, [])
+
+    def test_a_film_keeps_its_other_choices(self):
+        pipeline.run(DREAM, "keepc", self.root, 7.8, log=quiet, steps=("director",), choices={"tone": "dusk"})
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.run(DREAM, "keepc", self.root, 7.8, log=quiet, steps=("stills",), choices={"tone": "eerie"})
 
     def test_other_dream_in_same_folder_is_refused(self):
         pipeline.run(DREAM, "same", self.root, 7.8, log=quiet, steps=("director",))

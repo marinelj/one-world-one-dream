@@ -3,6 +3,7 @@
 
     python3 setup_supabase.py                 # org + project + 3 SQL files + samples + keys
     python3 setup_supabase.py auth-urls URL [EXTRA_PATTERN ...]   # sign-in links for the site
+    python3 setup_supabase.py migrate         # only run SQL files that are new (needs a saved project)
 
 Reads the Supabase access token from ~/.config/onedream/supabase-token.
 Writes (all mode 600, never printed):
@@ -33,6 +34,15 @@ MIGRATIONS = [
     ('20261214000000_film_options.sql',
      "select exists (select 1 from information_schema.columns where table_schema = 'public' "
      "and table_name = 'dream_films' and column_name = 'style') as done"),
+    ('20261214180000_same_dream_recs.sql',
+     "select to_regprocedure('public.same_dream_neighbors(text, integer)') is not null as done"),
+    ('20261214190000_film_choices.sql',
+     "select exists (select 1 from information_schema.columns where table_schema = 'public' "
+     "and table_name = 'film_jobs' and column_name = 'choices') as done"),
+    ('20261215140000_film_picks.sql',
+     "select to_regprocedure('public.save_film_picks(text, jsonb)') is not null as done"),
+    ('20261215160000_dream_packs.sql',
+     "select to_regprocedure('public.fulfill_dream_pack(uuid, text, integer, text, boolean, text)') is not null as done"),
 ]
 
 # The SQL files expect Supabase's usual setup, where new tables in `public` can be reached by the
@@ -290,7 +300,7 @@ def setup(org_arg=None):
     wait_healthy(ref)
     say('Project address: %s' % url)
 
-    say('Running the 3 SQL files in order...')
+    say('Running the %d SQL files in order...' % len(MIGRATIONS))
     run_migrations(ref)
 
     pub, site_secret, worker_secret = get_keys(ref)
@@ -338,6 +348,15 @@ def main():
         if len(args) < 2:
             raise SystemExit('usage: setup_supabase.py auth-urls https://your-site [extra pattern ...]')
         auth_urls(args[1], args[2:])
+        return
+    if args and args[0] == 'migrate':
+        ref = (read_json(STATE) or {}).get('project_ref')
+        if not ref:
+            raise SystemExit('STOP: run setup_supabase.py first (no project saved).')
+        wait_healthy(ref)
+        run_migrations(ref)
+        save_state(migrations=[m[0] for m in MIGRATIONS])
+        say('MIGRATE DONE: project %s' % ref)
         return
     org = None
     if '--org' in args:

@@ -102,9 +102,10 @@ Only Claude can republish these. Don't try to edit them; change the code in git 
 - **Stack:** Next.js on Vercel; Supabase (Postgres + Auth + row rules); pgvector + Voyage `voyage-4` embeddings;
   Inngest harness; one MCP server on Fly.io (storyboard, video, 3D game services, holds the Claude and HappyWan keys);
   videos in Cloudflare R2; Langfuse logs. Recommendations in SQL (0.7 similarity + 0.2 tone + 0.1 likes).
-- **Pricing (decided 2026-12-11):** every new user gets **1 free dream**; after that, **99 CNY for 10 more dreams**.
-  One credit = one dream made into a video; posting dream text is free. Cost is about 7.2 CNY per dream, so about
-  27 CNY margin per pack before platform fees. The `orders` and `credit_ledger` tables exist; no payment code yet.
+- **Pricing (decided 2026-12-14, replaces the 99 CNY for 10 plan):** every new user gets **1 free dream**; then
+  **5 dreams for $6.99** or **8 for $9.99**, paid with **Stripe** (`/buy`, `web/lib/packs.ts`, webhook adds the
+  credits once; see `docs/OWNER-STEPS.md` part J). One credit = one dream made into a video; posting text is free.
+  Stripe can't open an account for a mainland China business: real payments need a business in a Stripe country.
 - **Video:** model `happywan` (not `happywan-prime`, which is dearer in Beijing), 480P, Beijing price 0.30 CNY per
   output second, so a 20 s clip = 6 CNY. The user said 720P (12 CNY per clip) is too expensive. Failed tasks are free.
 - **3D game in the product is data-driven:** Claude writes scene settings JSON for `js/walk.js`, never code.
@@ -122,7 +123,7 @@ Only Claude can republish these. Don't try to edit them; change the code in git 
   owner sets `film_settings.films_open`.
 
 **Open decisions (the user's to make, don't decide them):** Beijing vs Singapore video region; ethnicity options and
-minimum age; payment provider for the 99 CNY pack; Inngest vs Temporal (only if the pilot outgrows the film worker).
+minimum age; which business sells through Stripe (US via Atlas, or Hong Kong / Singapore); Inngest vs Temporal (only if the pilot outgrows the film worker).
 
 ## 5. Where things stand (2026-12-13, 12:30 UTC)
 

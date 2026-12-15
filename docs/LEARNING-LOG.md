@@ -161,6 +161,36 @@ Vercel, GitHub.
   Test such scripts against a fake API first, so the only surprises left on the real run are the account ones.
 - **Proof:** `scripts/site-setup/`, the updated `docs/OWNER-STEPS.md` (sections B and C), the live `/setup` page.
 
+#### 2026-12-14: A recommender when likes are private and nobody has used the site yet
+- **What happened:** the owner asked for "the same dreams as me" to become a recommender based on collaborative
+  filtering, with sort choices. It now mixes how alike the dreams are with what people do (likes, comments,
+  connections, opened dreams), and the list can be sorted by best match, most alike, newest, most liked, nearest
+  to this dream, or dreamt most often. Cost: $0, no embedding or model calls.
+- **Lesson:** row rules hide each person's likes from everyone else, so the browser cannot do collaborative
+  filtering itself. A `security definer` SQL function can: it reads everyone's actions but returns only dream ids,
+  scores and head counts, never who, and leaves the caller's own actions out of the evidence. For the cold start,
+  blend instead of switch: the people part is trusted more as more people back a dream (n / (n + 2)), so with no
+  behaviour the list quietly falls back to how alike the dreams are. Check sample data before using it as fake
+  behaviour: dreams that share a sample author share symbols no more often than random pairs (7.3% vs 6.9%), so
+  they were left out rather than seeded as "people who dreamt this also dreamt that".
+- **Proof:** `supabase/migrations/20261214180000_same_dream_recs.sql`, `js/recs.js`, tests in `web/tests/recs.test.mjs`,
+  `web/tests/recs.unit.test.mjs` and `web/tests/e2e-same.cjs`.
+
+#### 2026-12-14: Flags instead of dots, and choices that really change the film
+- **What happened:** the owner said the many small yellow rings on the globe felt like trypophobia, and asked that
+  the search options (region, language, tone, recurring, age, gender, job) really change the film art, not only
+  filter a list. The globe now shows one small waving flag per country with a dream count (Taiwan gets a neutral
+  parchment pennant, the owner's pick on a card), and clicking a flag lists that country's dreams. The film card now
+  offers all those options, filled in from the dream, and the film pipeline puts each one into every picture and clip.
+- **Lesson:** many small round marks close together can upset people; group them (one marker per country, with a
+  count) and hide a marker that would cover a bigger one until the viewer zooms in. A flag on a map is a political
+  statement, so ask the owner before drawing a disputed one. To make a choice "really" change AI output, do not rely
+  on the director model passing it on: add its fixed text word for word to every downstream prompt, and test it against
+  the real request bodies with fake APIs. A prompt-diff report built from a real storyboard proves it with no paid call.
+- **Proof:** `js/globe.js` + `assets/flags/` (flag-icons, MIT, `scripts/build-flags.mjs`), `data/film-options.json`,
+  `art_lines` and rule 9c in `dreamclip/auto/pipeline.py`, `docs/film-choices-prompt-diffs.md`,
+  `supabase/migrations/20261214190000_film_choices.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.
+
 #### 2026-12-14: "Continue with Google / Apple" that never shows a broken button
 - **What happened:** the owner asked for Apple and Google sign-in. Both buttons went onto `/login`, but each one shows
   only after its provider is switched on in Supabase. The owner chose Google first; Apple waits for the 99 USD a
@@ -173,3 +203,46 @@ Vercel, GitHub.
   type) stands in for Google. A Playwright route can't catch a redirect, so wait for the request instead.
 - **Proof:** `web/lib/auth-providers.ts`, `web/tests/e2e-social.cjs`, `web/tests/local-supabase/fake-idp.mjs`,
   `scripts/site-setup/apple_secret.py`, `docs/OWNER-STEPS.md` sections H and I.
+
+#### 2026-12-15: Remember choices in the database, and split "about you" from "about the dream"
+- **What happened:** the owner asked that the film card quietly start from the choices they made before, loaded from
+  the database. Each change is now saved at once (half a second later, no message), and the whole set when a film is
+  made, in a private table only the dreamer can read (`film_picks`). On a dream they already changed, the card
+  starts from exactly those choices; on a new dream, only the choices about the dreamer (film style, faces and
+  people, age, gender, work) carry over, while place, light and mood, voices and "recurring" start from the new dream.
+- **Lesson:** "remember what I chose" needs a rule for which choices belong to the person and which to the thing.
+  Carrying a dream's place or mood to the next dream would quietly make the next film wrong. Save on change, not
+  only on submit: while films are closed nobody can submit, so submit-only memory would never fill. Keep the save
+  silent and harmless: before the SQL runs, the site falls back to the old behaviour with no error. Tests that
+  post dreams must make them private or delete them, because other tests count the dreams they can see.
+- **Proof:** `supabase/migrations/20261215140000_film_picks.sql`, `saveFilmPicks` in `web/lib/site-bridge.ts`,
+  `savedPick` in `js/app.js`, tests in `web/tests/film-picks.test.mjs` and `web/tests/e2e-films.cjs` (2c, 2d).
+
+#### 2026-12-15: Reading the place out of a dream, for free
+- **What happened:** the owner asked that the site read the place from a dream's plain text, the way "Find symbols"
+  reads the symbols. Now a city, country, region or landmark in the dream (in any of the 10 site languages) picks the
+  "Nearest big city" on the Share tab, and in the search box it sets the region filter, with a note and a "Search
+  everywhere" link. Cost: $0, no API or model call; the names come from Natural Earth (public domain) and live in
+  `data/places.json` (about 1,350 places, 85 KB gzipped).
+- **Lesson:** place names are everyday words in other languages: "praia" is a beach in Portuguese (and Cape Verde's
+  capital), "جدة" is a grandmother (and Jeddah), "los ángeles" are angels, "того" is "that" in Russian, "パリパリ" is
+  crunchy. Matching names alone gives wrong places, so a name that is also a word counts only with a capital and a
+  place word before it ("in Turkey", "en Lima", "в Вене", "在京都"). Test a text reader against a corpus that has no
+  places (the 1,000 sample dreams): it must find none. A field picked by hand always wins over the automatic pick.
+- **Proof:** `js/places.js`, `scripts/build-places.mjs`, tests in `web/tests/places.unit.test.mjs` (incl. 0 hits in
+  the 1,000 sample dreams) and `web/tests/e2e-places.cjs`.
+
+#### 2026-12-14: Selling dream packs with Stripe, and who Stripe can take
+- **What happened:** the owner set new prices (1 free dream, then 5 for $6.99 or 8 for $9.99) and asked for Stripe.
+  Claude built `/buy`, a server-only checkout route and a signed webhook, and tested every path against a fake Stripe
+  and the local database (no keys, no money): pay and come back, pay and close the tab, the same webhook 3 times at
+  once, forged signatures, cancel, expiry, part and full refunds.
+- **Lesson:** never trust the webhook body or the browser: verify the signature on the raw body, then ask Stripe for
+  the session again and let one locked database function add the credits, so the webhook and the thank-you page can
+  both call it safely ([can't be gamed](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#156-cant-be-gamed)).
+  Check the country before the code: Stripe does not open accounts for mainland China businesses, but buyers in China
+  can still pay a Hong Kong, Singapore or US account with UnionPay, Alipay or WeChat Pay. And check the margin: at list
+  price a film costs about $1.10, so after Stripe's ~4.4% + $0.30 on a foreign card the 8-pack nearly only
+  [breaks even](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1119-break-even--break-even-point-bep).
+- **Proof:** `supabase/migrations/20261215160000_dream_packs.sql`, `web/lib/stripe.ts`, `web/app/api/stripe/webhook/`,
+  `web/tests/packs.test.mjs`, `web/tests/e2e-packs.cjs`, `web/tests/fake-stripe.mjs`, `docs/OWNER-STEPS.md` part J.

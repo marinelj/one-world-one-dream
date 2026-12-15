@@ -1,5 +1,5 @@
 // 3D painted globe: hand-painted Earth texture with soft cel shading, drifting clouds,
-// a pale sky glow, warm dream lanterns and golden threads (painted dawn look).
+// a pale sky glow, a small waving flag for each country's dreams and golden threads (painted dawn look).
 (function () {
   const T = THREE;
   const canvas = document.getElementById('globe');
@@ -55,55 +55,176 @@
   scene.add(atmo);
 
   const uni = { t: { value: 0 }, px: { value: renderer.getPixelRatio() } };
-  const orbMat = new T.ShaderMaterial({
-    uniforms: uni, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec3 col;attribute float sz;attribute float ph;attribute float hi;attribute float vis;
-      varying vec3 vC;varying float vA;varying float vH;uniform float t;uniform float px;
+
+  // ---------- Country flags: one small waving flag per country, with the number of dreams from there ----------
+  // Flags: assets/flags/flags.png + flags.json (scripts/build-flags.mjs, flag-icons, MIT). Each country's flag is
+  // drawn once into a marker sheet (flag, ink edge, count tag; blue edge when one of the dreams is yours), and the
+  // markers are points that read their cell of that sheet. Flags that would cover a bigger country's flag fade out
+  // until you zoom in, so crowded places stay readable.
+  const CELL = 128, MCOLS = 8;
+  const flagSheet = { info: null, img: null };
+  const flagsReady = Promise.all([
+    fetch('assets/flags/flags.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'assets/flags/flags.png'; })
+  ]).then(([info, img]) => { flagSheet.info = info; flagSheet.img = img; if (groups.length) drawMarkers(); });
+  const mCanvas = document.createElement('canvas');
+  const mTex = new T.CanvasTexture(mCanvas);
+  mTex.anisotropy = 4;
+  const mUni = { t: uni.t, px: uni.px, sheet: { value: mTex }, grid: { value: new T.Vector2(MCOLS, 1) }, wave: { value: reduce ? 0 : 1 } };
+  const flagMat = new T.ShaderMaterial({
+    // No depth test: a flag near the edge of the globe would otherwise be cut by the Earth bulging in front of it.
+    // Flags on the far side fade out by their own facing test instead.
+    uniforms: mUni, transparent: true, depthWrite: false, depthTest: false,
+    vertexShader: `attribute float cell;attribute float sz;attribute float ph;attribute float hi;attribute float vis;attribute float fit;
+      varying float vCell;varying float vA;varying float vH;varying float vPh;uniform float px;
       void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize((modelViewMatrix*vec4(position,0.)).xyz);
-        float facing=smoothstep(-.15,.25,dot(n,normalize(-mv.xyz)));
-        float tw=.75+.25*sin(t*1.7+ph*6.283);vC=col;vH=hi;vA=facing*vis*(.55+.45*tw)*(1.+hi);
-        gl_PointSize=(sz*(1.+hi*1.2)*(.85+.15*tw))*px*(420./-mv.z);gl_Position=projectionMatrix*mv;}`,
-    // A lantern: a warm core tinted by the dream's colour, a thin ink edge, a soft glow; "yours" gets a blue ring.
-    fragmentShader: `varying vec3 vC;varying float vA;varying float vH;void main(){float d=length(gl_PointCoord-.5)*2.;
-      float core=smoothstep(.42,.32,d);float edge=smoothstep(.52,.42,d)-core;float glow=exp(-d*d*4.)*.45;
-      float ring=vH*smoothstep(.1,0.,abs(d-.78));
-      vec3 lc=mix(vC,vec3(1.,.84,.4),.7)+vec3(.12)*smoothstep(.2,0.,d);
-      vec3 col=mix(vec3(1.,.86,.5),lc,core);col=mix(col,vec3(.23,.18,.16),edge*.85);col=mix(col,vec3(.18,.44,.56),ring);
-      float a=max(max(core,edge*.9),max(glow,ring*.95));gl_FragColor=vec4(col,a*vA);}`
+        float facing=smoothstep(.04,.22,dot(n,normalize(-mv.xyz)));
+        vCell=cell;vH=hi;vPh=ph;vA=facing*vis*fit;
+        gl_PointSize=sz*(1.+hi*.45)*px*131.*pow(3.2/-mv.z,.45);gl_Position=projectionMatrix*mv;}`,
+    // The flag ripples a little in the wind (not with reduced motion); a highlighted flag gets a soft warm glow.
+    fragmentShader: `uniform sampler2D sheet;uniform vec2 grid;uniform float t;uniform float wave;
+      varying float vCell;varying float vA;varying float vH;varying float vPh;
+      void main(){if(vA<.01)discard;vec2 pc=gl_PointCoord;
+        float w=sin(pc.x*7.-t*2.4+vPh*6.283)*wave;pc.y+=w*.012*smoothstep(.05,.8,pc.x);
+        vec2 c=vec2(mod(vCell,grid.x),floor(vCell/grid.x));
+        vec4 f=texture2D(sheet,vec2((c.x+pc.x)/grid.x,1.-(c.y+pc.y)/grid.y));
+        f.rgb*=.95+.07*sin(pc.x*7.-t*2.4+vPh*6.283+1.3)*wave;
+        float g=vH*.55*exp(-dot(pc-vec2(.45,.45),pc-vec2(.45,.45))*9.);
+        vec3 col=mix(vec3(1.,.86,.5),f.rgb,f.a);float a=max(f.a,g);
+        gl_FragColor=vec4(col,a*vA);}`
   });
 
   // The painted texture already shows the land, so the land points are not drawn any more.
   function setLand() {}
 
-  // Dream orbs.
-  let orbs = null, list = [], posArr = null;
-  const tmpC = new T.Color();
-  function setDreams(dreams, colorOf) {
-    list = dreams;
-    if (orbs) { globe.remove(orbs); orbs.geometry.dispose(); }
-    const n = dreams.length; posArr = new Float32Array(n * 3);
-    const col = new Float32Array(n * 3), sz = new Float32Array(n), ph = new Float32Array(n), hi = new Float32Array(n), vis = new Float32Array(n);
-    const now = Date.now();
-    dreams.forEach((d, i) => {
-      const v = ll(d.lat, d.lon, 1.012); posArr.set([v.x, v.y, v.z], i * 3);
-      tmpC.set(colorOf(d)); col.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
-      const ageDays = Math.max(0, (now - Date.parse(d.ts)) / 864e5);
-      const fresh = Math.max(0.35, 1 - ageDays / 30); // dreams fade over a month
-      sz[i] = (0.2 + 0.1 * Math.min(1, Math.log2(d.count || 1) / 4)) * fresh * (d.mine ? 1.6 : 1);
-      ph[i] = Math.random(); vis[i] = 1; hi[i] = d.mine ? 0.6 : 0;
+  let marks = null, groups = [], groupOf = new Map(), list = [];
+  const fitNow = [], fitWant = [];
+  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  // One cell per country: the flag (or a plain parchment pennant with a brass moon), an ink edge, the count tag.
+  function drawMarkers() {
+    const rows = Math.max(1, Math.ceil(groups.length / MCOLS));
+    mCanvas.width = CELL * MCOLS; mCanvas.height = CELL * rows;
+    const g = mCanvas.getContext('2d'), info = flagSheet.info, img = flagSheet.img;
+    g.clearRect(0, 0, mCanvas.width, mCanvas.height);
+    groups.forEach((gr, i) => {
+      const ox = (i % MCOLS) * CELL, oy = Math.floor(i / MCOLS) * CELL;
+      const x = ox + 8, y = oy + 18, w = 100, h = 75;
+      g.fillStyle = 'rgba(80,55,30,.35)'; roundRect(g, x + 3, y + 4, w, h, 7); g.fill();
+      g.save(); roundRect(g, x, y, w, h, 7); g.clip();
+      const f = info && img && info.countries[gr.country];
+      if (f) {
+        const [cw, ch] = info.cell; g.drawImage(img, (f.cell % info.cols) * cw, Math.floor(f.cell / info.cols) * ch, cw, ch, x, y, w, h);
+      } else {
+        g.fillStyle = '#F4E9D0'; g.fillRect(x, y, w, h);
+        g.fillStyle = '#D9A441'; g.beginPath(); g.arc(x + w / 2, y + h / 2, 22, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#F4E9D0'; g.beginPath(); g.arc(x + w / 2 + 10, y + h / 2 - 7, 20, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = 'rgba(255,248,230,.10)'; g.fillRect(x, y, w, h);  // a touch of parchment, so flags sit in the painting
+      g.restore();
+      g.lineWidth = gr.mine ? 7 : 3.5; g.strokeStyle = gr.mine ? '#2F6F8F' : 'rgba(59,47,42,.9)'; roundRect(g, x, y, w, h, 7); g.stroke();
+      const label = gr.count > 999 ? '999+' : String(gr.count);
+      g.font = '700 30px "Noto Sans", system-ui, sans-serif';
+      const tw = Math.max(38, g.measureText(label).width + 18), tx = ox + CELL - tw - 2, ty = oy + 80;
+      g.fillStyle = '#FBF4E3'; roundRect(g, tx, ty, tw, 40, 11); g.fill();
+      g.lineWidth = 3; g.strokeStyle = '#8A5A3B'; g.stroke();
+      g.fillStyle = '#3B2F2A'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, tx + tw / 2, ty + 21);
     });
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(posArr, 3)); g.setAttribute('col', new T.BufferAttribute(col, 3));
-    g.setAttribute('sz', new T.BufferAttribute(sz, 1)); g.setAttribute('ph', new T.BufferAttribute(ph, 1));
-    g.setAttribute('hi', new T.BufferAttribute(hi, 1)); g.setAttribute('vis', new T.BufferAttribute(vis, 1));
-    orbs = new T.Points(g, orbMat); orbs.renderOrder = 2; globe.add(orbs);
+    mUni.grid.value.set(MCOLS, rows);
+    mTex.needsUpdate = true;
   }
-  // focus: Map id->highlight(0..1) or null for all visible
+
+  function setDreams(dreams) {
+    list = dreams;
+    const by = new Map();
+    for (const d of dreams) {
+      const k = d.country || 'Somewhere';
+      if (!by.has(k)) by.set(k, { country: k, dreams: [], mine: false });
+      const gr = by.get(k); gr.dreams.push(d); if (d.mine) gr.mine = true;
+    }
+    groups = [...by.values()].sort((a, b) => b.dreams.length - a.dreams.length);
+    groupOf = new Map();
+    groups.forEach((gr, i) => {
+      gr.i = i; gr.count = gr.dreams.length;
+      // The flag stands on the city whose dreams sit nearest the middle of the country's dreams, so it is always on land.
+      const vs = gr.dreams.map(d => ll(d.lat, d.lon, 1)), mean = new T.Vector3();
+      vs.forEach(v => mean.add(v)); mean.normalize();
+      let best = 0; vs.forEach((v, j) => { if (v.dot(mean) > vs[best].dot(mean)) best = j; });
+      gr.pos = vs[best].clone().multiplyScalar(1.012);
+      gr.dreams.forEach(d => groupOf.set(d.id, gr));
+    });
+    if (marks) { globe.remove(marks); marks.geometry.dispose(); }
+    const n = groups.length, pos = new Float32Array(n * 3), cell = new Float32Array(n), sz = new Float32Array(n), ph = new Float32Array(n);
+    groups.forEach((gr, i) => {
+      pos.set([gr.pos.x, gr.pos.y, gr.pos.z], i * 3); cell[i] = i; ph[i] = Math.random();
+      sz[i] = 0.26 + 0.07 * Math.min(1, Math.log2(gr.count) / 6);
+      fitNow[i] = 1; fitWant[i] = 1;
+    });
+    fitNow.length = fitWant.length = n;
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('cell', new T.BufferAttribute(cell, 1));
+    geo.setAttribute('sz', new T.BufferAttribute(sz, 1)); geo.setAttribute('ph', new T.BufferAttribute(ph, 1));
+    geo.setAttribute('hi', new T.BufferAttribute(new Float32Array(n), 1)); geo.setAttribute('vis', new T.BufferAttribute(new Float32Array(n).fill(1), 1));
+    geo.setAttribute('fit', new T.BufferAttribute(new Float32Array(n).fill(1), 1));
+    marks = new T.Points(geo, flagMat); marks.renderOrder = 4; globe.add(marks);
+    drawMarkers();
+  }
+  const anchor = d => { const gr = d && groupOf.get(d.id); return gr ? gr.pos.clone() : ll(d.lat, d.lon, 1.012); };
+  // focus: Map dream id -> highlight (0..1), or null for all. A country's flag takes its brightest dream.
   function focus(map, dimOthers) {
-    if (!orbs) return;
-    const hi = orbs.geometry.attributes.hi, vis = orbs.geometry.attributes.vis;
-    list.forEach((d, i) => { const h = map && map.get(d.id); hi.array[i] = h != null ? h : (d.mine ? 0.6 : 0); vis.array[i] = !map || !dimOthers || h != null || d.mine ? 1 : 0.18; });
+    if (!marks) return;
+    const hi = marks.geometry.attributes.hi, vis = marks.geometry.attributes.vis;
+    groups.forEach((gr, i) => {
+      let h = null;
+      if (map) for (const d of gr.dreams) { const v = map.get(d.id); if (v != null && (h == null || v > h)) h = v; }
+      hi.array[i] = h != null ? h : 0;
+      vis.array[i] = !map || !dimOthers || h != null || gr.mine ? 1 : 0.22;
+    });
     hi.needsUpdate = vis.needsUpdate = true;
+  }
+
+  // Flag size on screen in CSS px (the same formula as the shader). It grows slower than the map when you zoom in,
+  // so zooming in pulls close flags apart.
+  const flagPx = (sz, hi, z) => sz * (1 + hi * 0.45) * 131 * Math.pow(3.2 / Math.max(0.1, z), 0.45);
+  // Screen boxes of the flags; a flag that would cover a brighter or bigger one waits until you zoom in.
+  const sp = new T.Vector3(), sn = new T.Vector3(), boxes = [];
+  function flagBoxes() {
+    boxes.length = 0;
+    if (!marks) return boxes;
+    const r = canvas.getBoundingClientRect(), a = marks.geometry.attributes;
+    camera.updateMatrixWorld(); globe.updateMatrixWorld();
+    groups.forEach((gr, i) => {
+      sp.copy(gr.pos).applyMatrix4(globe.matrixWorld);
+      sn.copy(sp).normalize();
+      const toCam = camera.position.clone().sub(sp).normalize();
+      const face = sn.dot(toCam), front = face > 0.04;  // the shader shows flags from 0.04 up
+      const z = -sp.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      const size = flagPx(a.sz.array[i], a.hi.array[i], z);
+      sp.project(camera);
+      const cx = (sp.x + 1) / 2 * r.width + r.left, cy = (1 - sp.y) / 2 * r.height + r.top;
+      // The flag fills x 8..108 and y 18..93 of its 128 px cell (the count tag hangs off the corner).
+      boxes.push({ i, gr, front, face, x0: cx + size * (8 / 128 - .5), x1: cx + size * (124 / 128 - .5), y0: cy + size * (18 / 128 - .5), y1: cy + size * (120 / 128 - .5) });
+    });
+    return boxes;
+  }
+  function declutter(dt) {
+    if (!marks) return;
+    const a = marks.geometry.attributes, bs = flagBoxes().filter(b => b.front);
+    // Highlighted first, then yours, then more dreams; a flag near the edge of the globe counts for less.
+    bs.sort((p, q) => (a.hi.array[q.i] - a.hi.array[p.i]) || (a.vis.array[q.i] - a.vis.array[p.i]) || (q.gr.mine - p.gr.mine) ||
+      (q.gr.count * (0.3 + q.face) - p.gr.count * (0.3 + p.face)));
+    const placed = [];
+    for (let i = 0; i < groups.length; i++) fitWant[i] = 1;
+    for (const b of bs) {
+      const hit = placed.some(p => b.x0 < p.x1 - 2 && b.x1 > p.x0 + 2 && b.y0 < p.y1 - 2 && b.y1 > p.y0 + 2);
+      if (hit) fitWant[b.i] = 0; else placed.push(b);
+    }
+    const k = Math.min(1, dt * 7);
+    let changed = false;
+    for (let i = 0; i < groups.length; i++) {
+      const v = fitNow[i] + (fitWant[i] - fitNow[i]) * k;
+      if (Math.abs(v - fitNow[i]) > 1e-3) { fitNow[i] = v; a.fit.array[i] = v; changed = true; }
+    }
+    if (changed) a.fit.needsUpdate = true;
   }
 
   // Light threads between dreams, with a pulse travelling along each.
@@ -114,7 +235,7 @@
   function setArcs(pairs) {
     arcs.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); arcs.clear();
     for (const [a, b, color, w] of pairs) {
-      const va = ll(a.lat, a.lon, 1.012), vb = ll(b.lat, b.lon, 1.012);
+      const va = anchor(a), vb = anchor(b);  // threads run between the countries' flags
       const ang = va.angleTo(vb); if (ang < 0.01) continue;
       const mid = va.clone().add(vb).normalize().multiplyScalar(1.02 + ang * 0.35);
       const curve = new T.QuadraticBezierCurve3(va, mid, vb);
@@ -128,7 +249,7 @@
   let ringT = 0;
   function mark(d) {
     if (!d) { ring.visible = false; return; }
-    const v = ll(d.lat, d.lon, 1.014); ring.position.copy(v); ring.lookAt(v.clone().multiplyScalar(2)); ring.visible = true; ringT = 0;
+    const v = anchor(d).multiplyScalar(1.002); ring.position.copy(v); ring.lookAt(v.clone().multiplyScalar(2)); ring.visible = true; ringT = 0;
   }
 
   // Controls: drag to rotate, wheel/pinch to zoom, idle auto-spin, fly-to.
@@ -151,18 +272,15 @@
     fly = { rx0: rx, ry0: ry, rx1: lat * D2R, ry1: ty, d0: distTarget, d1: zoom || 2.8, t: 0 }; idle = 0;
   }
 
-  const proj = new T.Vector3(), wp = new T.Vector3(), camDir = new T.Vector3();
+  // The country flag under the pointer: { country, count, dreams }, or null.
   function pick(x, y) {
-    if (!orbs) return null;
-    const r = canvas.getBoundingClientRect(); let best = null, bd = 18 * 18;
-    const vis = orbs.geometry.attributes.vis.array;
-    for (let i = 0; i < list.length; i++) {
-      if (vis[i] < 0.5) continue;
-      wp.set(posArr[i * 3], posArr[i * 3 + 1], posArr[i * 3 + 2]).applyMatrix4(globe.matrixWorld);
-      camDir.copy(camera.position).sub(wp); if (wp.dot(camDir) < 0) continue;
-      proj.copy(wp).project(camera);
-      const sx = (proj.x + 1) / 2 * r.width + r.left, sy = (1 - proj.y) / 2 * r.height + r.top;
-      const d = (sx - x) ** 2 + (sy - y) ** 2; if (d < bd) { bd = d; best = list[i]; }
+    if (!marks) return null;
+    const a = marks.geometry.attributes;
+    let best = null, bd = 14 * 14;
+    for (const b of flagBoxes()) {
+      if (!b.front || fitNow[b.i] < 0.5 || a.vis.array[b.i] < 0.5) continue;
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return b.gr;
+      const d = ((b.x0 + b.x1) / 2 - x) ** 2 + ((b.y0 + b.y1) / 2 - y) ** 2; if (d < bd) { bd = d; best = b.gr; }
     }
     return best;
   }
@@ -186,13 +304,15 @@
   function popToons(ds) {
     pops.children.forEach(c => c.material.dispose()); pops.clear();
     if (!window.Toons) return;
+    const seen = new Set();
     ds.slice(0, 7).forEach((d, i) => {
-      const sym = (d.symbols || [])[0]; if (!sym) return;
-      const sp = sprite(tex('dl-' + sym, Toons.dreamling(sym, 100)), 0.001);
-      const n = ll(d.lat, d.lon, 1).normalize();
-      sp.userData = { n, born: uni.t.value + i * 0.12, size: i ? 0.13 : 0.2, ph: Math.random() * 6 };
-      sp.position.copy(n).multiplyScalar(1.05); sp.material.depthTest = true;
-      pops.add(sp);
+      const sym = (d.symbols || [])[0], gr = groupOf.get(d.id); if (!sym || (gr && seen.has(gr))) return;
+      if (gr) seen.add(gr);
+      const spr = sprite(tex('dl-' + sym, Toons.dreamling(sym, 100)), 0.001);
+      const n = anchor(d).normalize();
+      spr.userData = { n, born: uni.t.value + i * 0.12, size: i ? 0.13 : 0.2, ph: Math.random() * 6 };
+      spr.position.copy(n).multiplyScalar(1.05); spr.material.depthTest = true;
+      pops.add(spr);
     });
   }
   function animToons(t) {
@@ -208,7 +328,7 @@
       const u = sp.userData, age = Math.max(0, t - u.born);
       const pop = age < 0.6 ? Math.sin(age / 0.6 * Math.PI / 2) * (1 + 0.25 * Math.sin(age / 0.6 * Math.PI)) : 1;
       const sz = u.size * pop; sp.scale.set(sz, sz, 1);
-      sp.position.copy(u.n).multiplyScalar(1.03 + u.size * 0.55 + Math.sin(t * 2.2 + u.ph) * 0.012);
+      sp.position.copy(u.n).multiplyScalar(1.06 + u.size * 0.55 + Math.sin(t * 2.2 + u.ph) * 0.012);
     }
   }
 
@@ -227,12 +347,13 @@
     camera.position.set(-shift, canvas.clientWidth > 760 ? 0 : -0.75 * (dist / 4.2), dist); camera.lookAt(-shift, canvas.clientWidth > 760 ? 0 : -0.75 * (dist / 4.2), 0);
     clouds.material.uniforms.t.value = uni.t.value; if (!reduce) clouds.rotation.y = uni.t.value * 0.004;
     animToons(uni.t.value);
+    globe.updateMatrixWorld(); camera.updateMatrixWorld(); declutter(dt);
     if (ring.visible) { ringT += dt; const s = 1 + (ringT % 1.6) * 2.2; ring.scale.set(s, s, s); ring.material.opacity = Math.max(0, 1 - (ringT % 1.6) / 1.6); }
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  const api = { setLand, setDreams, focus, setArcs, mark, flyTo, initToons, popToons, onPick: null, onHover: null };
+  const api = { setLand, setDreams, focus, setArcs, mark, flyTo, initToons, popToons, countryOf: d => (groupOf.get(d.id) || {}).country, onPick: null, onHover: null, ready: flagsReady };
   window.Globe = api;
 })();

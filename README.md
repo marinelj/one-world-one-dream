@@ -46,6 +46,7 @@ to the game shows up in the artifacts and on the website. Setup steps, pages and
 - `js/app.js`: the interface
 - `js/store.js`: shared database with a local fallback
 - `js/match.js`: auto-tagging, similarity and health-note matching
+- `js/recs.js`: "same dream" recommender (similarity + collaborative filtering) and its sort choices
 - `js/kb.js`: symbols, cultural meanings, composer vocabulary, health notes
 - `js/phrases.js`: the 10-language dream phrases used for the sample dreams and their translations
 - `scripts/generate-dreams.mjs`: makes `data/dreams.json` (run `node scripts/generate-dreams.mjs`)

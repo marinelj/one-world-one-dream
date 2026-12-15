@@ -6,8 +6,12 @@
                next still when the director says the action flows straight on (no place jump).
   4. join      ffmpeg joins the clips (skipped when ffmpeg is missing).
 
-The dreamer's choices (data/film-options.json, the same list as the website): a film style (rule 9a: plain genre words,
-added word for word to every still and clip prompt) and how the people look (rule 9b). "auto" leaves both to the dream.
+The dreamer's choices (data/film-options.json, the same list as the website): a film style (rule 9a: plain genre words),
+how the people look (rule 9b), and where it takes place, the tone, the language of the voices, whether the dream keeps
+coming back, and the dreamer's age, gender and work (rule 9c). The director is told all of them, and the pipeline also
+adds each one word for word to every still and clip prompt (art_lines), so a choice always reaches the pictures even if
+the director forgets it. A chosen tone replaces the director's tone, and a recurring dream's last clip ends on still 1.
+"auto" adds nothing.
 
 Every paid step is checked against a CNY cap before it starts: spent so far + this step's worst case + the planned
 cost of the steps after it must stay under the cap. Each finished step is saved in out/<slug>/state.json, so a
@@ -46,19 +50,29 @@ TONES = {
     "eerie": "Nightmare: dark, cold light, deep shadows, threat close by, slow dread.",
 }
 
-# The dreamer's choices: film style and how the people look. One list for the website and the director.
+# The dreamer's choices: film style, how the people look, and the choices below. One list for the website and the director.
 OPTIONS_FILE = os.environ.get("FILM_OPTIONS_FILE") or os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "film-options.json")
 _options = None
 
 
+# The other choices: the key the website and database use (film_jobs.choices) -> the list in film-options.json, and the
+# words put in front of the choice's text in every prompt.
+CHOICES = (("place", "places", "Where"), ("tone", "tones", "Light and mood"), ("voice", "voices", "Voices"),
+           ("recurring", "recurring", "Recurring dream"), ("age", "ages", "Age"),
+           ("gender", "genders", "Gender"), ("job", "jobs", "Work"))
+CHOICE_KIND = {k: kind for k, kind, _ in CHOICES}
+HANDS_LINE = ("Opening picture: the dreamer's own hands and sleeves are just visible at the lower edge of the frame, "
+              "so you can see who is dreaming (as set above).")
+
+
 def film_options():
-    """{"styles": {id: entry}, "people": {id: entry}} from data/film-options.json (read once)."""
+    """{"styles": {id: entry}, "people": {id: entry}, "places": ..., ...} from data/film-options.json (read once)."""
     global _options
     if _options is None:
         with open(OPTIONS_FILE, encoding="utf-8") as f:
             raw = json.load(f)
-        _options = {k: {e["id"]: e for e in raw.get(k) or []} for k in ("styles", "people")}
+        _options = {k: {e["id"]: e for e in raw.get(k) or []} for k in ("styles", "people") + tuple(CHOICE_KIND.values())}
     return _options
 
 
@@ -68,9 +82,61 @@ def pick_option(kind, value):
     if v in ("", "auto", "none"):
         return None
     if v not in film_options()[kind]:
-        raise PipelineError("unknown %s %r; choose one of: %s" % (kind[:-1] if kind == "styles" else kind, value,
-                                                                   ", ".join(film_options()[kind])))
+        raise PipelineError("unknown %s %r; choose one of: %s" % (kind, value, ", ".join(film_options()[kind])))
     return v
+
+
+def pick_choices(choices):
+    """{key: id} with only the real choices (auto dropped). Raises PipelineError for an unknown key or id."""
+    out = {}
+    for k, v in (choices or {}).items():
+        if k not in CHOICE_KIND:
+            raise PipelineError("unknown film choice %r; known: %s" % (k, ", ".join(CHOICE_KIND)))
+        v = pick_option(CHOICE_KIND[k], v)
+        if v:
+            out[k] = v
+    return out
+
+
+def choice_text(key, cid, still=False):
+    """The fixed sentence for one choice; for a still picture the entry's 'still' text when it has one."""
+    e = film_options()[CHOICE_KIND[key]][cid]
+    return e.get("still", e["director"]) if still else e["director"]
+
+
+def art_lines(plan, where):
+    """The dreamer's choices as fixed sentences, added word for word to the prompts. where: "still1" (the opening
+    picture), "still" (the other stills) or "clip". The film style has its own line (kept as before)."""
+    still = where.startswith("still")
+    lines = []
+    if plan.get("people"):
+        lines.append("People: everyone the dream does not describe otherwise looks like %s, with real, individual "
+                     "everyday faces." % people_text(plan["people"]))
+    ch = plan.get("choices") or {}
+    for key, _, head in CHOICES:
+        if ch.get(key):
+            t = choice_text(key, ch[key], still)
+            if t:
+                lines.append("%s: %s" % (head, t))
+    if where == "still1" and any(ch.get(k) for k in ("age", "gender", "job")):
+        lines.append(HANDS_LINE)
+    return lines
+
+
+def apply_choices(plan, style, people, choices):
+    """Put the dreamer's choices into the director's plan: a chosen tone replaces the director's tone and mood, and a
+    recurring dream's last clip ends on still 1, so the film loops back to where it began."""
+    plan["style"], plan["people"], plan["choices"] = style, people, dict(choices or {})
+    tone = plan["choices"].get("tone")
+    if tone:
+        plan["tone"], plan["mood"] = tone, choice_text("tone", tone)
+    if plan["choices"].get("recurring") and plan["clips"]:
+        last = plan["clips"][-1]
+        last["last_still"] = plan["stills"][0]["id"]
+        if "ends exactly on the last frame" not in last["prompt"]:
+            last["prompt"] += ("\nThe clip ends exactly on the last frame, the film's opening picture: the dream comes back "
+                               "to where it began.")
+    return plan
 
 
 def style_text(style):
@@ -97,6 +163,7 @@ Storyboard rules
 9. "look" sets one visual style (medium, palette, light, lens): cinematic and photoreal unless the message gives a film style or the dream suggests another look. "world" lists what must stay the same: places, each person's age, look and clothes, key objects and colours.
 9a. Film style: when the message gives a film style, "look" is that style, and every still and clip is in it (medium, palette, light, lines, texture, camera). The style changes how things look, never what happens: the dream's events, order and mood stay as written. Use only plain style words: never name or copy a film, game, studio, franchise or artist, and never use their characters, creatures, costumes, logos or famous places. Every person, creature and place is an original design.
 9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that, and so do the dreamer's hands: real, dignified, individual faces with the natural variety of skin tones, hair, ages and builds found there, and everyday clothes of today unless the dream says otherwise. No caricature, no exaggerated features, no costumes, no stereotypes. Write each person's look into "world" and into every still that shows them. What the dream says about a person always wins.
+9c. Dreamer's choices: when the message lists them, follow every one and make each one visible on screen. "Where" sets the streets, buildings, nature and light (a place the dream names still wins). "Light and mood" sets light, colour, weather and pace, and is the "tone" you return. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote the dream's words translated into it). A recurring dream feels worn and familiar with a soft déjà vu echo, and ends where it began: the last clip ends on still 1 (the pipeline sets its last_still for you). The dreamer's age, gender and work show in the eye height, in the hands and sleeves, and in one small thing from their work where the dream leaves room; then still 1 shows the dreamer's own hands and sleeves at the lower edge of the frame. These choices change how things look and sound, never what happens.
 
 Still rules (exactly 3 stills, in dream order)
 10. Each still is the first frame of one clip, so pick the 3 moments where the 3 clips begin. Still 1 is the opening picture of the film.
@@ -256,6 +323,9 @@ def clip_header(plan):
     lines = ["A dream, seen through the dreamer's own eyes: first-person point of view at eye height."]
     if plan.get("style"):
         lines.append("Film style (every frame): " + style_text(plan["style"]))
+    extra = art_lines(plan, "clip")
+    if extra:
+        lines.append("The dreamer's choices (every frame, follow them exactly):\n" + "\n".join("- " + x for x in extra))
     if plan["look"]:
         lines.append("Look: " + plan["look"])
     lines.append("Mood (%s): %s" % (plan["tone"], mood))
@@ -311,9 +381,9 @@ def estimate():
 
 
 # ---------- step 1: director ----------
-def director_message(dream, place=None, style=None, people=None):
+def director_message(dream, place=None, style=None, people=None, choices=None):
     """The director's user message: where the dreamer lives (rule 1a), the film style (9a), how the people look (9b),
-    the dream, the length. style and people are ids from data/film-options.json (None = auto)."""
+    the dreamer's other choices (9c), the dream, the length. Ids from data/film-options.json (None / missing = auto)."""
     head = ""
     if place and place.strip():
         head += "The dreamer lives in %s.\n" % place.strip()
@@ -321,13 +391,17 @@ def director_message(dream, place=None, style=None, people=None):
         head += "Film style: %s\n" % style_text(style)
     if people:
         head += "People in the film look like %s.\n" % people_text(people)
+    ch = choices or {}
+    lines = ["- %s: %s" % (h, choice_text(k, ch[k])) for k, _, h in CHOICES if ch.get(k) and choice_text(k, ch[k])]
+    if lines:
+        head += "The dreamer's choices (rule 9c), each must be visible or audible in the film:\n%s\n" % "\n".join(lines)
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
 
 
-def run_director(dream, out, ledger, log=print, place=None, style=None, people=None):
+def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
-    user = director_message(dream, place, style, people)
+    user = director_message(dream, place, style, people, choices)
     in_tokens_guess = (len(system) + len(user)) // 3
     worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + (QWEN_MAX_TOKENS + QWEN_THINK_BUDGET) * QWEN_OUT_CNY_PER_M) / 1e6)
     body = {"model": QWEN_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -370,6 +444,19 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
 
 
 # ---------- step 2: stills ----------
+def still_text(plan, i, with_ref):
+    """The exact text Nano Banana 3 gets for still i: the director's prompt, then the dreamer's choices word for word."""
+    text = plan["stills"][i]["prompt"]
+    if plan.get("style"):  # the dreamer's film style, word for word, so the picture can't drift back to photoreal
+        text += "\n\nArt style of the whole picture: " + style_text(plan["style"])
+    extra = art_lines(plan, "still1" if i == 0 else "still")  # the other choices, word for word too
+    if extra:
+        text += "\n\nThe dreamer's choices for this picture (follow them exactly):\n" + "\n".join("- " + x for x in extra)
+    if with_ref:
+        text += "\n\nKeep the same visual style, palette, light, film grain and people as the reference image. It is a different moment of the same dream."
+    return text
+
+
 def find_images(node, acc):
     if isinstance(node, dict):
         mime = str(node.get("mime_type") or node.get("mimeType") or "")
@@ -419,11 +506,7 @@ def run_stills(plan, out, ledger, state, save, log=print):
         left = N_STILLS - i - 1
         worst = BANANA_WORST_USD * FX_CNY_PER_USD
         ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned({"clips"})))
-        text = s["prompt"]
-        if plan.get("style"):  # the dreamer's film style, word for word, so the picture can't drift back to photoreal
-            text += "\n\nArt style of the whole picture: " + style_text(plan["style"])
-        if style_ref:
-            text += "\n\nKeep the same visual style, palette, light, film grain and people as the reference image. It is a different moment of the same dream."
+        text = still_text(plan, i, bool(style_ref))
         parts = [{"type": "text", "text": text}]
         if style_ref:
             parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(style_ref)).decode()})
@@ -461,6 +544,11 @@ def run_stills(plan, out, ledger, state, save, log=print):
 
 
 # ---------- step 3: clips ----------
+def clip_text(plan, c, header=None):
+    """The exact text HappyWan gets for clip c: the film's header (look, mood, the dreamer's choices) and the clip."""
+    return (header or clip_header(plan)) + "\n\n" + c["prompt"]
+
+
 def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60, retry_failed=False):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     base = os.environ.get("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com").rstrip("/")
@@ -494,7 +582,7 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
         media = [{"type": "first_frame", "url": data_uri(c["first_still"])}]
         if c["last_still"]:
             media.append({"type": "last_frame", "url": data_uri(c["last_still"])})
-        body = {"model": VIDEO_MODEL, "input": {"prompt": header + "\n\n" + c["prompt"], "media": media},
+        body = {"model": VIDEO_MODEL, "input": {"prompt": clip_text(plan, c, header), "media": media},
                 "parameters": {"reference_task_type": "auto", "resolution": VIDEO_RES, "ratio": "adaptive",
                                "duration": c["duration"], "audio": True, "watermark": False}}
         code, text = curl("POST", base + SYNTH, dict(auth, **{"Content-Type": "application/json", "X-DashScope-Async": "enable"}), body, timeout=120)
@@ -565,10 +653,11 @@ def run_join(plan, out, name, log=print):
 
 # ---------- the whole run ----------
 def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join"), place=None, retry_failed=False,
-        style=None, people=None):
+        style=None, people=None, choices=None):
     """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again.
-    style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b)."""
-    style, people = pick_option("styles", style), pick_option("people", people)
+    style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b).
+    choices: {"place", "tone", "voice", "recurring", "age", "gender", "job": id} from the same file (rule 9c)."""
+    style, people, choices = pick_option("styles", style), pick_option("people", people), pick_choices(choices)
     out = os.path.join(root, name)
     os.makedirs(out, exist_ok=True)
     sp = os.path.join(out, "state.json")
@@ -581,9 +670,9 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
         state["place"] = place
     if state.get("dream") and state["dream"].strip() != dream.strip():
         raise PipelineError("%s holds a different dream; pick another --name" % out)
-    for k, v in (("style", style), ("people", people)):
+    for k, v in (("style", style), ("people", people), ("choices", choices or None)):
         # A film keeps the choices it started with; an older state.json without them was made with "auto".
-        if state.get(k) != v and (k in state or "plan" in state):
+        if (state.get(k) or None) != v and (k in state or "plan" in state):
             raise PipelineError("%s was started with %s %s, not %s; pick another --name" % (out, k, state.get(k) or "auto", v or "auto"))
         state[k] = v
     ledger = Ledger(state, cap)
@@ -596,7 +685,9 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
     try:
         if "director" in steps:
             if "plan" not in state:
-                state["plan"] = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people)
+                plan = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people,
+                                    choices=choices)
+                state["plan"] = apply_choices(plan, style, people, choices)
                 save()
                 with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
                     json.dump(state["plan"], f, indent=1, ensure_ascii=False)

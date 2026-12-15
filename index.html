@@ -62,6 +62,9 @@ textarea{min-height:110px;resize:vertical}
 .sw{width:34px;height:34px;border-radius:50%;border:2px solid rgba(59,47,42,.25);cursor:pointer;box-shadow:0 2px 0 rgba(138,90,59,.3)}
 .sw[aria-pressed=true]{border-color:var(--ink);outline:2px solid var(--paper);outline-offset:-4px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row select{flex:1 1 140px;width:auto}
+.sortbar{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:14px 0 0;font-size:13px;color:var(--dim)}
+.sortbar label{white-space:nowrap}
+.sortbar select{width:auto;background:transparent;border:0;border-bottom:1px dotted rgba(47,111,143,.6);border-radius:0;padding:2px 0;margin-left:2px;font:600 13px "Noto Sans",sans-serif;color:var(--teal);cursor:pointer;field-sizing:content}
 .btn{background:var(--brass);color:var(--ink);border:1px solid var(--leather);box-shadow:0 3px 0 var(--leather);border-radius:10px;padding:10px 18px;font:700 16px "Alegreya Sans SC",Georgia,serif;cursor:pointer;min-height:44px}
 .btn:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--leather)}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid rgba(59,47,42,.45);box-shadow:none}
@@ -72,6 +75,8 @@ textarea{min-height:110px;resize:vertical}
 .card.click:hover{border-color:rgba(47,111,143,.6)}
 .meta{font-size:12px;color:var(--dim);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;box-shadow:0 0 0 1.5px rgba(59,47,42,.35)}
+.flag{display:inline-block;flex:none;width:20px;height:15px;border-radius:2px;background:var(--paper) no-repeat;box-shadow:0 0 0 1.5px rgba(59,47,42,.55);vertical-align:-2px}
+.flag.lg{width:40px;height:30px;border-radius:4px}
 .txt{margin:6px 0 8px;white-space:pre-wrap}
 .score{font:700 14px "Alegreya Sans SC",Georgia,serif;color:var(--teal)}
 .big{font:700 40px/1 Alegreya,Georgia,serif;color:var(--gold)}
@@ -146,8 +151,8 @@ details[open] summary::after{content:" −"}
 </style>
 </head>
 <body>
-<canvas id="globe" aria-label="3D globe of shared dreams. Drag to turn, scroll to zoom, click a lantern to read a dream."></canvas>
-<div class="brand"><h1>One World, <b>One Dream</b></h1><p>Every lantern is a dream someone had. Share yours and find who dreamt the same.</p></div>
+<canvas id="globe" aria-label="3D globe of shared dreams, one small flag for each country. Drag to turn, scroll to zoom, click a flag to read the dreams from there."></canvas>
+<div class="brand"><h1>One World, <b>One Dream</b></h1><p>Every little flag holds the dreams of one country. Share yours and find who dreamt the same.</p></div>
 <div class="pulse" id="pulse">Loading the world's dreams…</div>
 <div id="tip"></div>
 
@@ -168,10 +173,9 @@ details[open] summary::after{content:" −"}
     <input type="search" id="q" placeholder="e.g. my teeth were falling out">
     <div class="row" style="margin-top:8px">
       <select id="fRegion" aria-label="Region"><option value="">All regions</option></select>
-      <select id="fFeel" aria-label="Feeling"><option value="">Any feeling</option></select>
+      <select id="fLang" aria-label="Language"><option value="">All languages</option></select>
     </div>
     <div class="row" style="margin-top:8px">
-      <select id="fLang" aria-label="Language"><option value="">All languages</option></select>
       <select id="fTone" aria-label="Dream tone"><option value="">All tones</option></select>
       <label class="row" style="font-size:13px;color:var(--dim)"><input type="checkbox" id="fRec"> Recurring only</label>
     </div>
@@ -205,6 +209,7 @@ details[open] summary::after{content:" −"}
     <input type="number" id="cCount" min="1" max="999" value="1" style="max-width:120px">
     <label class="f" for="cCity">Nearest big city</label>
     <select id="cCity"></select>
+    <div class="meta" id="cityMsg" style="margin-top:4px" aria-live="polite"></div>
     <p class="note" id="asWho"></p>
     <label class="f" for="cLink">Connect to one of your earlier dreams (optional)</label>
     <select id="cLink"><option value="">No connection</option></select>
@@ -215,6 +220,7 @@ details[open] summary::after{content:" −"}
 
   <section class="view" id="v-same"><div id="sameOut"><h2>Same dream</h2><p class="lead">Share a dream, or open any dream and press "Same dream", to light up everyone who dreamt it.</p></div></section>
   <section class="view" id="v-dream"></section>
+  <section class="view" id="v-place"></section>
   <section class="view" id="v-kb"></section>
   <section class="view" id="v-health"></section>
   <section class="view" id="v-me"></section>
@@ -232,6 +238,8 @@ details[open] summary::after{content:" −"}
 <script src="js/walk.js"></script>
 <script src="js/store.js"></script>
 <script src="js/match.js"></script>
+<script src="js/places.js"></script>
+<script src="js/recs.js"></script>
 <script src="js/globe.js"></script>
 <script src="js/app.js"></script>
 </body>

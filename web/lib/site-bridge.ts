@@ -52,7 +52,11 @@ type GameState = {
   links: Row[];
   films: Film[];
   filmSettings: FilmSettings | null;
+  /** Your film card choices per dream (film_picks), newest first: what the card starts from next time. */
+  filmPicks: FilmPicks[];
 };
+
+export type FilmPicks = { dreamId: string; picks: Record<string, string>; at: string };
 
 type StoreApi = Record<string, unknown>;
 type AttachArgs = { state: GameState; emit: () => void; onStatus?: (status: string, code?: string) => void; api: StoreApi };
@@ -67,6 +71,10 @@ const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,style,sec
 const FILM_COLUMNS_OLD = FILM_COLUMNS.replace(',style,', ',');
 /** Film choices are ids from data/film-options.json: lowercase letters, digits and _. */
 const FILM_OPTION = /^[a-z0-9_]{1,40}$/;
+/** The dreamer's other film choices (film_jobs.choices, supabase/migrations/20261214190000_film_choices.sql). */
+const FILM_CHOICE_KEYS = ['place', 'tone', 'voice', 'recurring', 'age', 'gender', 'job'];
+/** Keys a dreamer's saved film card choices may have (film_picks, supabase/migrations/20261215140000_film_picks.sql). */
+const FILM_PICK_KEYS = ['style', 'people', ...FILM_CHOICE_KEYS];
 const FILM_BUCKET = 'films';
 
 /** An error the game can show as it is (the game reads `userMessage`). */
@@ -82,12 +90,12 @@ class SiteError extends Error {
 
 const FILM_ERRORS: Record<string, string> = {
   films_closed: 'Dream films are not open yet. Please come back soon.',
-  no_dream_credits: 'You have no dream videos left. Packs of 10 for 99 CNY open soon.',
+  no_dream_credits: 'You have no dreams left to make into films. Get more on the "More dreams" page (/buy).',
   films_user_limit: 'You have made as many films as you can today. Please try again tomorrow.',
   films_busy: 'Many dream films are being made today. Please try again tomorrow.',
   film_gave_up: 'This film did not work after 3 tries. We are looking into it.',
   not_your_dream: 'Only the dreamer can make a film of this dream.',
-  bad_film_option: 'Please pick a film style and a choice for faces and people from the lists.',
+  bad_film_option: 'Please pick each film choice from its list.',
   film_options_missing: 'Film styles are not ready on the server yet. Please try again later.'
 };
 
@@ -160,7 +168,18 @@ export function makeSiteBridge(sb: SupabaseClient) {
   let emit: () => void = () => {};
   const likeTotals = new Map<string, number>();
   const signed = new Map<string, { url: string; until: number }>();
+  /** "Same dream" neighbours from the database (collaborative filtering), kept for a minute per dream. */
+  const neighborCache = new Map<string, { at: number; map: Map<string, { score: number; people: number }> }>();
+  /** Turns false when the database does not have the recommender yet (its migration has not run). */
+  let recsReady = true;
+  const viewed = new Set<string>();
   let filmTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Turns false when the database has no film_picks yet (its migration has not run): the card then starts from
+   *  the dream, as before, and nothing is saved. */
+  let picksReady = true;
+  /** Choices waiting to be saved, per dream (several quick changes become one call). */
+  const picksQueue = new Map<string, Record<string, string>>();
+  let picksTimer: ReturnType<typeof setTimeout> | undefined;
 
   function loginUrl(next = '/') {
     return '/login?next=' + encodeURIComponent(next);
@@ -255,6 +274,51 @@ export function makeSiteBridge(sb: SupabaseClient) {
     if (busy) filmTimer = setTimeout(() => refreshFilms(), 15000);
   }
 
+  /** Your saved film card choices. Quiet: on any problem the card simply starts from the dream. */
+  async function loadFilmPicks() {
+    if (!state || !state.account || !picksReady) return;
+    const { data, error } = await sb.from('film_picks').select('dream_id,picks,updated_at').order('updated_at', { ascending: false }).limit(500);
+    if (error) {
+      if (error.code === 'PGRST205' || error.code === '42P01') picksReady = false; // table not there yet
+      console.warn('OneDream: no saved film choices', error.message);
+      return;
+    }
+    state.filmPicks = ((data || []) as { dream_id: string; picks: Record<string, string>; updated_at: string }[]).map(r => ({
+      dreamId: r.dream_id,
+      picks: r.picks || {},
+      at: r.updated_at
+    }));
+  }
+
+  async function savePicksNow() {
+    clearTimeout(picksTimer);
+    const jobs = [...picksQueue.entries()];
+    picksQueue.clear();
+    for (const [dreamId, picks] of jobs) {
+      const { error } = await sb.rpc('save_film_picks', { p_dream_id: dreamId, p_picks: picks });
+      if (error) {
+        if (error.code === 'PGRST202') picksReady = false; // the migration has not run yet
+        console.warn('OneDream: film choices not saved', error.message);
+      }
+    }
+  }
+
+  /** Remember film card choices for one of your dreams, quietly (no message, no error shown). The state changes at
+   *  once, so the card keeps them; the database gets them half a second later (now = with the next savePicksNow). */
+  function saveFilmPicks(dreamId: string, picks: Record<string, string>, now = false) {
+    if (!state || !state.account) return;
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(picks || {})) if (FILM_PICK_KEYS.includes(k) && FILM_OPTION.test(String(v))) clean[k] = String(v);
+    if (!Object.keys(clean).length) return;
+    const old = state.filmPicks.find(p => p.dreamId === dreamId);
+    const row = { dreamId, picks: Object.assign({}, old && old.picks, clean), at: new Date().toISOString() };
+    state.filmPicks = [row].concat(state.filmPicks.filter(p => p.dreamId !== dreamId));
+    if (!picksReady) return;
+    picksQueue.set(dreamId, Object.assign({}, picksQueue.get(dreamId), clean));
+    clearTimeout(picksTimer);
+    if (!now) picksTimer = setTimeout(() => savePicksNow().catch(() => {}), 500);
+  }
+
   async function refreshFilms(withAccount = false) {
     await loadFilms().catch(e => console.warn('OneDream: could not load films', e));
     if (withAccount && state) state.account = await loadAccount();
@@ -287,6 +351,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
     for (const t of TABLES) s[t] = [];
     s.films = [];
     s.filmSettings = null;
+    s.filmPicks = [];
     s.account = await loadAccount();
     s.uid = s.account ? s.account.id : 'guest';
     s.nick = s.account ? s.account.name : 'Guest';
@@ -383,21 +448,31 @@ export function makeSiteBridge(sb: SupabaseClient) {
         await refreshAccount();
       },
       /** Make a dream into a film: spends 1 dream credit the first time; a failed film is tried again for free
-       *  (with the choices it was first made with). style / people: ids from data/film-options.json. */
-      async requestFilm(dreamId: string, pick: { style?: string; people?: string } = {}) {
+       *  (with the choices it was first made with). style / people / choices: ids from data/film-options.json. */
+      async requestFilm(dreamId: string, pick: { style?: string; people?: string; choices?: Record<string, string> } = {}) {
         me();
         const style = pick.style || 'auto';
         const people = pick.people || 'auto';
+        const choices: Record<string, string> = {};
+        for (const [k, v] of Object.entries(pick.choices || {})) {
+          if (!FILM_CHOICE_KEYS.includes(k) || !FILM_OPTION.test(String(v))) throw new SiteError('bad_film_option', FILM_ERRORS.bad_film_option);
+          if (v !== 'auto') choices[k] = v;
+        }
         if (!FILM_OPTION.test(style) || !FILM_OPTION.test(people)) throw new SiteError('bad_film_option', FILM_ERRORS.bad_film_option);
-        const args: Record<string, string> = { p_dream_id: dreamId };
+        const args: Record<string, unknown> = { p_dream_id: dreamId };
         if (style !== 'auto') args.p_style = style;
         if (people !== 'auto') args.p_people = people;
+        if (Object.keys(choices).length) args.p_choices = choices;
+        // Remember the whole set (auto included) first, so the next film card starts from it.
+        saveFilmPicks(dreamId, { style, people, ...(pick.choices || {}) }, true);
+        await savePicksNow();
         const { error } = await sb.rpc('request_dream_film', args);
         // PGRST202: the database still has the old function without choices (the film_options migration has not run).
         if (error && error.code === 'PGRST202') throw new SiteError('film_options_missing', FILM_ERRORS.film_options_missing);
         explain(error);
         await refreshFilms(true);
       },
+      saveFilmPicks,
       /** Signed links (1 hour) to watch a finished film and see its poster. */
       async filmUrls(f: Film) {
         const out: { video: string | null; poster: string | null } = { video: null, poster: null };
@@ -415,6 +490,31 @@ export function makeSiteBridge(sb: SupabaseClient) {
         }
         return out;
       },
+      /** What people do, for "Who has the same dream as you": dream id -> { score, people }. Null when the
+       *  database cannot answer (then the list falls back to how alike the dreams are). */
+      async sameNeighbors(dreamId: string) {
+        if (!recsReady) return null;
+        const hit = neighborCache.get(dreamId);
+        if (hit && Date.now() - hit.at < 60000) return hit.map;
+        const { data, error } = await sb.rpc('same_dream_neighbors', { p_dream_id: dreamId, p_limit: 300 });
+        if (error) {
+          if (error.code === 'PGRST202') recsReady = false; // the recommender's migration has not run yet
+          console.warn('OneDream: no same-dream neighbours', error.message);
+          return null;
+        }
+        const map = new Map<string, { score: number; people: number }>();
+        for (const r of (data || []) as { dream_id: string; score: number; people: number }[]) map.set(r.dream_id, { score: r.score, people: r.people });
+        neighborCache.set(dreamId, { at: Date.now(), map });
+        return map;
+      },
+      /** Note that a signed-in person opened a dream (once per page visit; the database counts once per 10 minutes). */
+      noteView(dreamId: string) {
+        if (!state?.account || !recsReady || viewed.has(dreamId)) return;
+        viewed.add(dreamId);
+        sb.rpc('note_dream_view', { p_dream_id: dreamId }).then(({ error }) => {
+          if (error && error.code === 'PGRST202') recsReady = false;
+        });
+      },
       async saveProfile(p: { birthYear?: number | null; gender?: string; occupation?: string }) {
         const a = me();
         const { error } = await sb
@@ -426,7 +526,9 @@ export function makeSiteBridge(sb: SupabaseClient) {
       }
     });
 
-    await Promise.all([refresh(...TABLES), refreshFilms()]);
+    await Promise.all([refresh(...TABLES), refreshFilms(), loadFilmPicks().catch(() => {})]);
+    // Changes made just before the tab closes or reloads are saved too.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && picksQueue.size) savePicksNow().catch(() => {}); });
     onStatus?.('site');
 
     // Live updates from other visitors, plus a slow refresh in case the live link drops.
