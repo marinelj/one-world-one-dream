@@ -43,6 +43,9 @@ Claude set it up from your MacBook Air with the access token you saved there
     [`supabase/migrations/20261214190000_film_choices.sql`](../supabase/migrations/20261214190000_film_choices.sql) on
     GitHub, press **Copy raw file**, paste it, press **Run**. You should see "Success. No rows returned". Run it once.
     Films stay closed until step 17, so nothing breaks before you do this.
+   - New SQL file, 15 Dec: `20261215140000_film_picks.sql` (the film card quietly remembers your choices). You said
+     yes to Claude running it with `migrate` from the Air after its PR merged. Until it runs, the card starts from the
+     dream, as before.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
