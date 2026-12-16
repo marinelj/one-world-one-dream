@@ -26,6 +26,12 @@
       "director": "Hand-drawn watercolour anime: traditional 2D cel animation over lush hand-painted watercolour backgrounds. Big soft cumulus clouds, sunlight through leaves, gentle pastel and green palette, clean expressive line art, warm everyday details. Calm, lyrical movement, wind in hair and grass."
     },
     {
+      "id": "candlelit_magic",
+      "label": "Candlelit magic academy",
+      "hint": "Warm stone halls, floating candles, swirling cloaks and old spellbooks.",
+      "director": "Candlelit magic academy: warm, atmospheric live-action fantasy cinema set in ancient stone halls and misty courtyards. Flickering floating candlelight, deep burgundy, brass and parchment tones, soft autumn mist, swirling wool cloaks, gentle practical-magic sparks and drifting dust motes in warm amber shafts of light. Sweeping, storybook camera moves."
+    },
+    {
       "id": "film_noir",
       "label": "Film noir",
       "hint": "Black and white, hard shadows, rain and smoke.",

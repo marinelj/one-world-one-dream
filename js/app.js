@@ -87,15 +87,15 @@
       .then(sc => { scriptCache.set(text, sc); return sc; })
       .catch(e => {
         const c = e && e.code;
-        if (c === 'not_granted') { sample = null; $('#aiTag').hidden = true; claudeErr = 'Claude is switched off for this page, so this is the quick version read from your words.'; }
-        else if (c === 'rate_limited') { claudeWait = Date.now() + 30000; claudeErr = 'Claude is busy. Showing the quick version; try again in 30 seconds.'; }
-        else claudeErr = 'Claude could not build this one, so this is the quick version read from your words.';
+        if (c === 'not_granted') { sample = null; $('#aiTag').hidden = true; claudeErr = 'Qwen4-Max is switched off for this page, so this is the quick version read from your words.'; }
+        else if (c === 'rate_limited') { claudeWait = Date.now() + 30000; claudeErr = 'Qwen4-Max is busy. Showing the quick version; try again in 30 seconds.'; }
+        else claudeErr = 'Qwen4-Max could not build this one, so this is the quick version read from your words.';
         return null;
       })
       .finally(() => { scriptWait.delete(text); claudeLive = null; });
     scriptWait.set(text, pr); return pr;
   }
-  function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Claude is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
+  function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Qwen4-Max is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
   const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
   // The country's small flag (assets/flags, the same sheet as the globe); a plain parchment tag when there is none.
   let flagInfo = null;
@@ -551,9 +551,9 @@
     DreamWalk.setSlot($('#cStage'), spec);
     const st = $('#walkMsg'); if (!st) return;
     if (!text) st.innerHTML = '';
-    else if (scriptCache.has(text)) st.innerHTML = '✓ Built live by Claude from your words: every moment, in order. ' + (sample ? '<button class="linkbtn" id="reClaude">Build again</button>' : '');
+    else if (scriptCache.has(text)) st.innerHTML = '✓ Built live by Qwen4-Max from your words: every moment, in order. ' + (sample ? '<button class="linkbtn" id="reClaude">Build again</button>' : '');
     else if (scriptWait.has(text)) liveMsg(text);
-    else st.innerHTML = (claudeErr || 'Quick version, read from your words.') + (sample && Date.now() >= claudeWait ? ' <button class="linkbtn" id="askClaude">Build it with Claude now</button>' : '');
+    else st.innerHTML = (claudeErr || 'Quick version, read from your words.') + (sample && Date.now() >= claudeWait ? ' <button class="linkbtn" id="askClaude">Build it with Qwen4-Max now</button>' : '');
   }
   function scheduleScript() { const text = $('#cText').value.trim(); if (!sample || text.length < 12 || scriptCache.has(text)) return; clearTimeout(scheduleScript.t); scheduleScript.t = setTimeout(() => { if ($('#cText').value.trim() !== text) return; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); }, 1600); }
   let capTimer = 0;
@@ -576,16 +576,16 @@
   $('#autoTag').onclick = () => { const t = Match.tag($('#cText').value); applyTags(t); const h = autoCity(true); const n = t.symbols.length + t.figures.length + t.objects.length + t.feelings.length + (h ? 1 : 0); $('#tagMsg').textContent = n ? `Found ${n} things${h ? `, with the place “${h.raw}”` : ''}. Check and adjust below.` : 'Nothing found. Pick them by hand below.'; };
   $('#aiTag').onclick = async () => {
     const text = $('#cText').value.trim(); if (!text || !sample) return;
-    $('#tagMsg').textContent = 'Claude is reading your dream…';
+    $('#tagMsg').textContent = 'Qwen4-Max is reading your dream…';
     try {
       const prompt = `Read this dream description and fill in a dream composer. Use only these exact values.\nsymbols: ${SYMBOLS.map(s => s.id).join(', ')}\nfigures: ${FIGURES.join(', ')}\nobjects: ${OBJECTS.join(', ')}\nfeelings: ${FEELINGS.join(', ')}\nweather: ${WEATHER.join(', ')}\ncolor: ${COLORS.map(c => c.id).join(', ')}\nReply with JSON only: {"symbols":[],"figures":[],"objects":[],"feelings":[],"weather":"","color":""}\n\n<dream>\n${text}\n</dream>`;
       const r = await sample.json(prompt, { modelTier: 'quick' });
       const clean = { symbols: (r.symbols || []).filter(x => SYMBOLS.some(s => s.id === x)), figures: (r.figures || []).filter(x => FIGURES.includes(x)), objects: (r.objects || []).filter(x => OBJECTS.includes(x)), feelings: (r.feelings || []).filter(x => FEELINGS.includes(x)), weather: r.weather, color: r.color };
       applyTags(clean); $('#tagMsg').textContent = 'Done. Check and adjust below.';
-    } catch (e) { $('#tagMsg').textContent = e && e.code === 'not_granted' ? 'Claude tagging is not allowed here.' : 'Claude could not tag it now. Try "Find symbols".'; }
+    } catch (e) { $('#tagMsg').textContent = e && e.code === 'not_granted' ? 'Qwen4-Max tagging is not allowed here.' : 'Qwen4-Max could not tag it now. Try "Find symbols".'; }
   };
-  // One sentence, one dream: Claude expands one line into a full dream and fills the composer.
-  // Without Claude, a local version builds the dream from the matching hand-written scenes.
+  // One sentence, one dream: Qwen4-Max expands one line into a full dream and fills the composer.
+  // Without Qwen4-Max, a local version builds the dream from the matching hand-written scenes.
   $('#oneGo').onclick = async () => {
     const line = $('#cText').value.trim(); const msg = $('#tagMsg');
     if (line.length < 4) { msg.textContent = 'Write one short sentence in the box first.'; $('#cText').focus(); return; }
@@ -593,7 +593,7 @@
     $('#oneGo').disabled = true;
     try {
       if (sample) {
-        msg.textContent = 'Claude is dreaming it…';
+        msg.textContent = 'Qwen4-Max is dreaming it…';
         const prompt = `Someone summarised their real night dream in one sentence. If it is short, expand it into a vivid first-person dream description of 4 to 6 sentences, in the same language as the sentence. Stay true to the sentence: add sensory details (colours, light, sounds, who was there, how it felt) but no new major events, and no interpretation. If it is already a full description, return it unchanged. Then fill in a dream composer using only these exact values.\ntone (sunny = bright and happy, dusk = soft or sad, uncanny = strange and wrong, eerie = scary nightmare): ${TONES.map(k => k.id).join(', ')}\nsymbols: ${SYMBOLS.map(s => s.id).join(', ')}\nfigures: ${FIGURES.join(', ')}\nobjects: ${OBJECTS.join(', ')}\nfeelings: ${FEELINGS.join(', ')}\nweather: ${WEATHER.join(', ')}\ncolor: ${COLORS.map(c => c.id).join(', ')}\nReply with JSON only: {"text":"","tone":"","symbols":[],"figures":[],"objects":[],"feelings":[],"weather":"","color":""}\n\n<sentence>${line}</sentence>`;
         const r = await sample.json(prompt, { modelTier: 'default' });
         if (!r || !r.text) throw new Error('empty');
@@ -612,7 +612,7 @@
         if (line.length < 160) $('#cText').value = (/[.!?。！？]$/.test(line) ? line : line + (lang === 'zh' || lang === 'ja' ? '。' : '.')) + (body ? (lang === 'zh' || lang === 'ja' ? '' : ' ') + body.split(/(?<=[.。!?])\s*/).slice(1).join(lang === 'zh' || lang === 'ja' ? '' : ' ') : '');
         for (const k of ['symbols', 'figures', 'objects', 'feelings']) comp[k].clear();
         applyTags(Object.assign({}, t, { figures: [...new Set(t.figures.concat(...syms.map(x => P.SCENES[x].fig)))], objects: [...new Set(t.objects.concat(...syms.map(x => P.SCENES[x].obj)))], feelings: t.feelings.length ? t.feelings : [feel] }));
-        msg.textContent = syms.length ? 'Simple version (Claude is not available here). Edit the text to make it yours.' : 'Claude is not available here, so we could only fill a little. Add details below.';
+        msg.textContent = syms.length ? 'Simple version (Qwen4-Max is not available here). Edit the text to make it yours.' : 'Qwen4-Max is not available here, so we could only fill a little. Add details below.';
       }
       autoCity();
     } catch (e) { msg.textContent = 'Could not write it now. Try again, or write the dream below.'; }
