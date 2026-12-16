@@ -325,11 +325,30 @@
     $('#fJob').innerHTML = '<option value="">Any job</option>' + JOBS.map(a => `<option>${esc(a)}</option>`).join('');
     $('#fLang').innerHTML = '<option value="">All languages</option>' + P.LANGS.map(l => `<option value="${l}">${esc(P.LANG_NAMES[l])}</option>`).join('');
   }
+  // The filters stay folded under one quiet "Filters" line, so the dreams below keep the focus.
+  // Active filters show as small chips; × on a chip removes that filter.
+  const FILTERS = [['fRegion', v => v], ['fLang', v => P.LANG_NAMES[v] || v], ['fTone', v => toneName(v)], ['fAge', v => 'Age ' + v], ['fGender', v => v], ['fJob', v => v]];
+  function renderFilterChips() {
+    const on = FILTERS.filter(([id]) => $('#' + id).value).map(([id, name]) => [id, name($('#' + id).value), '']);
+    if ($('#fRec').checked) on.push(['fRec', 'Recurring', '']);
+    // A region read from the words says so on its chip (it used to be a sentence of its own above the list).
+    const r = on.find(c => c[0] === 'fRegion');
+    if (r && regionHit && regionAuto === $('#fRegion').value) { r[1] += ` · from “${regionHit.raw}”`; r[2] = `Only dreamers in ${regionAuto}, because you wrote “${regionHit.raw}”. Tap × to search everywhere.`; }
+    $('#fChips').innerHTML = on.map(([id, label, tip]) => `<span class="fchip"${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}<button type="button" data-unfilter="${id}" aria-label="Remove filter ${esc(label)}">×</button></span>`).join('');
+    $('#fToggle').textContent = on.length ? `Filters · ${on.length}` : 'Filters';
+  }
+  $('#fToggle').onclick = () => { const p = $('#fPanel'); p.hidden = !p.hidden; $('#fToggle').setAttribute('aria-expanded', String(!p.hidden)); };
+  // Removing the region (or all filters) also sets aside a place read from the words,
+  // so the region does not jump back on the next key press.
+  const skipPlace = () => { const q = $('#q').value.trim(), h = regionHit || (q && window.Places ? Places.pick(q) : null); if (h) regionSkip = h.label; };
+  const unfilter = id => { if (id === 'fRegion') skipPlace(); const el = $('#' + id); if (id === 'fRec') el.checked = false; else el.value = ''; el.dispatchEvent(new Event('change')); };
+  $('#fChips').addEventListener('click', e => { const b = e.target.closest('[data-unfilter]'); if (b) unfilter(b.dataset.unfilter); });
+  $('#fClear').onclick = () => { skipPlace(); FILTERS.forEach(([id]) => { $('#' + id).value = ''; }); $('#fRec').checked = false; $('#fRegion').dispatchEvent(new Event('change')); };
   let qTimer = 0;
   ['#q', '#fRegion', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
   // A place in the search words sets the region, the way the symbols are read from them:
   // "teeth falling out in Tokyo" searches East Asia. A region picked by hand always wins,
-  // and "Search everywhere" sets that place aside until the words change.
+  // and × on its chip sets that place aside until the words change.
   let regionAuto = '', regionHit = null, regionSkip = '';
   $('#fRegion').addEventListener('change', () => { regionAuto = ''; regionHit = null; });
   function autoRegion(q) {
@@ -342,8 +361,6 @@
     const ok = !!r && [...sel.options].some(o => o.value === r);
     sel.value = ok ? r : ''; regionAuto = ok ? r : ''; regionHit = ok ? hit : null;
   }
-  const regionNote = () => regionHit ? `<p style="margin:10px 0 0;font-size:13px;color:var(--dim)">Only dreamers in <b>${esc(regionAuto)}</b>, because you wrote “${esc(regionHit.raw)}”. <button class="linkbtn" id="regionAll">Search everywhere</button></p>` : '';
-  $('#discoverOut').addEventListener('click', e => { if (e.target.id === 'regionAll' && regionHit) { regionSkip = regionHit.label; $('#fRegion').value = ''; regionAuto = ''; regionHit = null; runDiscover(); } });
   function filtered() {
     const r = $('#fRegion').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
     return all.filter(d => (!r || d.region === r) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
@@ -353,12 +370,12 @@
   function renderHost() { $('#host').innerHTML = Toons.pip(64) + `<div class="bubble">${esc(TIPS[tipI % TIPS.length])}</div>`; }
   setInterval(() => { tipI++; if ($('#v-discover').classList.contains('on')) renderHost(); }, 9000);
   function runDiscover() {
-    const q = $('#q').value.trim(); autoRegion(q); const pool = filtered(); const out = $('#discoverOut');
+    const q = $('#q').value.trim(); autoRegion(q); renderFilterChips(); const pool = filtered(); const out = $('#discoverOut');
     let res, head;
     if (q) {
       const t = Match.tag(q); const qd = Object.assign({ id: '_q', text: q }, t);
       res = Match.rank(qd, pool, { min: t.symbols.length ? 0.2 : 0.05, limit: 60 });
-      head = regionNote() + `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
+      head = `<p class="lead" style="margin-top:14px"><b class="big">${res.length >= 60 ? '60+' : res.length}</b> dreamers had a dream like this${t.symbols.length ? ' (' + t.symbols.map(symName).join(', ') + ')' : ''}.</p>`;
       Globe.focus(new Map(res.map(x => [x.d.id, Math.min(1, x.sc * 1.4)])), true);
       Globe.setArcs([]);
       out.innerHTML = head + (res.length ? res.slice(0, 40).map(x => item(x.d, x.sc)).join('') : '<p class="lead">No match yet. Be the first to share this dream.</p>');
