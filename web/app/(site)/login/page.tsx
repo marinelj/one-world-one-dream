@@ -1,3 +1,4 @@
+import { socialProviders } from '@/lib/auth-providers';
 import { hasSupabase } from '@/lib/env';
 import { safeNext } from '@/lib/next-path';
 import { createClient } from '@/lib/supabase/server';
@@ -14,6 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     const { data } = await supabase.auth.getClaims();
     email = (data?.claims?.email as string | undefined) ?? null;
   }
+  const providers = email ? { google: false, apple: false } : await socialProviders();
   return (
     <main className="site">
       <a className="brand" href="/">One World, <b>One Dream</b></a>
@@ -37,7 +39,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <>
           <h1>Your dreams, on every device</h1>
           <p className="lead">Share dreams, like, comment, and hear from people who had the same dream. You get an anonymous dream name; your email is never shown. Your first dream video is free.</p>
-          <LoginForm next={next} error={sp.error ?? null} />
+          <LoginForm next={next} error={sp.error ?? null} providers={providers} />
         </>
       )}
       <p className="note"><a href="/">Back to the globe</a></p>

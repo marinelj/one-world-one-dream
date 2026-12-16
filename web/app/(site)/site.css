@@ -38,6 +38,15 @@ input[type=email],input[type=password]{width:100%;background:var(--field);color:
 .checks b{display:block;font-weight:600}
 .checks span{color:var(--dim);font-size:14px}
 code{background:rgba(59,47,42,.08);padding:1px 6px;border-radius:6px;font-size:13px;word-break:break-all}
+/* "Continue with Apple / Google". Apple and Google set the look of their own buttons (logo, white or black,
+   their text colour), so only the size and corners follow the painted card. */
+.social{display:grid;gap:10px;margin-bottom:6px}
+.sso{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;padding:0 16px;border-radius:10px;background:#fff;cursor:pointer;box-shadow:0 2px 0 rgba(138,90,59,.35)}
+.sso:disabled{opacity:.6;cursor:default}
+.sso.apple{color:#000;border:1px solid #000;font:500 16px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+.sso.google{color:#1F1F1F;border:1px solid #747775;font:500 16px Roboto,Arial,sans-serif}
+.or{display:flex;align-items:center;gap:10px;margin:8px 0 4px;color:var(--dim);font:500 14px "Alegreya Sans SC",Georgia,serif}
+.or::before,.or::after{content:"";flex:1;height:1px;background:rgba(138,90,59,.4)}
 /* /buy: dream packs */
 .msg:not(.ok):not(.err):not(.test){background:rgba(47,111,143,.08);border:1px solid rgba(47,111,143,.4)}
 .msg.test{background:rgba(217,164,65,.16);border:1px solid rgba(122,83,0,.5)}
