@@ -1,0 +1,33 @@
+// Cloudflare Workers settings for the OneDream website (Next.js, adapted by OpenNext).
+//
+// Cloudflare builds this from GitHub (Workers Builds) with:
+//   Root directory   web
+//   Build command    npx opennextjs-cloudflare build
+//   Deploy command   npx opennextjs-cloudflare deploy
+// The Worker in the Cloudflare dashboard must be named "onedream", the same as `name` below.
+//
+// Values the site needs (never written here):
+//   Build variables  NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (built into the pages)
+//   Worker secrets   SUPABASE_SECRET_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (read at run time)
+// scripts/site-setup/setup_cloudflare.py sets all five from ~/.config/onedream on the owner's Mac.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "onedream",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    // The game's files, fonts and Next's own static files. Cloudflare serves these without running
+    // the Worker, so they do not count toward the free plan's 100,000 requests a day.
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    // OpenNext calls the Worker itself for some cache work; the name must match `name` above.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "onedream" }
+  ],
+  // Keep values set in the dashboard or by setup_cloudflare.py when a new version is deployed.
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "upload_source_maps": true
+}

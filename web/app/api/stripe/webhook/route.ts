@@ -20,7 +20,8 @@ export async function POST(request: Request) {
   const signature = request.headers.get('stripe-signature') || '';
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(body, signature, secret);
+    // The async check uses Web Crypto, which works on both Node.js and Cloudflare Workers.
+    event = await stripe.webhooks.constructEventAsync(body, signature, secret);
   } catch {
     return new NextResponse('Bad signature.', { status: 400 });
   }

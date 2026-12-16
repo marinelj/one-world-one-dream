@@ -322,7 +322,9 @@ def setup(org_arg=None):
     say('SUPABASE DONE: org %s, project %s, region %s, %s' % (org_slug, ref, p.get('region'), url))
 
 
-def auth_urls(site, extra):
+def auth_urls(site, extra, set_site=True):
+    """Adds site/** (and extra patterns) to the sign-in Redirect URLs. set_site=False keeps the current Site URL,
+    which is where Supabase's emails send people when a link names no allowed address."""
     st = read_json(STATE) or {}
     ref = st.get('project_ref')
     if not ref:
@@ -333,11 +335,15 @@ def auth_urls(site, extra):
     for u in [site + '/**'] + list(extra):
         if u not in allow:
             allow.append(u)
-    sb('PATCH', '/v1/projects/%s/config/auth' % ref, {'site_url': site, 'uri_allow_list': ','.join(allow)})
+    body = {'uri_allow_list': ','.join(allow)}
+    if set_site:
+        body['site_url'] = site
+    sb('PATCH', '/v1/projects/%s/config/auth' % ref, body)
     after = sb('GET', '/v1/projects/%s/config/auth' % ref) or {}
     say('Sign-in Site URL: %s' % after.get('site_url'))
     say('Sign-in Redirect URLs: %s' % after.get('uri_allow_list'))
-    save_state(site_url=site)
+    if set_site:
+        save_state(site_url=site)
 
 
 def main():

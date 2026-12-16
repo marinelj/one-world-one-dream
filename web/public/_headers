@@ -1,0 +1,8 @@
+# Cloudflare static file headers (Workers static assets read this file; it is never served).
+# Same caching as next.config.ts headers(), which only runs when Next itself serves a file.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

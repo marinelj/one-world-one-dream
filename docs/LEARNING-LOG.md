@@ -271,3 +271,19 @@ Vercel, GitHub.
   fold them under one small "Filters" line, and show what is on as small chips with ×, so nothing is hidden. The
   search box to the first result went from 148 px to 46 px.
 - **Proof:** `index.html` (`.fbar`, `.fchip`, `.fpanel`), `js/app.js` (`renderFilterChips`), `web/tests/e2e-places.cjs`.
+
+#### 2026-12-15: Moving the site off Vercel Hobby before selling
+- **What happened:** with Stripe sales coming, the site would [run afoul of](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2173-run-afoul-of-policiesguidelines)
+  Vercel Hobby's non-commercial rule (Pro is $20 a month). Claude moved it to Cloudflare Workers Free with the OpenNext
+  adapter (`@opennextjs/cloudflare` 1.21, which supports Next 16's `proxy.ts` only as "experimental"), built from GitHub by
+  Workers Builds. All 5 browser tests (sign-up, globe, dreams, same-dream, places, films, Stripe packs with the fake
+  Stripe) passed on the local Workers runtime (`wrangler dev`) against the local Supabase.
+- **Lesson:** check the plan's terms before the first sale, not after. Two snags only a real Workers run showed:
+  Stripe's sync `constructEvent` needs Node crypto, so the webhook now uses `constructEventAsync` (Web Crypto, works on
+  both); and OpenNext's read-only static page cache is filled by `opennextjs-cloudflare deploy`/`preview`, so a bare
+  `wrangler dev` re-renders static pages and logs "Failed to set to read-only cache". On the free plan
+  [every call has its price](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#217-every-call-has-its-price): 10 ms of CPU per request, so measure it after the first real traffic and
+  [fall back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) Workers Paid ($5 a month) only if requests fail. Cloudflare's free terms also
+  forbid collecting card numbers on a free site, so card entry must stay on Stripe's hosted page.
+- **Proof:** `web/wrangler.jsonc`, `web/open-next.config.ts`, `web/public/_headers`, `web/app/api/stripe/webhook/route.ts`,
+  `scripts/site-setup/setup_cloudflare.py`, `docs/OWNER-STEPS.md` part K.

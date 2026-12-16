@@ -81,15 +81,16 @@ def find_endpoints(url):
         after = page['data'][-1]['id']
 
 
-def ensure_webhook(url, mode):
-    saved = read_json(STATE, {}) or {}
+def ensure_webhook(url, mode, state_path=STATE, secret_path=SECRET_FILE):
+    """One webhook per site address. Each has its own signing secret, saved in secret_path."""
+    saved = read_json(state_path, {}) or {}
     hooks = find_endpoints(url)
     mine = [e for e in hooks if (e.get('metadata') or {}).get('onedream') == 'dream-packs']
     others = [e for e in hooks if e not in mine]
     if others:
         raise SystemExit('STOP: Stripe already has a webhook to %s that this script did not make (%s). Delete it in '
                          'Stripe (Workbench > Webhooks), then run this again.' % (url, ', '.join(e['id'] for e in others)))
-    have_secret = os.path.exists(SECRET_FILE) and saved.get('mode') == mode
+    have_secret = os.path.exists(secret_path) and saved.get('mode') == mode
     for e in mine:
         if have_secret and e['id'] == saved.get('endpoint_id'):
             if sorted(e.get('enabled_events') or []) != sorted(EVENTS) or e.get('status') != 'enabled':
@@ -107,8 +108,8 @@ def ensure_webhook(url, mode):
     secret = e.get('secret') or ''
     if not secret.startswith('whsec_'):
         raise SystemExit('STOP: Stripe made webhook %s but gave no signing secret.' % e.get('id'))
-    write_private(SECRET_FILE, secret + '\n')
-    say('Webhook %s made: %s, 5 events. Signing secret saved to %s.' % (e['id'], url, SECRET_FILE))
+    write_private(secret_path, secret + '\n')
+    say('Webhook %s made: %s, 5 events. Signing secret saved to %s.' % (e['id'], url, secret_path))
     return e['id'], True
 
 

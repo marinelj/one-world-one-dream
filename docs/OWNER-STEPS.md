@@ -1,9 +1,10 @@
-# Your steps: what only you can do (2026-12-13, updated 14 Dec: B and C done, step 8 done, H and I added; 15 Dec: part J, Stripe)
+# Your steps: what only you can do (2026-12-13, updated 15 Dec: new part K: move the site to Cloudflare; part J is Stripe; parts H and I are Google and Apple sign-in)
 
 Claude and Antigravity can't make accounts, type your passwords, hold your keys or pay. These steps are yours.
 Do them in this order. Steps 1 to 14 and 19 to 25 are free. Money starts at step 17 (dream films, your "yes")
 and step 26 (Apple sign-in, 99 USD a year, later).
 Part J (selling dream packs with Stripe) is free in test mode; real payments need step 43, your "yes".
+Part K moves the website from Vercel to Cloudflare (free plan, selling allowed). Vercel stays live until Cloudflare is checked.
 Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac Studio.
 
 ## A. Keys (10 minutes)
@@ -117,7 +118,8 @@ filing is needed, because Vercel's servers are outside mainland China.
   for parent consent.
 - **Privacy policy:** making a film sends the dream text to Alibaba Cloud (Qwen4-Max, HappyWan) and Google (Gemini).
   Claude can draft the policy; you approve it.
-- **Paid plans at launch:** Vercel Hobby is for non-commercial use only, so selling packs needs Vercel Pro ($20 a month).
+- **Paid plans at launch:** Vercel Hobby is for non-commercial use only, so the site moves to Cloudflare Workers Free
+  (part K, $0). If its 10 ms of CPU per request is too tight, Workers Paid is $5 a month (your yes first).
   Free Supabase projects pause after a week without use; Supabase Pro is $25 a month.
 - Still open from before: Beijing vs Singapore video region, Inngest vs Temporal (not needed yet: the film worker does
   the job for the pilot).
@@ -261,12 +263,53 @@ Going live (real money, later, needs your "yes"):
     so this may be done; check that Settings > Business shows the company or person you want to sell as. Options: a US company through Stripe Atlas (stripe.com/atlas: $500 once, then $100 a year for the
     registered agent plus Delaware's yearly tax), or a Hong Kong / Singapore company with a bank account there.
     Ask an accountant about tax on sales to China (VAT on digital services).
-43. **Your yes to real payments:** upgrade Vercel to Pro ($20 a month; Hobby is for non-commercial use). In Stripe,
+43. **Your yes to real payments:** the site must run on Cloudflare first (part K; Vercel Hobby is for non-commercial use). In Stripe,
     turn on Alipay and WeChat Pay (Settings > **Payment methods**; cards, including UnionPay, are on already). Then
     save the live secret key (`sk_live_...`, test mode **off**) on the Air the same way as step 35, and tell Claude
-    "go live": Claude runs `setup_stripe.py --live` (a live webhook with its own secret, both values replaced in Vercel;
-    it also takes back the unspent dreams from test purchases, which then show as refunded) and redeploys. Packs can be
+    "go live": Claude runs `setup_cloudflare.py --live` (a live webhook with its own secret, both values replaced in the
+    Cloudflare Worker; it also takes back the unspent dreams from test purchases, which then show as refunded) and rebuilds. Packs can be
     bought only while `films_open` is true.
 44. **Refunds:** refund in Stripe (Payments > the payment > Refund). A full refund takes back that pack's dreams that are
     not used yet; a part refund leaves the dreams alone.
 
+## K. Move the website to Cloudflare (free, selling allowed, 15 minutes for you)
+
+Why: Vercel Hobby is for non-commercial use only, and the site sells dream packs. Cloudflare Workers Free has no such
+rule and costs $0 (100,000 page requests a day; the game's files are free and don't count). Cloudflare builds the site
+from GitHub on every merge to `main`, like Vercel does now. **Vercel stays live until the Cloudflare site is checked.**
+Card numbers are typed only on Stripe's own payment page, never on our site (Cloudflare's free terms forbid collecting
+card numbers on a free site); keep it that way.
+
+45. **Make a Cloudflare account (free, no card).** https://dash.cloudflare.com/sign-up > email + password > click the
+    link in the email. If it offers a paid plan, skip it.
+46. **Connect GitHub and make the Worker.** In the dashboard: **Workers & Pages** > **Create application** > **GitHub**
+    (sign in to GitHub if asked) > install the Cloudflare app on `marinelj` with **Only select repositories** =
+    `one-world-one-dream` > pick that repo. On the "Configure your project" page type (names can differ a little):
+    - Project / Worker name: `onedream` (exactly this)
+    - Build command: `npx opennextjs-cloudflare build`
+    - Deploy command: `npx opennextjs-cloudflare deploy`
+    - Advanced settings > Path (root directory): `web`
+
+    Press **Save and Deploy** (or **Deploy**). If it asks for a `workers.dev` subdomain, pick a short one (your site becomes
+    `https://onedream.<that>.workers.dev`). The first build makes a site without sign-in; step 48 adds the keys.
+47. **Make an API token and save it on the Air.** Cloudflare > top right person icon > **My Profile** > **API Tokens** >
+    **Create Token** > **Create Custom Token** > Get started. Name: `onedream-setup`. Permissions, 3 rows, each
+    **Account**: `Workers Scripts` = Edit, `Workers Builds Configuration` = Edit, `Account Analytics` = Read. Account
+    Resources: Include > your account. **Continue to summary** > **Create Token** > **Copy**. On the Air, in Terminal:
+
+    ```bash
+    (umask 077; pbpaste > ~/.config/onedream/cloudflare-token)
+    ```
+
+    Never paste it into a chat. Then tell Claude "cloudflare saved".
+48. Claude (from the Air): `python3 setup_cloudflare.py --check`, then `python3 setup_cloudflare.py`. It sets the 2
+    public build values and the 3 secret keys on the Worker, makes a Stripe **test** webhook for the Cloudflare address,
+    lets sign-in links come back to it, builds `main`, and checks the pages. Nothing paid.
+49. **Try the Cloudflare site:** sign in, open the globe and a dream, then `/buy` > Buy 5 dreams > card
+    `4242 4242 4242 4242`. Tell Claude; Claude checks the order, the webhook and the CPU time per request.
+50. **Switch (your yes):** Claude runs `setup_cloudflare.py --make-main` (sign-in emails then link to Cloudflare) and
+    deletes the Vercel Stripe webhook. If Google sign-in is on, add the Cloudflare address to the Google client's
+    Authorized JavaScript origins (part H). Your own domain (part D) is then added in Cloudflare instead of Vercel:
+    Worker `onedream` > Settings > **Domains & Routes** > Add > Custom domain.
+51. **After a week on Cloudflare:** delete the Vercel project (vercel.com > `onedream` > Settings > Advanced > Delete)
+    and its token (Account Settings > Tokens). Later, delete the Cloudflare token too if no more setup is planned.
