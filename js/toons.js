@@ -105,7 +105,7 @@
   }
 
   // ---- Pip the dream moth: the guide (a Blender render in assets/ui/pip.png) ----
-  const PIP_SRC = 'assets/ui/pip.png';
+  const PIP_SRC = 'assets/ui/pip.png?v=2';
   function pip(size) { const w = Math.round(size * 1.35), h = Math.round(w / 1.68); return `<img class="pip" src="${PIP_SRC}" width="${w}" height="${h}" alt="">`; }
 
   // ---- Snoozy the Moon: the old host, still drawn in night scenes ----
