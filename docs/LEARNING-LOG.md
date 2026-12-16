@@ -191,6 +191,19 @@ Vercel, GitHub.
   `art_lines` and rule 9c in `dreamclip/auto/pipeline.py`, `docs/film-choices-prompt-diffs.md`,
   `supabase/migrations/20261214190000_film_choices.sql`, tests in `dreamclip/auto/test_pipeline.py` and `web/tests/`.
 
+#### 2026-12-14: "Continue with Google / Apple" that never shows a broken button
+- **What happened:** the owner asked for Apple and Google sign-in. Both buttons went onto `/login`, but each one shows
+  only after its provider is switched on in Supabase. The owner chose Google first; Apple waits for the 99 USD a
+  year Apple Developer Program.
+- **Lesson:** ask Supabase's public `/auth/v1/settings` which providers are on before drawing a button: a button for a
+  provider that is still off sends people to a bare JSON error page. Google sign-in is blocked in mainland China, so
+  for Chinese dreamers it is an extra, never the only way in (Apple works there). Apple's web secret is a token you
+  sign yourself with the `.p8` key, and Apple accepts it for at most 6 months, so the owner needs a tool and a
+  calendar reminder. To test the whole round trip offline, a 30-line pretend provider (Supabase Auth's "keycloak"
+  type) stands in for Google. A Playwright route can't catch a redirect, so wait for the request instead.
+- **Proof:** `web/lib/auth-providers.ts`, `web/tests/e2e-social.cjs`, `web/tests/local-supabase/fake-idp.mjs`,
+  `scripts/site-setup/apple_secret.py`, `docs/OWNER-STEPS.md` sections H and I.
+
 #### 2026-12-15: Remember choices in the database, and split "about you" from "about the dream"
 - **What happened:** the owner asked that the film card quietly start from the choices they made before, loaded from
   the database. Each change is now saved at once (half a second later, no message), and the whole set when a film is
@@ -246,3 +259,44 @@ Vercel, GitHub.
   films being closed, and take the unspent test dreams back when going live.
 - **Proof:** `scripts/site-setup/setup_stripe.py` (state saved after the webhook, Vercel 403 STOP, `--live` takes back
   test dreams), `web/app/api/checkout/route.ts`, `web/tests/e2e-packs.cjs` step 9b.
+
+#### 2026-12-15: "Too big" meant the whole block above the list, not only the control I had just built
+- **What happened:** the owner said the sort widget pulled focus from the recommend list, and PR #14 shrank the sort
+  line on the Same Dream tab. A few hours later they sent a picture of the Discover tab: the region, language and tone
+  boxes, "Recurring only", "More filters" and a sentence about the region still stood between the search box and the
+  dreams (148 px), and asked if I had changed this at all. I had not.
+- **Lesson:** when someone says a control pulls focus, look at every control above every list, not only the one just
+  built, and send a picture of each screen you changed. Boxes above a list
+  [bury the lead](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1170-bury-the-lead-or-bury-the-lede--bury-an-exception):
+  fold them under one small "Filters" line, and show what is on as small chips with ×, so nothing is hidden. The
+  search box to the first result went from 148 px to 46 px.
+- **Proof:** `index.html` (`.fbar`, `.fchip`, `.fpanel`), `js/app.js` (`renderFilterChips`), `web/tests/e2e-places.cjs`.
+
+#### 2026-12-15: Moving the site off Vercel Hobby before selling
+- **What happened:** with Stripe sales coming, the site would [run afoul of](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2173-run-afoul-of-policiesguidelines)
+  Vercel Hobby's non-commercial rule (Pro is $20 a month). Claude moved it to Cloudflare Workers Free with the OpenNext
+  adapter (`@opennextjs/cloudflare` 1.21, which supports Next 16's `proxy.ts` only as "experimental"), built from GitHub by
+  Workers Builds. All 5 browser tests (sign-up, globe, dreams, same-dream, places, films, Stripe packs with the fake
+  Stripe) passed on the local Workers runtime (`wrangler dev`) against the local Supabase.
+- **Lesson:** check the plan's terms before the first sale, not after. Two snags only a real Workers run showed:
+  Stripe's sync `constructEvent` needs Node crypto, so the webhook now uses `constructEventAsync` (Web Crypto, works on
+  both); and OpenNext's read-only static page cache is filled by `opennextjs-cloudflare deploy`/`preview`, so a bare
+  `wrangler dev` re-renders static pages and logs "Failed to set to read-only cache". On the free plan
+  [every call has its price](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#217-every-call-has-its-price): 10 ms of CPU per request, so measure it after the first real traffic and
+  [fall back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) Workers Paid ($5 a month) only if requests fail. Cloudflare's free terms also
+  forbid collecting card numbers on a free site, so card entry must stay on Stripe's hosted page.
+- **Proof:** `web/wrangler.jsonc`, `web/open-next.config.ts`, `web/public/_headers`, `web/app/api/stripe/webhook/route.ts`,
+  `scripts/site-setup/setup_cloudflare.py`, `docs/OWNER-STEPS.md` part K.
+
+#### 2026-12-16: A handoff merge is a deploy now
+- **What happened:** the owner asked to commit all work and hand the project to Antigravity again. Since the last
+  handoff (12 Dec), Vercel was linked to GitHub, so bringing the 3 open PRs (#11, #18, #19) into `main` also deploys the
+  live site. PRs #11 and #19 had each passed alone, but together they
+  [clash](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4288-clash)ed in `docs/OWNER-STEPS.md` and
+  this log. The repo is public, so the 38 screenshots and outputs from the project folder were looked at for private
+  data before they were added.
+- **Lesson:** before a handoff merge, test the merged result as one (typecheck, unit tests, `next build`, the Cloudflare
+  build, a browser test), and tell the next agent in the first lines of `HANDOFF.md` that a merge is a deploy, so they
+  check the live site after each one. Squash-merged branches still show in `git branch -r --no-merged`; a merge with
+  `-s ours` records them without changing any file.
+- **Proof:** `HANDOFF.md` rule 3 and section 8 step 1; the "Record squash-merged branches" merge commit.

@@ -11,3 +11,7 @@ next-env.d.ts
 public/js/
 public/data/
 public/assets/
+# Cloudflare (OpenNext + Wrangler) build output and local secrets
+.open-next/
+.wrangler/
+.dev.vars*

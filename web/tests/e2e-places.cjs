@@ -30,23 +30,42 @@ const ok = (c, m) => { if (c) console.log(' ok', m); else fail(m); };
     const region = () => page.$eval('#fRegion', s => s.value);
     const typeQ = async t => { await page.fill('#q', t); await page.waitForTimeout(500); };
 
-    // 1. Search: the place sets the region; a note says why and offers "Search everywhere".
+    // 1. Search: the place sets the region; its chip says why, and × on it searches everywhere.
     await typeQ('my teeth fell out in Kyoto');
     ok(await region() === 'East Asia', 'Kyoto in the search sets East Asia');
-    ok((await page.textContent('#discoverOut')).includes('because you wrote “Kyoto”'), 'the note names the word it read');
+    ok((await page.textContent('#fChips')).includes('East Asia · from “Kyoto”'), 'the region chip names the word it read');
+    ok((await page.getAttribute('#fChips .fchip', 'title')).includes('because you wrote “Kyoto”'), 'and its tooltip says why');
     await page.locator('#v-discover').screenshot({ path: path.join(SHOTS, 'places-search.png') });
-    await page.click('#regionAll'); await page.waitForTimeout(300);
-    ok(await region() === '', '"Search everywhere" clears it');
+    await page.click('#fChips [data-unfilter="fRegion"]'); await page.waitForTimeout(400);
+    ok(await region() === '', '× on the chip clears it (search everywhere)');
     await typeQ('my teeth fell out in Kyoto at night');
     ok(await region() === '', 'and it stays cleared for the same place');
     await typeQ('lost in Paris');
     ok(await region() === 'Europe', 'a new place sets its region again');
     await typeQ('lost in a dark forest');
     ok(await region() === '', 'no place: back to all regions');
+    // The filters stay folded under one small "Filters" line; a region read from the words shows as a chip.
+    ok(await page.$eval('#fPanel', p => p.hidden), 'the filter boxes start folded');
+    ok(await page.textContent('#fToggle') === 'Filters', 'no filter on: the line just says Filters');
+    await typeQ('lost in Paris');
+    ok((await page.textContent('#fChips')).includes('Europe') && await page.textContent('#fToggle') === 'Filters · 1', 'the region shows as a chip: ' + await page.textContent('#fChips'));
+    await page.click('#fChips [data-unfilter="fRegion"]'); await page.waitForTimeout(400);
+    ok(await region() === '' && await page.textContent('#fChips') === '', '× on the chip removes the region');
+    await typeQ('lost in Paris ');
+    ok(await region() === '', 'and it stays removed for the same place');
+    await typeQ('lost in a dark forest');
+    await page.click('#fToggle');
+    ok(!(await page.$eval('#fPanel', p => p.hidden)), 'Filters opens the boxes');
     await page.selectOption('#fRegion', 'Oceania');
     await typeQ('我在东京迷路了');
     ok(await region() === 'Oceania', 'a region picked by hand wins');
-    await page.selectOption('#fRegion', ''); await typeQ('我在东京迷路了 ');
+    await page.check('#fRec'); await page.waitForTimeout(400);
+    ok((await page.textContent('#fChips')).includes('Recurring') && await page.textContent('#fToggle') === 'Filters · 2', 'two filters, two chips');
+    await page.click('#fClear'); await page.waitForTimeout(400);
+    ok(await region() === '' && !(await page.isChecked('#fRec')) && await page.textContent('#fToggle') === 'Filters', 'Clear filters clears them all');
+    await typeQ('我在东京迷路了 ');
+    ok(await region() === '', 'and the place in the words stays set aside');
+    await typeQ(''); await typeQ('我在东京迷路了');
     ok(await region() === 'East Asia', 'Chinese text: 东京 sets East Asia');
     await typeQ('I ate turkey with my family');
     ok(await region() === '', '"turkey" in small letters is not a place');

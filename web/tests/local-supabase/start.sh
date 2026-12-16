@@ -17,6 +17,7 @@ STORAGE_IMAGE=supabase/storage-api:v1.98.7
 if [ "${1:-}" = "stop" ]; then
   docker rm -f od-db od-auth od-rest od-storage >/dev/null 2>&1 || true
   pkill -f "$HERE/gateway.mjs" || true
+  pkill -f "$HERE/fake-idp.mjs" || true
   exit 0
 fi
 
@@ -30,13 +31,25 @@ for i in $(seq 1 60); do psql -h 127.0.0.1 -p 54322 -U supabase_admin -d postgre
 sleep 3
 psql -h 127.0.0.1 -p 54322 -U supabase_admin -d postgres -q -c "alter user authenticator with password 'postgres'; alter user supabase_auth_admin with password 'postgres'; alter user postgres with password 'postgres'; alter user supabase_storage_admin with password 'postgres';"
 
-docker run -d --name od-auth --network od-net -p 9999:9999 \
+# Behind a network that adds its own TLS certificate (a company proxy), Auth can't reach accounts.google.com to set up
+# the Google button: give that certificate as EXTRA_CA=/path/to/ca.pem.
+CA_ARGS=()
+if [ -n "${EXTRA_CA:-}" ]; then CA_ARGS=(-v "$EXTRA_CA:/etc/ssl/extra-ca.pem:ro" -e SSL_CERT_FILE=/etc/ssl/extra-ca.pem); fi
+docker run -d --name od-auth --network od-net -p 9999:9999 ${CA_ARGS[@]+"${CA_ARGS[@]}"} \
   -e GOTRUE_API_HOST=0.0.0.0 -e GOTRUE_API_PORT=9999 -e API_EXTERNAL_URL=http://127.0.0.1:54321/auth/v1 \
   -e GOTRUE_DB_DRIVER=postgres -e GOTRUE_DB_DATABASE_URL="postgres://supabase_auth_admin:postgres@od-db:5432/postgres" \
   -e GOTRUE_SITE_URL=http://localhost:3000 -e GOTRUE_URI_ALLOW_LIST="http://localhost:3000/**" \
   -e GOTRUE_JWT_ADMIN_ROLES=service_role -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
   -e GOTRUE_JWT_EXP=3600 -e GOTRUE_JWT_SECRET=$JWT_SECRET \
   -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_MAILER_AUTOCONFIRM=true -e GOTRUE_SMTP_ADMIN_EMAIL=admin@example.com \
+  -e GOTRUE_EXTERNAL_GOOGLE_ENABLED=true -e GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID=local-test-google -e GOTRUE_EXTERNAL_GOOGLE_SECRET=x \
+  -e GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI=http://127.0.0.1:54321/auth/v1/callback \
+  -e GOTRUE_EXTERNAL_APPLE_ENABLED=true -e GOTRUE_EXTERNAL_APPLE_CLIENT_ID=local.test.apple -e GOTRUE_EXTERNAL_APPLE_SECRET=x \
+  -e GOTRUE_EXTERNAL_APPLE_REDIRECT_URI=http://127.0.0.1:54321/auth/v1/callback \
+  -e GOTRUE_EXTERNAL_KEYCLOAK_ENABLED=true -e GOTRUE_EXTERNAL_KEYCLOAK_CLIENT_ID=local-test -e GOTRUE_EXTERNAL_KEYCLOAK_SECRET=x \
+  -e GOTRUE_EXTERNAL_KEYCLOAK_URL=http://host.docker.internal:54400/realms/test \
+  -e GOTRUE_EXTERNAL_KEYCLOAK_REDIRECT_URI=http://127.0.0.1:54321/auth/v1/callback \
+  --add-host host.docker.internal:host-gateway \
   "$AUTH_IMAGE" >/dev/null
 for i in $(seq 1 60); do curl -sf http://127.0.0.1:9999/health >/dev/null && break; sleep 1; done
 # Auth makes its own tables (auth.users) on start; the app's tables come after.
@@ -65,6 +78,10 @@ docker run -d --name od-rest --network od-net -p 3001:3000 \
 
 pkill -f "$HERE/gateway.mjs" || true
 nohup node "$HERE/gateway.mjs" >/tmp/onedream-gateway.log 2>&1 &
+# Pretend Google/Apple for tests/e2e-social.cjs (Google and Apple above have fake client ids: their buttons show,
+# but only the first hop to accounts.google.com / appleid.apple.com can be checked offline).
+pkill -f "$HERE/fake-idp.mjs" || true
+nohup node "$HERE/fake-idp.mjs" >/tmp/onedream-fake-idp.log 2>&1 &
 for i in $(seq 1 30); do curl -sf http://127.0.0.1:54321/rest/v1/ >/dev/null 2>&1 && break; sleep 1; done
 
 JWT_SECRET=$JWT_SECRET node "$HERE/keys.mjs" > /tmp/onedream-local.env

@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { socialProviders } from '@/lib/auth-providers';
 import { hasSupabase, secretKey, SUPABASE_URL } from '@/lib/env';
 import { stripeMode, webhookSecret } from '@/lib/stripe';
 import { createClient } from '@/lib/supabase/server';
@@ -52,6 +53,19 @@ export default async function SetupPage() {
     title: 'Sign-in links come back to this address',
     detail: <>In Supabase, open Authentication, then URL Configuration. Set Site URL to <code>{origin}</code> and add <code>{origin}/**</code> to Redirect URLs. This page cannot check it for you.</>
   });
+
+  // Optional: "Continue with Google / Apple" on /login. Each button shows by itself once switched on in Supabase.
+  if (hasSupabase) {
+    const social = await socialProviders();
+    checks.push(
+      social.google
+        ? { state: 'yes', title: 'Sign in with Google is on', detail: 'The Google button shows on the sign-in page.' }
+        : { state: 'wait', title: 'Sign in with Google is off (optional)', detail: <>Follow section H of <code>docs/OWNER-STEPS.md</code>: make a Google sign-in client, then switch Google on in Supabase, Authentication, Sign In / Providers.</> },
+      social.apple
+        ? { state: 'yes', title: 'Sign in with Apple is on', detail: 'The Apple button shows on the sign-in page. Its secret ends after 6 months: make a new one before then.' }
+        : { state: 'wait', title: 'Sign in with Apple is off (optional)', detail: <>Needs the Apple Developer Program (99 USD a year). Steps: section I of <code>docs/OWNER-STEPS.md</code>.</> }
+    );
+  }
 
   checks.push(
     signedIn
