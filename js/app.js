@@ -526,13 +526,19 @@
   }
 
   // ---------- Composer ----------
-  const comp = { tone: '', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
+  const SHARE_STYLES = [
+    { id: 'candlelit_magic', name: 'Candlelit Magic', hint: 'Warm stone halls, floating candles, swirling cloaks and old spellbooks.', tone: 'dusk' },
+    { id: 'mind_bending', name: 'Folding City', hint: 'A sharp, real-looking city where streets fold and gravity shifts.', tone: 'uncanny' },
+    { id: 'watercolor_anime', name: 'Watercolor Anime', hint: 'Soft painted skies, gentle colours, hand-drawn 2D animation.', tone: 'sunny' },
+    { id: 'painted_fantasy', name: 'Painted Fantasy', hint: 'A bright hand-painted world: green hills, old ruins, warm sunlight.', tone: 'sunny' }
+  ];
+  const comp = { style: '', tone: '', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
   function chips(el, items, key, labelOf, single) {
     $(el).innerHTML = items.map(x => { const id = typeof x === 'string' ? x : x.id; const on = single ? comp[key] === id : comp[key].has(id); return `<button type="button" class="chip${key === 'symbols' ? ' sym' : ''}" aria-pressed="${on}" data-k="${key}" data-id="${esc(id)}">${esc(labelOf ? labelOf(x) : x)}</button>`; }).join('');
   }
   function renderComposer() {
-    chips('#cTone', TONES, 'tone', k => k.name, true);
-    document.querySelectorAll('#cTone .chip').forEach(b => { b.classList.add('tag'); b.title = TONES.find(k => k.id === b.dataset.id).hint; });
+    chips('#cTone', SHARE_STYLES, 'style', k => k.name, true);
+    document.querySelectorAll('#cTone .chip').forEach(b => { b.classList.add('tag'); b.title = SHARE_STYLES.find(k => k.id === b.dataset.id).hint; });
     chips('#cSym', SYMBOLS, 'symbols', s => s.name);
     document.querySelectorAll('#cSym .chip').forEach(b => b.insertAdjacentHTML('afterbegin', Toons.dreamling(b.dataset.id, 22, { still: true })));
     renderStage();
@@ -541,8 +547,8 @@
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
-  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = onSite() && !acct() ? 'You post with an anonymous dream name, never your email.' : `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const tone = comp.tone || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
-    document.querySelectorAll('#cTone .chip').forEach(b => { const auto = !comp.tone && b.dataset.id === tone; b.classList.toggle('auto', auto); b.title = auto ? 'Picked for you from your feelings. Tap a tone to choose it yourself.' : TONES.find(k => k.id === b.dataset.id).hint; });
+  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = onSite() && !acct() ? 'You post with an anonymous dream name, never your email.' : `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const pickedStyle = SHARE_STYLES.find(k => k.id === comp.style); const tone = comp.tone || (pickedStyle ? pickedStyle.tone : '') || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
+    document.querySelectorAll('#cTone .chip').forEach(b => { const on = comp.style === b.dataset.id; b.setAttribute('aria-pressed', on); b.classList.remove('auto'); b.title = SHARE_STYLES.find(k => k.id === b.dataset.id).hint; });
     const text = $('#cText').value.trim();
     let spec;
     if (text) spec = walkSpec({ tone, symbols: [...comp.symbols] }, text);
@@ -560,7 +566,7 @@
   $('#cText').addEventListener('input', () => { clearTimeout(capTimer); capTimer = setTimeout(() => { renderStage(); scheduleScript(); autoCity(); }, 900); });
   $('#v-share').addEventListener('click', e => {
     const c = e.target.closest('[data-k]');
-    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
+    if (c) { const k = c.dataset.k, id = c.dataset.id; if (k === 'style') { comp.style = comp.style === id ? '' : id; const st = SHARE_STYLES.find(x => x.id === comp.style); comp.tone = st ? st.tone : ''; try { localStorage.setItem(LS_FILM, JSON.stringify(Object.assign(filmPick(), { style: comp.style || 'auto' }))); } catch (err) {} renderComposer(); return; } if (k === 'tone') comp.tone = comp.tone === id ? '' : id; else if (k === 'weather') comp.weather = comp.weather === id ? null : id; else comp[k].has(id) ? comp[k].delete(id) : comp[k].add(id); if (k === 'tone') { renderComposer(); return; } else c.setAttribute('aria-pressed', k === 'weather' ? comp.weather === id : comp[k].has(id)); if (k === 'weather') chips('#cWeather', WEATHER, 'weather', null, true); if (k === 'symbols') renderComposer(); else renderStage(); }
     if (e.target.id === 'editProf') { e.preventDefault(); show('me'); return; }
     if (e.target.id === 'askClaude' || e.target.id === 'reClaude') { const text = $('#cText').value.trim(); if (e.target.id === 'reClaude') scriptCache.delete(text); claudeErr = ''; buildScript(text).then(() => { if ($('#cText').value.trim() === text) renderStage(); }); renderStage(); return; }
     const sw = e.target.closest('[data-color]'); if (sw) { comp.color = sw.dataset.color; document.querySelectorAll('#cColor .sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === comp.color)); renderStage(); }
