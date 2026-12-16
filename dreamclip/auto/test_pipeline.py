@@ -399,6 +399,26 @@ class Run(unittest.TestCase):
         with self.assertRaises(pipeline.PipelineError):
             pipeline.run("another dream", "same", self.root, 7.8, log=quiet, steps=("director",))
 
+    def test_reference_image_only_used_on_continuous_scenes(self):
+        pipeline.run(DREAM, "refcheck", self.root, 7.8, log=quiet, steps=("director", "stills"))
+        bananas = [b for k, b in Fake.log if k == "banana"]
+        # GOOD_PLAN: clip1.last_still == "still2" (continuous) -> still2 gets still1 ref;
+        # clip2.last_still is None (scene jump) -> still3 gets text only (no cross-scene character bleed).
+        self.assertEqual(len(bananas[0]["input"]), 1)
+        self.assertEqual(len(bananas[1]["input"]), 2)
+        self.assertEqual(len(bananas[2]["input"]), 1)
+        self.assertNotIn("and people as the reference image", bananas[1]["input"][0]["text"])
+        self.assertIn("Only keep a person or place from the reference image if this prompt explicitly describes them",
+                      bananas[1]["input"][0]["text"])
+
+    def test_parse_json_ignores_trailing_text_with_braces(self):
+        obj = pipeline.parse_json('Here is the plan: {"title": "Test", "n": 1} (extra note {ignored})')
+        self.assertEqual(obj, {"title": "Test", "n": 1})
+
+    def test_director_rules_cover_hybrid_spaces_and_visible_staging(self):
+        self.assertIn("4a. Surreal and hybrid spaces:", pipeline.DIRECTOR_SYSTEM)
+        self.assertIn("11a. Stage what matters inside the still:", pipeline.DIRECTOR_SYSTEM)
+
 
 if __name__ == "__main__":
     unittest.main()

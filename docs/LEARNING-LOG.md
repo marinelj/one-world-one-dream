@@ -300,3 +300,12 @@ Vercel, GitHub.
   check the live site after each one. Squash-merged branches still show in `git branch -r --no-merged`; a merge with
   `-s ours` records them without changing any file.
 - **Proof:** `HANDOFF.md` rule 3 and section 8 step 1; the "Record squash-merged branches" merge commit.
+
+#### 2026-12-16: Real dream test (`bus-virus`, 7.81 CNY) caught cross-scene character bleed and under-staged stills
+- **What happened:** ran `dreamclip/auto/make_dream.py` end-to-end on a 3-scene dream (bus -> bedroom whose bottom half is a cloakroom -> railway station with a friend carrying a boat; total 7.81 CNY: director 0.14 + 3 Nano Banana 3 stills 1.67 + 20 s HappyWan 480P 6.00). `still1` and `still3` matched the dream well, but `still2` had two visible defects: (1) the bus couple from `still1` appeared standing in the cloakroom because `run_stills` always attached `still1` and `still_text` told the image model `"Keep the same ... people as the reference image"`, and (2) Qwen4-Max read *"bottom half of the room was a cloakroom"* vertically as low wall pegs in an empty room and omitted both the bed and the strangers walking in to collect their coats. Also, Qwen4-Max attempt 1 failed `parse_json` on trailing text after the JSON (costing 0.04 CNY extra), and `run_director` did not auto-route `sk-sp-` keys to `token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` the way `run_clips` already did.
+- **Lesson:**
+  1. **Never pass a reference image across a scene jump** (`last_still is None`), and never tell an image model unconditionally to keep `"people"` from a reference image — otherwise characters and furniture bleed into unrelated scenes.
+  2. **Stage every essential noun and spatial split inside the starting still:** image-to-video models animate what is visible in frame 1; they rarely invent missing beds, crowds, or hybrid floor plans inside a 6 s clip.
+  3. **Parse LLM JSON with `JSONDecoder.raw_decode`**, not `find("{")..rfind("}")`, so trailing notes never waste a paid retry.
+  4. **Inspect the 3 stills (or director JSON, ~0.10 CNY) before paying 6 CNY for video clips** when debugging prompt quality.
+- **Proof:** `dreamclip/auto/pipeline.py` (rules `4a`, `11a`, `parse_json`, `run_director`, `still_text`, `run_stills`), `dreamclip/auto/test_pipeline.py`.

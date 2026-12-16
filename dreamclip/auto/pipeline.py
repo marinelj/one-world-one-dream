@@ -156,6 +156,7 @@ Storyboard rules
 3a. Chases: when someone or something chases the dreamer, show it the way a person running away sees it: the view looks back over the shoulder at the pursuer behind, then turns ahead to where they run. A still or clip that starts a chase looks back over the shoulder; the pursuer is never in front, facing the camera.
 3b. Felt, not seen: when the dream says the dreamer felt, sensed or knew that someone or something was there, but not that they saw it, keep it at the edge of the view: a dark blur, a shadow or an out-of-focus shape at the side of the frame, never clear and never in the centre. Show it clearly only if the dream says the dreamer saw it.
 4. Dream logic: when the dream changes place or time without explanation, change it on screen the same way. Do not invent a journey between places.
+4a. Surreal and hybrid spaces: when a dream blends two spaces or turns one place into another (for example a bedroom whose far/bottom half is a public cloakroom, or a hallway opening onto an ocean), show BOTH halves clearly in the same wide frame — never drop the lived-in half or misread a floor-plan split ("bottom/back half of the room") as a wall decoration.
 5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
 6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
 7. Sound: ambient sound and effects. Spoken words only when the dream gives them (quote them in the dream's language). No music unless the dream mentions music.
@@ -168,6 +169,7 @@ Storyboard rules
 Still rules (exactly 3 stills, in dream order)
 10. Each still is the first frame of one clip, so pick the 3 moments where the 3 clips begin. Still 1 is the opening picture of the film.
 11. Each still "prompt" stands alone (the image model sees nothing else): a film still in the film's look (photoreal and cinematic unless a film style is given), first-person view at eye height, 16:9, the place, light, palette, lens and every person or object in view with their look and clothes, as in "look" and "world". Say exactly what the dreamer's hands do if they are in view; otherwise say no body is visible. End with: no text, no captions, no logos, no watermark.
+11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, group, furniture piece, object and spatial clue for that clip visibly inside its starting still (for example the bed you were given to stay in plus strangers already stepping into the cloakroom half to collect their coats, not an empty room with a single disembodied arm at the edge). Never leave a still sparse hoping the video model will invent people or rooms later.
 
 Clip rules (exactly 3 clips; clip i starts on still i)
 12. "duration" is a whole number of seconds, at least 3; the 3 durations add up to exactly %(seconds)d. Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
@@ -241,10 +243,19 @@ def slug(s):
 def parse_json(text):
     raw = str(text or "")
     raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M)
-    a, b = raw.find("{"), raw.rfind("}")
-    if a < 0 or b <= a:
-        raise PipelineError("no JSON in the director's answer")
-    return json.loads(raw[a:b + 1])
+    dec = json.JSONDecoder()
+    pos = 0
+    while True:
+        a = raw.find("{", pos)
+        if a < 0:
+            raise PipelineError("no JSON in the director's answer")
+        try:
+            obj, _ = dec.raw_decode(raw, a)
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+        pos = a + 1
 
 
 def r2(x):
@@ -400,6 +411,9 @@ def director_message(dream, place=None, style=None, people=None, choices=None):
 
 def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
+    qwen_url = QWEN_URL
+    if key.startswith("sk-sp-") and "QWEN_BASE_URL" not in os.environ:
+        qwen_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions"
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
     user = director_message(dream, place, style, people, choices)
     in_tokens_guess = (len(system) + len(user)) // 3
@@ -415,11 +429,11 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
     for attempt in (1, 2):
         ledger.check("director (try %d)" % attempt, worst, planned({"stills", "clips"}))
         t0 = time.time()
-        code, text = curl("POST", QWEN_URL, headers, body, timeout=300)
+        code, text = curl("POST", qwen_url, headers, body, timeout=300)
         while code == 400 and fallbacks:
             log("director: HTTP 400 (%s), changing one setting and trying again" % text[:200])
             fallbacks.pop(0)(body)
-            code, text = curl("POST", QWEN_URL, headers, body, timeout=300)
+            code, text = curl("POST", qwen_url, headers, body, timeout=300)
         try:
             resp = json.loads(text)
         except ValueError:
@@ -453,7 +467,8 @@ def still_text(plan, i, with_ref):
     if extra:
         text += "\n\nThe dreamer's choices for this picture (follow them exactly):\n" + "\n".join("- " + x for x in extra)
     if with_ref:
-        text += "\n\nKeep the same visual style, palette, light, film grain and people as the reference image. It is a different moment of the same dream."
+        text += ("\n\nKeep the same visual style, palette, light and film grain as the reference image. "
+                 "Only keep a person or place from the reference image if this prompt explicitly describes them.")
     return text
 
 
@@ -495,21 +510,26 @@ def run_stills(plan, out, ledger, state, save, log=print):
     key = read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     done = state.setdefault("stills_done", {})
-    style_ref = None
+    clips = plan.get("clips") or []
     for i, s in enumerate(plan["stills"]):
         path = os.path.join(out, "stills", s["id"] + ".jpg")
         if s["id"] in done and os.path.isfile(path):
             log("stills: %s already made" % s["id"])
-            if i == 0:
-                style_ref = path
             continue
+        # Only pass the previous still as an image reference when the previous clip flows directly into this still
+        # (last_still == s["id"]). On a dream jump to a new place/cast, passing still1 bleeds old characters/rooms in.
+        ref_path = None
+        if i > 0 and i - 1 < len(clips) and clips[i - 1].get("last_still") == s["id"]:
+            cand = os.path.join(out, "stills", plan["stills"][i - 1]["id"] + ".jpg")
+            if os.path.isfile(cand):
+                ref_path = cand
         left = N_STILLS - i - 1
         worst = BANANA_WORST_USD * FX_CNY_PER_USD
         ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned({"clips"})))
-        text = still_text(plan, i, bool(style_ref))
+        text = still_text(plan, i, bool(ref_path))
         parts = [{"type": "text", "text": text}]
-        if style_ref:
-            parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(style_ref)).decode()})
+        if ref_path:
+            parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(ref_path)).decode()})
         body = {"model": BANANA_MODEL, "input": parts,
                 "response_format": {"type": "image", "aspect_ratio": "16:9", "image_size": "2K"}}
         t0 = time.time()
@@ -539,8 +559,6 @@ def run_stills(plan, out, ledger, state, save, log=print):
         done[s["id"]] = os.path.relpath(path, out)
         save()
         log("stills: %s saved in %ds, about $%.3f" % (s["id"], time.time() - t0, usd))
-        if i == 0:
-            style_ref = path
 
 
 # ---------- step 3: clips ----------
