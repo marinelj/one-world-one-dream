@@ -409,7 +409,7 @@ def director_message(dream, place=None, style=None, people=None, choices=None):
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
 
 
-def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None):
+def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, after=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     qwen_url = QWEN_URL
     if key.startswith("sk-sp-") and "QWEN_BASE_URL" not in os.environ:
@@ -425,9 +425,10 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
     # If the API refuses a setting (HTTP 400, not billed), drop json mode first, then allow a small thinking budget.
     fallbacks = [lambda b: b.pop("response_format", None),
                  lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
+    later = {"stills", "clips"} if after is None else set(after)
     last_err = None
     for attempt in (1, 2):
-        ledger.check("director (try %d)" % attempt, worst, planned({"stills", "clips"}))
+        ledger.check("director (try %d)" % attempt, worst, planned(later))
         t0 = time.time()
         code, text = curl("POST", qwen_url, headers, body, timeout=300)
         while code == 400 and fallbacks:
@@ -506,11 +507,12 @@ def banana_cost_usd(usage):
     return BANANA_IMAGE_USD + tin * BANANA_IN_USD_PER_M / 1e6 + (tthink + ttext) * BANANA_TEXT_OUT_USD_PER_M / 1e6, True
 
 
-def run_stills(plan, out, ledger, state, save, log=print):
+def run_stills(plan, out, ledger, state, save, log=print, after=None):
     key = read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     done = state.setdefault("stills_done", {})
     clips = plan.get("clips") or []
+    later = {"clips"} if after is None else set(after)
     for i, s in enumerate(plan["stills"]):
         path = os.path.join(out, "stills", s["id"] + ".jpg")
         if s["id"] in done and os.path.isfile(path):
@@ -525,7 +527,7 @@ def run_stills(plan, out, ledger, state, save, log=print):
                 ref_path = cand
         left = N_STILLS - i - 1
         worst = BANANA_WORST_USD * FX_CNY_PER_USD
-        ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned({"clips"})))
+        ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned(later)))
         text = still_text(plan, i, bool(ref_path))
         parts = [{"type": "text", "text": text}]
         if ref_path:
@@ -704,7 +706,7 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
         if "director" in steps:
             if "plan" not in state:
                 plan = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people,
-                                    choices=choices)
+                                    choices=choices, after=set(steps) & {"stills", "clips"})
                 state["plan"] = apply_choices(plan, style, people, choices)
                 save()
                 with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
@@ -713,7 +715,7 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
                 log("director: already done")
         plan = state.get("plan")
         if plan and "stills" in steps:
-            run_stills(plan, out, ledger, state, save, log)
+            run_stills(plan, out, ledger, state, save, log, after=set(steps) & {"clips"})
         if plan and "clips" in steps:
             run_clips(plan, out, ledger, state, save, log, retry_failed=retry_failed)
         if plan and "join" in steps and len(state.get("clip_results", {})) == N_STILLS:

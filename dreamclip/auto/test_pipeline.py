@@ -419,6 +419,11 @@ class Run(unittest.TestCase):
         self.assertIn("4a. Surreal and hybrid spaces:", pipeline.DIRECTOR_SYSTEM)
         self.assertIn("11a. Stage what matters inside the still:", pipeline.DIRECTOR_SYSTEM)
 
+    def test_only_director_respects_low_cap(self):
+        st = pipeline.run(DREAM, "dironly", self.root, 0.30, log=quiet, steps=("director",))
+        self.assertEqual(self.kinds(), ["qwen"])
+        self.assertLessEqual(st["total_cny"], 0.30)
+
 
 if __name__ == "__main__":
     unittest.main()
