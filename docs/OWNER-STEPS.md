@@ -1,4 +1,4 @@
-# Your steps: what only you can do (2026-12-13, updated 15 Dec: new part K: move the site to Cloudflare; part J is Stripe; parts H and I are Google and Apple sign-in)
+# Your steps: what only you can do (2026-12-13, updated 15 Dec: new part K: move the site to Cloudflare; part J is Stripe; parts H and I are Google and Apple sign-in; 16 Dec: steps 5a and 36-41 marked done)
 
 Claude and Antigravity can't make accounts, type your passwords, hold your keys or pay. These steps are yours.
 Do them in this order. Steps 1 to 14 and 19 to 25 are free. Money starts at step 17 (dream films, your "yes")
@@ -40,7 +40,7 @@ Claude set it up from your MacBook Air with the access token you saved there
      from the Air (`python3 setup_supabase.py migrate` in a fresh clone of `main`, in `scripts/site-setup/`), or you
      paste the whole file into Supabase > SQL Editor > New query > Run. Until then, the list still sorts, using how
      alike the dreams are.
-5a. **New, before step 17: run the film choices SQL file** (14 Dec 2026: place, tone, voices, recurring, age,
+5a. ✅ Done (15 Dec, 15:53 UTC, Claude ran `migrate` from the Air: same_dream_recs, film_choices and film_picks are in the live database). **Run the film choices SQL file** (14 Dec 2026: place, tone, voices, recurring, age,
     gender, work). Easiest: ask Claude to run `python3 setup_supabase.py migrate` on the Air (it runs this file and
     the one above, each only once). Or by hand: Supabase > **SQL Editor** > **New query**, open
     [`supabase/migrations/20261214190000_film_choices.sql`](../supabase/migrations/20261214190000_film_choices.sql) on
@@ -232,7 +232,7 @@ Test mode (about 10 minutes for you, free). Claude does steps 36 to 40 from your
     pbpaste > ~/.config/onedream/stripe-secret-key && chmod 600 ~/.config/onedream/stripe-secret-key
     ```
     Then copy any other text, so the key doesn't stay in the clipboard. Never paste a secret key into a chat.
-36. **Key into Vercel** (Claude: `python3 setup_stripe.py`). By hand: vercel.com > `onedream` > Settings >
+36. ✅ Done (15 Dec, 17:15 UTC). **Key into Vercel** (Claude: `python3 setup_stripe.py`). By hand: vercel.com > `onedream` > Settings >
     **Environment Variables** > Add `STRIPE_SECRET_KEY` = the `sk_test_...` key, Production and Preview, **Sensitive**.
     If the script says the Vercel token **cannot reach the team** (Vercel answers 403), make a new token:
     vercel.com > Account Settings > **Tokens** > **Create** > Scope = **marine-team** (the team that holds `onedream`) >
@@ -242,14 +242,14 @@ Test mode (about 10 minutes for you, free). Claude does steps 36 to 40 from your
     Payload **Snapshot** > events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
     `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded` > **Webhook endpoint** >
     URL `https://onedream-delta.vercel.app/api/stripe/webhook` > Create > **Reveal** the signing secret (`whsec_...`).
-38. **Webhook secret into Vercel** (Claude: same script). By hand: add `STRIPE_WEBHOOK_SECRET` = the `whsec_...` value,
+38. ✅ Done (15 Dec, 17:15 UTC). **Webhook secret into Vercel** (Claude: same script). By hand: add `STRIPE_WEBHOOK_SECRET` = the `whsec_...` value,
     Sensitive.
-39. **Dream packs in the database** (Claude: `python3 setup_supabase.py migrate`, which runs
+39. ✅ Done (15 Dec, ~16:05 UTC). **Dream packs in the database** (Claude: `python3 setup_supabase.py migrate`, which runs
     `supabase/migrations/20261215160000_dream_packs.sql` once). By hand: Supabase > SQL Editor > New query > paste the
     whole file > Run. Safe to run twice.
-40. **Redeploy** so the site reads the new keys (Claude: `python3 setup_vercel.py`). By hand: Vercel > `onedream` >
+40. ✅ Done (15 Dec, 17:15 UTC). **Redeploy** so the site reads the new keys (Claude: `python3 setup_vercel.py`). By hand: Vercel > `onedream` >
     Deployments > the newest one > ⋯ > **Redeploy**.
-41. **Try it:** open `/setup`: it should say **Stripe is connected in test mode** and **The Stripe webhook secret is set**.
+41. ✅ Done (15 Dec, 17:22 UTC: your test purchase of 5 dreams was checked in the database). **Try it:** open `/setup`: it should say **Stripe is connected in test mode** and **The Stripe webhook secret is set**.
     Then open `/buy`, sign in, press **Buy 5 dreams**, and pay with card `4242 4242 4242 4242`, any future date, any 3
     numbers. You come back to "Thank you! 5 dreams were added". In Stripe, Workbench > Webhooks > your destination >
     Event deliveries should show `200`. Tell Claude, and Claude checks the order in the database.

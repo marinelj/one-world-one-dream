@@ -287,3 +287,16 @@ Vercel, GitHub.
   forbid collecting card numbers on a free site, so card entry must stay on Stripe's hosted page.
 - **Proof:** `web/wrangler.jsonc`, `web/open-next.config.ts`, `web/public/_headers`, `web/app/api/stripe/webhook/route.ts`,
   `scripts/site-setup/setup_cloudflare.py`, `docs/OWNER-STEPS.md` part K.
+
+#### 2026-12-16: A handoff merge is a deploy now
+- **What happened:** the owner asked to commit all work and hand the project to Antigravity again. Since the last
+  handoff (12 Dec), Vercel was linked to GitHub, so bringing the 3 open PRs (#11, #18, #19) into `main` also deploys the
+  live site. PRs #11 and #19 had each passed alone, but together they
+  [clash](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4288-clash)ed in `docs/OWNER-STEPS.md` and
+  this log. The repo is public, so the 38 screenshots and outputs from the project folder were looked at for private
+  data before they were added.
+- **Lesson:** before a handoff merge, test the merged result as one (typecheck, unit tests, `next build`, the Cloudflare
+  build, a browser test), and tell the next agent in the first lines of `HANDOFF.md` that a merge is a deploy, so they
+  check the live site after each one. Squash-merged branches still show in `git branch -r --no-merged`; a merge with
+  `-s ours` records them without changing any file.
+- **Proof:** `HANDOFF.md` rule 3 and section 8 step 1; the "Record squash-merged branches" merge commit.
