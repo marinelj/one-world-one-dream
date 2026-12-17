@@ -74,7 +74,6 @@ const step = s => console.log('STEP', s);
   console.log(' choices start from the dream:', start.join(', '));
   assert.ok(start.every(v => v && v !== 'auto'), 'place and language are filled in from the dream');
   await page.selectOption('#filmVoice', 'zh');
-  await page.check('#filmRecur');
   await page.click('#filmChoices details summary');
   await page.selectOption('#filmAge', '45_54');
   await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'center' }));
@@ -85,7 +84,7 @@ const step = s => console.log('STEP', s);
   await page.evaluate(i => { const b = document.createElement('div'); b.dataset.open = i; document.body.appendChild(b); b.click(); }, id);
   await page.waitForSelector('#filmStyle');
   assert.deepEqual(await page.evaluate(() => [document.querySelector('#filmStyle').value, document.querySelector('#filmPeople').value]), ['painted_fantasy', 'east_asia']);
-  assert.deepEqual(await page.evaluate(() => [document.querySelector('#filmVoice').value, document.querySelector('#filmRecur').checked]), ['zh', true]);
+  assert.equal(await page.evaluate(() => document.querySelector('#filmVoice').value), 'zh');
 
   step('2c the choices are saved quietly: another visit (no device memory) starts from them');
   const openDream = async i => {
@@ -93,8 +92,8 @@ const step = s => console.log('STEP', s);
     await page.waitForSelector('#filmStyle', { timeout: 10000 });
   };
   const cardNow = () => page.evaluate(() => ['#filmStyle', '#filmPeople', '#filmPlace', '#filmVoice', '#filmAge']
-    .map(s => document.querySelector(s).value).concat([document.querySelector('#filmRecur').checked]));
-  const want = { style: 'painted_fantasy', people: 'east_asia', voice: 'zh', recurring: 'recurring', age: '45_54' };
+    .map(s => document.querySelector(s).value));
+  const want = { style: 'painted_fantasy', people: 'east_asia', voice: 'zh', age: '45_54' };
   let saved = null;
   for (let i = 0; i < 40 && !saved; i++) {
     const r = await admin.from('film_picks').select('picks').eq('dream_id', id).maybeSingle();
@@ -110,7 +109,7 @@ const step = s => console.log('STEP', s);
   await openDream(id);
   const back = await cardNow();
   console.log(' after reload:', back.join(', '));
-  assert.deepEqual(back, ['painted_fantasy', 'east_asia', start[0], 'zh', '45_54', true]);
+  assert.deepEqual(back, ['painted_fantasy', 'east_asia', start[0], 'zh', '45_54']);
 
   step('2d a new dream: choices about the dreamer carry over, choices about the dream start from the dream');
   await page.click('.tabs button[data-v=share]');
@@ -126,7 +125,6 @@ const step = s => console.log('STEP', s);
   assert.deepEqual(fresh.slice(0, 2), ['painted_fantasy', 'east_asia'], 'style and faces carry over');
   assert.equal(fresh[4], '45_54', 'your age carries over');
   assert.notEqual(fresh[3], 'zh', 'the voices come from this dream');
-  assert.equal(fresh[5], false, 'not recurring: this dream was dreamt once');
   await openDream(id);
 
   step('3 make the film: 1 credit spent, in line, with the choices');
@@ -143,10 +141,10 @@ const step = s => console.log('STEP', s);
   console.log(' saved:', row.data.style, job.data.people, JSON.stringify(job.data.choices));
   assert.equal(row.data.style, 'painted_fantasy');
   assert.equal(job.data.people, 'east_asia');
-  assert.deepEqual(job.data.choices, { place: start[0], voice: 'zh', recurring: 'recurring', age: '45_54' }, 'the choices, without the auto ones');
+  assert.deepEqual(job.data.choices, { place: start[0], voice: 'zh', age: '45_54' }, 'the choices, without the auto ones');
   const all = await admin.from('film_picks').select('picks').eq('dream_id', id).single();
   console.log(' remembered with the film:', JSON.stringify(all.data.picks));
-  assert.equal(Object.keys(all.data.picks).length, 8, 'the whole set is remembered when the film is made');
+  assert.equal(Object.keys(all.data.picks).length, 7, 'the whole set is remembered when the film is made');
   assert.match(dialogs[0] || '', /Also: [^\n]*中文 \(Chinese\), [^\n]*45/);
   await page.screenshot({ path: SHOTS + '/films-2-in-line.png' });
 
@@ -155,9 +153,9 @@ const step = s => console.log('STEP', s);
   console.log(' worker:', out.trim().split('\n').slice(-2).join(' | '));
   assert.match(out, /style painted_fantasy, people east_asia/);
   const told = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
-  assert.match(told, /Film style: Painted fantasy adventure: /);
+  assert.match(told, /Film style: Stylised hand-painted 3D adventure look: /);
   assert.match(told, /People in the film look like East Asian people/);
-  assert.match(out, /choices age,place,recurring,voice/);
+  assert.match(out, /choices age,place,voice/);
   assert.match(told, /\n- Voices: Every voice in the film is in Chinese/);
   await page.waitForSelector('#filmVid', { timeout: 40000 });
   await page.waitForFunction(() => { const v = document.querySelector('#filmVid'); return v && v.readyState >= 1 && v.duration > 0; }, null, { timeout: 20000 });

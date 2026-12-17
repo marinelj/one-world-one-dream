@@ -115,6 +115,8 @@ Limits per night: at most 10 objects and at most 40 fal calls. If an object fail
 - 2026-12-17 · Antigravity · Added a live-ticking elapsed timer (`#filmTimer`, `⏱ mm:ss` + per-step timer while running) to the in-progress Dream Film card in `js/app.js` (`agy/film-card-timer`).
 - 2026-12-17 · Antigravity · Hardened `run_director` and `curl` in `dreamclip/auto/pipeline.py` against transient `curl 52: Empty reply from server` drops on long dreams: added `--keepalive-time 20` and automatic SSE streaming fallback (`parse_sse_chat`) on transient HTTP `0/502/503/504`, plus regression test in `dreamclip/auto/test_pipeline.py` (`agy/director-stream-retry`).
 - 2026-12-17 · Antigravity · Trimmed `data/film-options.json` `styles` and `SHARE_STYLES` in `js/app.js` to the owner's exact 5 options and exact labels (`梦境自动判断`, `harry potter`, `injection`, `宫崎骏`, `塞尔达`), removing the other 6 styles while keeping internal `director` prompts generic for AI safety (`agy/five-exact-styles`).
+- 2026-12-17 · Antigravity · Overhauled film prompts & retired `recurring` (`agy/fix-director-and-drop-recurring`, $0): removed `recurring` checkbox/loop/ghosts from `js/app.js`, `web/lib/site-bridge.ts`, `data/film-options.json`, and `dreamclip/auto/pipeline.py`; removed `HANDS_LINE` and forced hands/hoodie/headphones/work-props; stopped pasting `place`/`age`/`gender`/`job` verbatim into Nano Banana 3 stills and HappyWan clips; rewrote style prompts to pure cinematography/colour/texture without costume/prop hijacking; added Gate 1 in `normalize()` to strip cross-scene `last_still` bindings on cut/dissolve/morph/fade boundaries; updated `test_pipeline.py` (36 tests), `e2e-films.cjs`, and `films.test.mjs`.
+
 
 
 

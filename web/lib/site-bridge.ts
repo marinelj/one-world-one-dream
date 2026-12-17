@@ -72,7 +72,7 @@ const FILM_COLUMNS_OLD = FILM_COLUMNS.replace(',style,', ',');
 /** Film choices are ids from data/film-options.json: lowercase letters, digits and _. */
 const FILM_OPTION = /^[a-z0-9_]{1,40}$/;
 /** The dreamer's other film choices (film_jobs.choices, supabase/migrations/20261214190000_film_choices.sql). */
-const FILM_CHOICE_KEYS = ['place', 'tone', 'voice', 'recurring', 'age', 'gender', 'job'];
+const FILM_CHOICE_KEYS = ['place', 'tone', 'voice', 'age', 'gender', 'job'];
 /** Keys a dreamer's saved film card choices may have (film_picks, supabase/migrations/20261215140000_film_picks.sql). */
 const FILM_PICK_KEYS = ['style', 'people', ...FILM_CHOICE_KEYS];
 const FILM_BUCKET = 'films';

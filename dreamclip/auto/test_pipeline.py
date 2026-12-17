@@ -280,11 +280,11 @@ class Run(unittest.TestCase):
                           style="painted_fantasy", people="east_asia")
         q = [b for k, b in Fake.log if k == "qwen"][0]
         system, user = q["messages"][0]["content"], q["messages"][1]["content"]
-        self.assertTrue(user.startswith("The dreamer lives in Havana, Cuba.\nFilm style: Painted fantasy adventure:"))
+        self.assertTrue(user.startswith("The dreamer lives in Havana, Cuba.\nFilm style: Stylised hand-painted 3D adventure look:"))
         self.assertIn("\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia.\nDream:", user)
         self.assertIn("9a. Film style", system)
         self.assertIn("never name or copy a film, game, studio, franchise", system)
-        self.assertIn("no stereotypes", system)
+        self.assertIn("No caricature", system)
         self.assertEqual((st["plan"]["style"], st["plan"]["people"]), ("painted_fantasy", "east_asia"))
         self.assertEqual((st["style"], st["people"]), ("painted_fantasy", "east_asia"))
 
@@ -297,9 +297,10 @@ class Run(unittest.TestCase):
         pipeline.run(DREAM, "magic", self.root, 7.8, log=quiet, style="candlelit_magic", people="mixed")
         stills = [b["input"][0]["text"] for k, b in Fake.log if k == "banana"]
         self.assertEqual(len(stills), 3)
-        self.assertTrue(all("Art style of the whole picture: Candlelit magic academy:" in t for t in stills))
+        self.assertTrue(all("Art style of the whole picture: Warm atmospheric fantasy cinema look:" in t for t in stills))
+        self.assertTrue(all("NEVER put people into wizard robes or cloaks" in t for t in stills))
         clips = [b["input"]["prompt"] for k, b in Fake.log if k == "clip"]
-        self.assertTrue(all("Film style (every frame): Candlelit magic academy:" in c for c in clips))
+        self.assertTrue(all("Film style (every frame): Warm atmospheric fantasy cinema look:" in c for c in clips))
 
     def test_unknown_option_is_refused_before_any_call(self):
         for kw in ({"style": "a_famous_game"}, {"people": "martians"}):
@@ -315,9 +316,9 @@ class Run(unittest.TestCase):
         pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="watercolor_anime")
         self.assertEqual(Fake.log[n:], [])  # same choices: continues, nothing paid twice
 
-    # The dreamer's other choices (rule 9c). One full run per choice, with the fake APIs: the request bodies are what
-    # Qwen, Nano Banana 3 and HappyWan would really get.
-    PICKS = {"place": "east_asia", "tone": "sunny", "voice": "fr", "recurring": "recurring", "age": "65_plus",
+    # The dreamer's other choices (rule 9c). Director receives all of them as context, while stills/clips only
+    # receive non-intrusive visual/audio choices (no forced floating hands or building overrides).
+    PICKS = {"place": "east_asia", "tone": "sunny", "voice": "fr", "age": "65_plus",
              "gender": "woman", "job": "farmer"}
 
     def bodies(self):
@@ -326,7 +327,7 @@ class Run(unittest.TestCase):
         clips = [b for k, b in Fake.log if k == "clip"]
         return q, stills, clips
 
-    def test_every_choice_reaches_the_director_every_still_and_every_clip(self):
+    def test_every_choice_reaches_the_director_without_polluting_stills_or_clips(self):
         pipeline.run(DREAM, "base", self.root, 7.8, log=quiet)
         base_q, base_stills, base_clips = self.bodies()
         for key, cid in self.PICKS.items():
@@ -342,10 +343,13 @@ class Run(unittest.TestCase):
                 if still:
                     self.assertIn(still, t, "%s: still %d" % (key, i + 1))
                 else:
-                    self.assertEqual(t, base_stills[i], key + ": voices are sound only, the pictures stay the same")
+                    self.assertEqual(t, base_stills[i], key + ": does not pollute still prompts")
             for i, c in enumerate(clips):
-                self.assertIn(director, c["input"]["prompt"], "%s: clip %d" % (key, i + 1))
-                self.assertNotIn(director, base_clips[i]["input"]["prompt"])
+                if key in pipeline.CLIP_CHOICE_KEYS:
+                    self.assertIn(director, c["input"]["prompt"], "%s: clip %d" % (key, i + 1))
+                    self.assertNotIn(director, base_clips[i]["input"]["prompt"])
+                else:
+                    self.assertNotIn(director, c["input"]["prompt"], key + ": does not hijack clip prompts")
             self.assertEqual(st["choices"], {key: cid})
             self.assertEqual(st["plan"]["choices"], {key: cid})
 
@@ -355,19 +359,42 @@ class Run(unittest.TestCase):
         _, _, clips = self.bodies()
         self.assertTrue(all("Mood (sunny): Bright and warm" in c["input"]["prompt"] for c in clips))
 
-    def test_recurring_dream_loops_back_to_the_opening_picture(self):
-        pipeline.run(DREAM, "loop", self.root, 7.8, log=quiet, choices={"recurring": "recurring"})
+    def test_recurring_is_retired_and_last_clip_never_loops(self):
+        st = pipeline.run(DREAM, "noloop", self.root, 7.8, log=quiet, choices={"recurring": "recurring"})
+        self.assertNotIn("recurring", st["choices"] or {})
         _, _, clips = self.bodies()
         media = clips[2]["input"]["media"]
-        self.assertEqual([m["type"] for m in media], ["first_frame", "last_frame"])
-        self.assertEqual(media[1]["url"], clips[0]["input"]["media"][0]["url"], "the last clip ends on still 1")
-        self.assertIn("ends exactly on the last frame", clips[2]["input"]["prompt"])
+        self.assertEqual([m["type"] for m in media], ["first_frame"])
+        self.assertNotIn("ends exactly on the last frame", clips[2]["input"]["prompt"])
 
-    def test_age_gender_or_job_show_the_hands_in_the_opening_picture(self):
-        pipeline.run(DREAM, "hands", self.root, 7.8, log=quiet, steps=("director", "stills"), choices={"gender": "man"})
+    def test_age_gender_job_and_place_never_force_hands_or_buildings_into_stills(self):
+        pipeline.run(DREAM, "nohands", self.root, 7.8, log=quiet, steps=("director", "stills"),
+                     choices={"age": "35_44", "gender": "man", "job": "tech", "place": "southeast_asia"})
         _, stills, _ = self.bodies()
-        self.assertIn(pipeline.HANDS_LINE, stills[0])
-        self.assertNotIn(pipeline.HANDS_LINE, stills[1] + stills[2])
+        for t in stills:
+            self.assertNotIn("lower edge of the frame", t)
+            self.assertNotIn("hoodie", t)
+            self.assertNotIn("headphones", t)
+            self.assertNotIn("shophouses", t)
+
+    def test_gate1_breaks_last_still_on_scene_jump_transition(self):
+        p = pipeline.normalize(dict(GOOD_PLAN, shots=[
+            {"start": 0, "end": 7, "transition": "opening"},
+            {"start": 7, "end": 13, "transition": "cut"},
+            {"start": 13, "end": 20, "transition": "dissolve"},
+        ], clips=[
+            {"id": "clip1", "first_still": "still1", "last_still": "still2", "duration": 7, "covers_shots": [1],
+             "prompt": "The video starts on this exact frame and it ends exactly on the last frame: walk."},
+            {"id": "clip2", "first_still": "still2", "last_still": "still3", "duration": 6, "covers_shots": [2],
+             "prompt": "The video starts on this exact frame, and it ends exactly on the last frame: shout."},
+            {"id": "clip3", "first_still": "still3", "last_still": "still1", "duration": 7, "covers_shots": [3],
+             "prompt": "The video starts on this exact frame: clean room."},
+        ]))
+        self.assertIsNone(p["clips"][0]["last_still"])
+        self.assertIsNone(p["clips"][1]["last_still"])
+        self.assertIsNone(p["clips"][2]["last_still"])
+        self.assertNotIn("ends exactly on the last frame", p["clips"][0]["prompt"])
+        self.assertNotIn("ends exactly on the last frame", p["clips"][1]["prompt"])
 
     def test_people_now_reach_every_still_and_clip(self):
         pipeline.run(DREAM, "ppl", self.root, 7.8, log=quiet, people="south_asia")
@@ -380,7 +407,7 @@ class Run(unittest.TestCase):
         q, stills, clips = self.bodies()
         self.assertIn("The dreamer's choices (rule 9c)", q)
         self.assertNotIn("job", st["choices"])  # auto is dropped
-        self.assertLessEqual(st["total_cny"], 7.8)  # the loop costs nothing extra
+        self.assertLessEqual(st["total_cny"], 7.8)
         self.assertTrue(pipeline.director_message(DREAM, None, None, None, {}).startswith("Dream:"))
 
     def test_unknown_choice_is_refused_before_any_call(self):

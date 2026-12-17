@@ -1,5 +1,5 @@
 {
-  "about": "Choices a dreamer makes before a dream film is made. One list for the website (js/app.js), the director (dreamclip/auto/pipeline.py) and the film worker. Ids are stored in the database (dream_films.style; film_jobs.people and film_jobs.choices); labels and hints are shown on the site; 'director' is the English text the director model gets, and the pipeline also adds it word for word to every still and clip prompt, so each choice really changes the pictures. An entry may also have 'still': the text for still pictures when it differs from 'director' (empty = not added to stills). 'from' lists the website values (a dream's region, language, tone, age range, gender, job) that pre-select an entry. Styles use generic genre words only: never the name of a film, game, studio or franchise, and never their characters. 'auto' must stay first in every list and adds nothing. To add a choice, add an entry here (lowercase id, letters, digits and _ only); no database change is needed.",
+  "about": "Choices a dreamer makes before a dream film is made. One list for the website (js/app.js), the director (dreamclip/auto/pipeline.py) and the film worker. Dream fidelity always comes first: styles control cinematography, colour and rendering texture only (never costumes or unrelated props); places provide subtle regional context only when the dream leaves the setting unspecified; age/gender/job never force floating hands or unrelated props on screen.",
   "styles": [
     {
       "id": "auto",
@@ -10,26 +10,26 @@
     {
       "id": "candlelit_magic",
       "label": "harry potter",
-      "hint": "Warm stone halls, floating candles, swirling cloaks and old spellbooks.",
-      "director": "Candlelit magic academy: warm, atmospheric live-action fantasy cinema set in ancient stone halls and misty courtyards. Flickering floating candlelight, deep burgundy, brass and parchment tones, soft autumn mist, swirling wool cloaks, gentle practical-magic sparks and drifting dust motes in warm amber shafts of light. Sweeping, storybook camera moves."
+      "hint": "Warm golden-amber fantasy cinema light, rich shadows and storybook camera feel.",
+      "director": "Warm atmospheric fantasy cinema look: rich golden-amber highlights, deep mahogany and twilight-blue shadows, soft 35mm film grain, gentle volumetric light shafts and drifting dust motes, sweeping storybook camera moves. Apply this lighting and colour grade to the dream's own real places, modern everyday clothes and objects — NEVER replace the dream's setting with castles or stone halls, NEVER put people into wizard robes or cloaks, and NEVER add floating candles or props that are not in the dream."
     },
     {
       "id": "mind_bending",
       "label": "injection",
-      "hint": "A sharp, real-looking city where streets fold and gravity shifts.",
-      "director": "Mind-bending sci-fi thriller: photoreal, large-scale cinema look on anamorphic lenses, cool steel-blue shadows with warm amber highlights, crisp modern architecture of glass and concrete. Dream physics made real where the dream allows: streets and buildings fold over, corridors turn, gravity changes direction, time slows almost to a stop, staircases loop back on themselves. Calm, precise camera moves, slow motion at the key moment, a deep low pulse in the sound."
+      "hint": "Crisp anamorphic sci-fi cinema look: cool steel-blue shadows, amber highlights, sharp scale.",
+      "director": "Large-scale psychological sci-fi cinema look: crisp photoreal anamorphic lenses, cool steel-blue shadows with warm amber highlights, sharp architectural scale and clean depth, calm precise camera moves, dramatic slow-motion emphasis at the turning point. Apply this visual look to the dream's own places, clothes and events — only bend architecture or gravity when the dream itself describes impossible space."
     },
     {
       "id": "watercolor_anime",
       "label": "宫崎骏",
       "hint": "Soft painted skies, gentle colours, hand-drawn 2D animation.",
-      "director": "Hand-drawn watercolour anime: traditional 2D cel animation over lush hand-painted watercolour backgrounds. Big soft cumulus clouds, sunlight through leaves, gentle pastel and green palette, clean expressive line art, warm everyday details. Calm, lyrical movement, wind in hair and grass."
+      "director": "Hand-drawn 2D watercolour anime look: expressive clean line art over lush hand-painted gouache and watercolour backgrounds, luminous natural sunlight, soft cumulus clouds, gentle warm palette, lyrical wind in hair and leaves. Keep the dream's own places, clothes and events completely faithful."
     },
     {
       "id": "painted_fantasy",
       "label": "塞尔达",
-      "hint": "A bright hand-painted world: green hills, old ruins, warm sunlight.",
-      "director": "Painted fantasy adventure: a stylised, hand-painted 3D world, like a watercolour and gouache illustration brought to life. Soft cel shading with gentle outlines, simplified shapes and painterly brush texture on every surface. Fresh, saturated palette: grass and leaf greens, wide sky blues, warm golden sunlight, soft lilac shadows. Wide open landscapes, wind moving through grass and trees, drifting motes of light, old mossy stone ruins where the dream allows. People are drawn in the same painted style with natural proportions."
+      "hint": "A bright hand-painted world with painterly brush texture and warm sunlight.",
+      "director": "Stylised hand-painted 3D adventure look: painterly brush textures on every surface, soft cel shading with gentle outlines, fresh sunlit skies, saturated greens and warm golds with soft lilac shadows, lively breeze and drifting light motes. Keep the dream's own places, clothes and events completely faithful."
     }
   ],
   "people": [
@@ -117,91 +117,101 @@
       "id": "europe",
       "label": "Europe",
       "hint": "Streets, homes and light like everyday Europe.",
-      "director": "The dream takes place in Europe: streets, buildings, homes, shops, cars, plants and light like everyday towns and cities from Lisbon to Warsaw and from Stockholm to Athens, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in Europe: streets, buildings, homes, shops, cars, plants and light like everyday towns and cities from Lisbon to Warsaw and from Stockholm to Athens, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Europe"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "latin_america",
       "label": "Latin America",
       "hint": "Colourful houses, markets and plants like everyday Latin America.",
-      "director": "The dream takes place in Latin America: plastered houses in strong colours, tiled roofs, busy markets, buses, tropical and mountain plants, as in towns and cities from Mexico to Brazil and Argentina, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in Latin America: plastered houses in strong colours, tiled roofs, busy markets, buses, tropical and mountain plants, as in towns and cities from Mexico to Brazil and Argentina, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Latin America"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "africa",
       "label": "Africa south of the Sahara",
       "hint": "Streets, markets and red earth roads like everyday Africa.",
-      "director": "The dream takes place in Africa south of the Sahara: everyday streets, homes, markets, minibuses, red earth roads, acacia and mango trees and warm strong light, as in Nairobi, Lagos, Accra, Dar es Salaam or Johannesburg, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in Africa south of the Sahara: everyday streets, homes, markets, minibuses, red earth roads, acacia and mango trees and warm strong light, as in Nairobi, Lagos, Accra, Dar es Salaam or Johannesburg, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Sub-Saharan Africa"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "north_america",
       "label": "North America",
       "hint": "Wide roads, wooden houses and big skies like the USA and Canada.",
-      "director": "The dream takes place in North America: wide roads, wooden houses with porches, apartment blocks, big parking lots, maple and pine trees and big skies, as in towns and cities of the USA and Canada, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in North America: wide roads, wooden houses with porches, apartment blocks, big parking lots, maple and pine trees and big skies, as in towns and cities of the USA and Canada, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "North America"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "middle_east",
       "label": "Middle East and North Africa",
       "hint": "Stone houses, courtyards and desert light.",
-      "director": "The dream takes place in the Middle East or North Africa: sun-warmed stone and plastered buildings, flat roofs, courtyards, arches, palm trees and bright desert light, as in Cairo, Amman, Casablanca, Baghdad or Riyadh, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in the Middle East or North Africa: sun-warmed stone and plastered buildings, flat roofs, courtyards, arches, palm trees and bright desert light, as in Cairo, Amman, Casablanca, Baghdad or Riyadh, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Middle East & North Africa"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "east_asia",
       "label": "East Asia",
       "hint": "Busy streets, tiled roofs and apartment towers like East Asia.",
-      "director": "The dream takes place in East Asia: dense streets with apartment towers, small shops, tiled roofs, scooters, bicycles, ginkgo and pine trees, as in Beijing, Shanghai, Tokyo, Seoul or Ulaanbaatar, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in East Asia: dense streets with apartment towers, small shops, tiled roofs, scooters, bicycles, ginkgo and pine trees, as in Beijing, Shanghai, Tokyo, Seoul or Ulaanbaatar, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "East Asia"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "south_asia",
       "label": "South Asia",
       "hint": "Busy lanes, painted shopfronts and monsoon light.",
-      "director": "The dream takes place in South Asia: busy lanes, painted shopfronts, auto-rickshaws, small temples, banyan and neem trees and warm hazy monsoon light, as in Delhi, Mumbai, Dhaka, Karachi or Kathmandu, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in South Asia: busy lanes, painted shopfronts, auto-rickshaws, small temples, banyan and neem trees and warm hazy monsoon light, as in Delhi, Mumbai, Dhaka, Karachi or Kathmandu, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "South Asia"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "southeast_asia",
       "label": "Southeast Asia",
       "hint": "Shophouses, motorbikes and palm trees in humid light.",
-      "director": "The dream takes place in Southeast Asia: shophouses, motorbikes, street food stalls, palms and banana trees and humid green light, as in Hanoi, Bangkok, Jakarta, Manila or Kuala Lumpur, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in Southeast Asia: shophouses, motorbikes, street food stalls, palms and banana trees and humid green light, as in Hanoi, Bangkok, Jakarta, Manila or Kuala Lumpur, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Southeast Asia"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "central_north_asia",
       "label": "Central and North Asia",
       "hint": "Steppe, snowy forests, mountains and old apartment blocks.",
-      "director": "The dream takes place in Central or North Asia: wide steppe or snowy forests, mountains on the horizon, wooden houses and plain old apartment blocks, as in Almaty, Tashkent, Bishkek or Novosibirsk, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in Central or North Asia: wide steppe or snowy forests, mountains on the horizon, wooden houses and plain old apartment blocks, as in Almaty, Tashkent, Bishkek or Novosibirsk, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Central & North Asia"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "oceania",
       "label": "Oceania",
       "hint": "Open bright light, low houses, beaches and islands.",
-      "director": "The dream takes place in Oceania: bright open light, low houses with tin roofs, eucalyptus and palm trees, beaches and islands, as in Sydney, Auckland, Suva or Perth, ordinary and lived-in, not like a postcard, unless the dream names another place.",
+      "director": "The dream takes place in Oceania: bright open light, low houses with tin roofs, eucalyptus and palm trees, beaches and islands, as in Sydney, Auckland, Suva or Perth, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "from": [
         "Oceania"
-      ]
+      ],
+      "still": ""
     }
   ],
   "voices": [
@@ -356,21 +366,6 @@
       ]
     }
   ],
-  "recurring": [
-    {
-      "id": "auto",
-      "label": "Not a recurring dream",
-      "hint": "The film runs once from start to end.",
-      "director": ""
-    },
-    {
-      "id": "recurring",
-      "label": "A dream that keeps coming back",
-      "hint": "The film ends on its opening picture, so it loops, with a soft déjà vu echo.",
-      "director": "This dream keeps coming back: everything feels worn and familiar, moving things leave a faint ghost double image like déjà vu, and the film ends where it began, on the opening picture, so it can loop.",
-      "still": "This dream keeps coming back: everything looks worn and familiar, and moving things leave a faint ghost double image, like déjà vu."
-    }
-  ],
   "ages": [
     {
       "id": "auto",
@@ -382,64 +377,71 @@
       "id": "under_18",
       "label": "Under 18",
       "hint": "Lower eye height; adults and doors look big.",
-      "director": "The dreamer is a child or teenager: the eyes are low, about 1.3 m above the floor, so tables, doors and adults look big; the dreamer's hands, when seen, are young and small.",
+      "director": "The dreamer is a child or teenager: use a slightly lower eye height (~1.3 m). Do NOT force hands into the frame unless the dream mentions using them.",
       "from": [
         "Under 18"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "18_24",
       "label": "18-24",
-      "hint": "Young adult hands and things.",
-      "director": "The dreamer is a young adult of 18 to 24: a grown-up's eye height; the dreamer's hands, when seen, are young, smooth hands.",
+      "hint": "Adult eye-level perspective.",
+      "director": "The dreamer is an adult (18-24): normal adult eye-level perspective. Do NOT force hands or sleeves into the frame unless the dream mentions them.",
       "from": [
         "18-24"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "25_34",
       "label": "25-34",
-      "hint": "Adult hands.",
-      "director": "The dreamer is an adult of 25 to 34: a grown-up's eye height; the dreamer's hands, when seen, are a young adult's hands.",
+      "hint": "Adult eye-level perspective.",
+      "director": "The dreamer is an adult (25-34): normal adult eye-level perspective. Do NOT force hands or sleeves into the frame unless the dream mentions them.",
       "from": [
         "25-34"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "35_44",
       "label": "35-44",
-      "hint": "Adult hands with a few fine lines.",
-      "director": "The dreamer is an adult of 35 to 44: a grown-up's eye height; the dreamer's hands, when seen, have a few fine lines.",
+      "hint": "Adult eye-level perspective.",
+      "director": "The dreamer is an adult (35-44): normal adult eye-level perspective. Do NOT force hands or sleeves into the frame unless the dream mentions them.",
       "from": [
         "35-44"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "45_54",
       "label": "45-54",
-      "hint": "Hands with some lines.",
-      "director": "The dreamer is an adult of 45 to 54: a grown-up's eye height; the dreamer's hands, when seen, have some lines and the first signs of age.",
+      "hint": "Adult eye-level perspective.",
+      "director": "The dreamer is an adult (45-54): normal adult eye-level perspective. Do NOT force hands or sleeves into the frame unless the dream mentions them.",
       "from": [
         "45-54"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "55_64",
       "label": "55-64",
-      "hint": "Hands with lines and visible veins.",
-      "director": "The dreamer is 55 to 64 years old: the dreamer's hands, when seen, have lines, visible veins and a few age spots.",
+      "hint": "Adult eye-level perspective.",
+      "director": "The dreamer is an adult (55-64): normal adult eye-level perspective. Do NOT force hands or sleeves into the frame unless the dream mentions them.",
       "from": [
         "55-64"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "65_plus",
       "label": "65+",
-      "hint": "Older hands; the view moves slower and steadier.",
-      "director": "The dreamer is an older person of 65 or more: the eye height is a little lower and the view moves more slowly and steadily; the dreamer's hands, when seen, are old hands with wrinkles, visible veins and age spots.",
+      "hint": "Slightly slower, steadier camera movement.",
+      "director": "The dreamer is 65 or older: keep camera movement slightly steadier and unhurried. Do NOT force hands into the frame unless the dream mentions using them.",
       "from": [
         "65+"
-      ]
+      ],
+      "still": ""
     }
   ],
   "genders": [
@@ -455,29 +457,32 @@
     {
       "id": "woman",
       "label": "Woman",
-      "hint": "Your hands and sleeves, when seen, are a woman's.",
-      "director": "The dreamer is a woman: when her hands, arms or sleeves are in view, they are hers, in her own everyday clothes.",
+      "hint": "Only affects perspective/voice if the dream itself mentions the dreamer.",
+      "director": "The dreamer's gender is woman: only relevant if the dream mentions the dreamer's voice or reflection. Do NOT force hands or sleeves into the frame.",
       "from": [
         "Woman"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "man",
       "label": "Man",
-      "hint": "Your hands and sleeves, when seen, are a man's.",
-      "director": "The dreamer is a man: when his hands, arms or sleeves are in view, they are his, in his own everyday clothes.",
+      "hint": "Only affects perspective/voice if the dream itself mentions the dreamer.",
+      "director": "The dreamer's gender is man: only relevant if the dream mentions the dreamer's voice or reflection. Do NOT force hands or sleeves into the frame.",
       "from": [
         "Man"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "non_binary",
       "label": "Non-binary",
-      "hint": "Your hands and sleeves show no strong gender cues.",
-      "director": "The dreamer is non-binary: their hands, arms and sleeves, when in view, show no strong gender cues, in their own everyday clothes.",
+      "hint": "Only affects perspective/voice if the dream itself mentions the dreamer.",
+      "director": "The dreamer's gender is non-binary: only relevant if the dream mentions the dreamer's voice or reflection. Do NOT force hands or sleeves into the frame.",
       "from": [
         "Non-binary"
-      ]
+      ],
+      "still": ""
     }
   ],
   "jobs": [
@@ -493,119 +498,132 @@
     {
       "id": "student",
       "label": "Student",
-      "hint": "Hands and sleeves: a student's casual clothes. Nearby: a backpack, notebooks or a pen.",
-      "director": "The dreamer is a student. When the dreamer's hands or sleeves are in view, they show a student's casual clothes; where the dream leaves room, one small thing from this work is in view: a backpack, notebooks or a pen. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is student: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Student"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "office_worker",
       "label": "Office worker",
-      "hint": "Hands and sleeves: shirt cuffs or a jacket sleeve. Nearby: a laptop, a lanyard badge or a coffee cup.",
-      "director": "The dreamer works in an office. When the dreamer's hands or sleeves are in view, they show shirt cuffs or a jacket sleeve; where the dream leaves room, one small thing from this work is in view: a laptop, a lanyard badge or a coffee cup. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is office worker: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Office worker"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "healthcare",
       "label": "Healthcare",
-      "hint": "Hands and sleeves: the sleeve of scrubs or a white coat. Nearby: a stethoscope or a clipboard.",
-      "director": "The dreamer works in healthcare. When the dreamer's hands or sleeves are in view, they show the sleeve of scrubs or a white coat; where the dream leaves room, one small thing from this work is in view: a stethoscope or a clipboard. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is healthcare: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Healthcare"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "teacher",
       "label": "Teacher or education",
-      "hint": "Hands and sleeves: a little chalk dust on the fingers. Nearby: a stack of exercise books or a whiteboard marker.",
-      "director": "The dreamer is a teacher. When the dreamer's hands or sleeves are in view, they show a little chalk dust on the fingers; where the dream leaves room, one small thing from this work is in view: a stack of exercise books or a whiteboard marker. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is teacher or education: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Teacher or education"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "tech",
       "label": "Tech",
-      "hint": "Hands and sleeves: a hoodie sleeve. Nearby: a laptop, cables or headphones.",
-      "director": "The dreamer works in tech. When the dreamer's hands or sleeves are in view, they show a hoodie sleeve; where the dream leaves room, one small thing from this work is in view: a laptop, cables or headphones. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is tech: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Tech"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "arts",
       "label": "Arts and creative",
-      "hint": "Hands and sleeves: paint or ink stains on the fingers. Nearby: brushes, a sketchbook or a musical instrument.",
-      "director": "The dreamer works in the arts. When the dreamer's hands or sleeves are in view, they show paint or ink stains on the fingers; where the dream leaves room, one small thing from this work is in view: brushes, a sketchbook or a musical instrument. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is arts and creative: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Arts and creative"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "service_retail",
       "label": "Service and retail",
-      "hint": "Hands and sleeves: a work apron or uniform sleeve. Nearby: a till, a tray or a name badge.",
-      "director": "The dreamer works in service or retail. When the dreamer's hands or sleeves are in view, they show a work apron or uniform sleeve; where the dream leaves room, one small thing from this work is in view: a till, a tray or a name badge. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is service and retail: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Service and retail"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "trades",
       "label": "Trades and manual work",
-      "hint": "Hands and sleeves: rough hands and a worn work-jacket sleeve or work gloves. Nearby: tools, a tape measure or a toolbox.",
-      "director": "The dreamer works in a trade, with their hands. When the dreamer's hands or sleeves are in view, they show rough hands and a worn work-jacket sleeve or work gloves; where the dream leaves room, one small thing from this work is in view: tools, a tape measure or a toolbox. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is trades and manual work: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Trades and manual work"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "farmer",
       "label": "Farmer",
-      "hint": "Hands and sleeves: weathered, sun-tanned hands with a little soil on them. Nearby: fields, a hoe or crates of vegetables.",
-      "director": "The dreamer is a farmer. When the dreamer's hands or sleeves are in view, they show weathered, sun-tanned hands with a little soil on them; where the dream leaves room, one small thing from this work is in view: fields, a hoe or crates of vegetables. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is farmer: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Farmer"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "homemaker_carer",
       "label": "Homemaker or carer",
-      "hint": "Hands and sleeves: a cardigan or apron sleeve. Nearby: household things: a kitchen, folded laundry or a shopping bag.",
-      "director": "The dreamer is a homemaker or carer. When the dreamer's hands or sleeves are in view, they show a cardigan or apron sleeve; where the dream leaves room, one small thing from this work is in view: household things: a kitchen, folded laundry or a shopping bag. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is homemaker or carer: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Homemaker or carer"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "business_owner",
       "label": "Business owner",
-      "hint": "Hands and sleeves: a smart jacket sleeve and a watch. Nearby: shop or office keys, a phone or receipts.",
-      "director": "The dreamer runs their own business. When the dreamer's hands or sleeves are in view, they show a smart jacket sleeve and a watch; where the dream leaves room, one small thing from this work is in view: shop or office keys, a phone or receipts. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is business owner: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Business owner"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "retired",
       "label": "Retired",
-      "hint": "Hands and sleeves: a soft jumper or cardigan sleeve. Nearby: reading glasses, a garden or a cup of tea.",
-      "director": "The dreamer is retired. When the dreamer's hands or sleeves are in view, they show a soft jumper or cardigan sleeve; where the dream leaves room, one small thing from this work is in view: reading glasses, a garden or a cup of tea. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is retired: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Retired"
-      ]
+      ],
+      "still": ""
     },
     {
       "id": "looking_for_work",
       "label": "Looking for work",
-      "hint": "Hands and sleeves: plain everyday clothes. Nearby: a phone and a folder of papers.",
-      "director": "The dreamer is looking for work. When the dreamer's hands or sleeves are in view, they show plain everyday clothes; where the dream leaves room, one small thing from this work is in view: a phone and a folder of papers. It never changes what happens in the dream.",
+      "hint": "Background context only; never forces unrelated props or hands on screen.",
+      "director": "The dreamer's occupation is looking for work: background context only. NEVER force sleeves, hands, headphones, cables, laptops or unrelated work props into the frame unless the dream itself mentions them.",
       "from": [
         "Looking for work"
-      ]
+      ],
+      "still": ""
     }
   ]
 }
