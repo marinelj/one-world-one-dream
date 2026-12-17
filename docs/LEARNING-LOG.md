@@ -309,3 +309,11 @@ Vercel, GitHub.
   3. **Parse LLM JSON with `JSONDecoder.raw_decode`**, not `find("{")..rfind("}")`, so trailing notes never waste a paid retry.
   4. **Inspect the 3 stills (or director JSON, ~0.10 CNY) before paying 6 CNY for video clips** when debugging prompt quality.
 - **Proof:** `dreamclip/auto/pipeline.py` (rules `4a`, `11a`, `parse_json`, `run_director`, `still_text`, `run_stills`), `dreamclip/auto/test_pipeline.py`.
+
+#### 2026-12-17: Dream video quality upgrades 1–3 (coverage checklist, motion-first HappyWan prompts, smooth joins)
+- **What happened:** inspecting `bus-virus-v2`'s improved storyboard (`0.11 CNY`) showed `still2` nailed the bed + cloakroom + strangers, while `still1` quietly dropped the boyfriend in the adjacent seat. Also, `clip_text` put ~120 words of boilerplate (including `"legs and feet are never shown"`) ahead of the timed motion, and `run_join` joined the 3 clips with hard `concat` cuts.
+- **Lesson:**
+  1. **Force an explicit entity-coverage map before drafting stills** (`coverage: [{item, still}]` in JSON before `stills`) so autoregressive directors don't silently drop secondary people or props, and inject `plan["look"]` into every still for visual cohesion across scene jumps.
+  2. **Put concrete motion at token 0 of video prompts** (`c["prompt"]` before `clip_header`) and avoid negative mentions of unwanted body parts (`legs and feet`).
+  3. **Use director-driven `xfade` + `acrossfade` in `run_join`** (with automatic `concat` fallback) so dream transitions dissolve smoothly without audio pops.
+- **Proof:** `dreamclip/auto/pipeline.py` (rule `2a`, `normalize`, `still_text`, `clip_header`, `clip_text`, `join_transitions`, `join_filter_graph`, `run_join`), `dreamclip/auto/test_pipeline.py`.

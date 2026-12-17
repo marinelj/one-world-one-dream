@@ -424,6 +424,41 @@ class Run(unittest.TestCase):
         self.assertEqual(self.kinds(), ["qwen"])
         self.assertLessEqual(st["total_cny"], 0.30)
 
+    def test_coverage_checklist_and_consistent_still_look(self):
+        self.assertIn("2a. Coverage check:", pipeline.DIRECTOR_SYSTEM)
+        self.assertIn('"coverage":[', pipeline.DIRECTOR_SYSTEM)
+        p = pipeline.normalize(dict(GOOD_PLAN, coverage=[{"item": "boyfriend in adjacent seat", "still": "still1"}]))
+        self.assertEqual(p["coverage"], [{"item": "boyfriend in adjacent seat", "still": "still1"}])
+        for i in range(3):
+            txt = pipeline.still_text(p, i, with_ref=False)
+            self.assertIn("Consistent visual look across all scenes: photoreal", txt)
+
+    def test_clip_prompts_are_motion_first_without_negative_body_words(self):
+        p = pipeline.normalize(dict(GOOD_PLAN))
+        hdr = pipeline.clip_header(p)
+        self.assertNotIn("legs and feet", hdr)
+        ct = pipeline.clip_text(p, p["clips"][0], hdr)
+        self.assertTrue(ct.startswith("The video starts on this exact frame:"), ct[:80])
+        self.assertLess(ct.index("The video starts on this exact frame:"), ct.index("Look: photoreal"))
+
+    def test_join_transitions_and_filter_graph(self):
+        p = pipeline.normalize(dict(GOOD_PLAN, shots=[
+            {"start": 0, "end": 7, "transition": "opening"},
+            {"start": 7, "end": 13, "transition": "cut"},
+            {"start": 13, "end": 20, "transition": "dissolve"},
+        ], clips=[
+            {"id": "clip1", "first_still": "still1", "last_still": "still2", "duration": 7, "covers_shots": [1], "prompt": "a"},
+            {"id": "clip2", "first_still": "still2", "last_still": None, "duration": 6, "covers_shots": [2], "prompt": "b"},
+            {"id": "clip3", "first_still": "still3", "last_still": None, "duration": 7, "covers_shots": [3], "prompt": "c"},
+        ]))
+        trs = pipeline.join_transitions(p)
+        self.assertEqual(trs, [("fade", 0.05), ("dissolve", 0.35)])
+        fg = pipeline.join_filter_graph([7.0, 6.0, 7.0], trs)
+        self.assertIn("[v0][v1]xfade=transition=fade:duration=0.050:offset=6.950[vx1]", fg)
+        self.assertIn("[vx1][v2]xfade=transition=dissolve:duration=0.350:offset=12.600[v]", fg)
+        self.assertIn("[a0][a1]acrossfade=d=0.050:c1=tri:c2=tri[ax1]", fg)
+        self.assertIn("[ax1][a2]acrossfade=d=0.350:c1=tri:c2=tri[a]", fg)
+
 
 if __name__ == "__main__":
     unittest.main()
