@@ -63,12 +63,11 @@
       ${a && !a.consentAt ? '<label id="cConsentWrap" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin:12px 0;padding:10px 12px;border:1.5px solid rgba(47,111,143,.55);border-radius:8px;background:rgba(47,111,143,.08);font-size:13px;color:var(--ink)"><input type="checkbox" id="cConsent" style="margin-top:3px;width:18px;height:18px;flex:none"><span><b>Consent:</b> I agree that OneDream keeps my dream text to show it to me, and to everyone if I make it public. I can delete it at any time.</span></label>' : ''}
       ${a ? '' : '<p class="note">Sharing needs a free account, and your first dream video is free. <button class="linkbtn" data-login>Sign in or sign up</button></p>'}`;
   }
-  const toneName = k => (TONES.find(x => x.id === k) || TONES[0]).name;
-  // The dream walk: first person, tone from the dream's tag, captions from its own sentences.
-  // Sample dreams have an exact script from their phrase parts; posted dreams carry the script Claude
-  // wrote for them; anything else is read locally from the text.
-  const walkSpec = (d, text) => {
-    const t = Match.toneOf(d), base = { tone: t, tag: toneName(t), text };
+  // The dream walk: first person, lighting from the dream's mood, captions from its own sentences.
+  // Sample dreams have an exact script from their phrase parts; posted dreams carry the script
+  // written for them; anything else is read locally from the text.
+  const walkSpec = (d, text, tag) => {
+    const t = Match.toneOf(d), base = { tone: t, tag: tag || '', text };
     if (d.p) { const lang = readLang !== 'orig' && P.assemble(d.p, readLang) ? readLang : d.lang; const sc = DreamScript.fromMock(d.p, lang, P); return Object.assign(base, { script: sc, captions: sc.captions }); }
     const caps = DreamScript.splitSentences(text);
     const sc = (d.script && d.script.beats && d.script) || scriptCache.get(text) || DreamScript.readText(text);
@@ -96,7 +95,6 @@
     scriptWait.set(text, pr); return pr;
   }
   function liveMsg(text) { const st = $('#walkMsg'); if (!st || $('#cText').value.trim() !== text || !claudeLive) return; st.innerHTML = `<span class="live"></span>Qwen4-Max is reading your dream live… ${claudeLive.scenes ? claudeLive.scenes + ' scene' + (claudeLive.scenes > 1 ? 's' : '') + ' written so far' : 'thinking'}`; }
-  const toneBadge = k => k ? `<span class="kind k-${esc(k)}">${esc(toneName(k))}</span>` : '';
   // The country's small flag (assets/flags, the same sheet as the globe); a plain parchment tag when there is none.
   let flagInfo = null;
   fetch('assets/flags/flags.json').then(r => (r.ok ? r.json() : null)).then(j => { flagInfo = j; }).catch(() => {});
@@ -161,7 +159,7 @@
   const optOf = (kind, id) => ((filmOpts || {})[kind] || []).find(o => o.id === id) || null;
   const styleName = id => (id && id !== 'auto' && (optOf('styles', id) || {}).label) || '';
   // [key sent to the server, list in film-options.json, element id, label]
-  const FILM_CHOICES = [['place', 'places', 'filmPlace', 'Where it takes place'], ['tone', 'tones', 'filmTone', 'Light and mood'],
+  const FILM_CHOICES = [['place', 'places', 'filmPlace', 'Where it takes place'],
     ['voice', 'voices', 'filmVoice', 'Language of the voices'], ['age', 'ages', 'filmAge', 'Your age'],
     ['gender', 'genders', 'filmGender', 'Your gender'], ['job', 'jobs', 'filmJob', 'Your work']];
   const filmEdits = new Map();  // dream id -> choices changed on the card (kept here too, for when nothing is saved)
@@ -178,11 +176,11 @@
   function rememberPick(d, picks) {
     if (Store.saveFilmPicks) Store.saveFilmPicks(d.id, picks);
   }
-  // The choice this dream starts with: its region, tone and language, and the dreamer's age, gender and work.
+  // The choice this dream starts with: its region and language, and the dreamer's age, gender and work.
   function choiceFromDream(d, key) {
     const kind = (FILM_CHOICES.find(c => c[0] === key) || [])[1];
     if (key === 'recurring') return (d.count || 1) > 1 ? 'recurring' : 'auto';
-    const v = { place: d.region, tone: d.tone || Match.toneOf(d), voice: d.lang, age: d.age || profile.age, gender: d.gender || profile.gender, job: d.job || profile.job }[key];
+    const v = { place: d.region, voice: d.lang, age: d.age || profile.age, gender: d.gender || profile.gender, job: d.job || profile.job }[key];
     const e = v && (filmOpts[kind] || []).find(o => (o.from || []).includes(v));
     return e ? e.id : 'auto';
   }
@@ -203,11 +201,11 @@
     const sel = (id, kind, cur, label) => `<label class="f" for="${id}">${label}</label><select id="${id}">${filmOpts[kind].map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="meta" id="${id}Hint" style="margin-top:4px">${esc((optOf(kind, cur) || filmOpts[kind][0]).hint)}</div>`;
     const ch = ([key, kind, id, label]) => filmOpts[kind].length ? sel(id, kind, optOf(kind, filmChoiceNow(d, key)) ? filmChoiceNow(d, key) : 'auto', label) : '';
     const rec = filmChoiceNow(d, 'recurring') === 'recurring', recOpt = optOf('recurring', 'recurring');
-    const you = FILM_CHOICES.slice(3).map(([key, kind]) => (optOf(kind, filmChoiceNow(d, key)) || {}).label).filter(l => l && l !== 'Not set');
+    const you = FILM_CHOICES.slice(2).map(([key, kind]) => (optOf(kind, filmChoiceNow(d, key)) || {}).label).filter(l => l && l !== 'Not set');
     return `<div id="filmChoices">${sel('filmStyle', 'styles', filmStyleNow(d, 'style'), 'Film style')}${sel('filmPeople', 'people', filmStyleNow(d, 'people'), 'Faces and people')}
-      ${FILM_CHOICES.slice(0, 3).map(ch).join('')}
+      ${FILM_CHOICES.slice(0, 2).map(ch).join('')}
       ${recOpt ? `<label class="row" style="margin-top:12px;font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="filmRecur"${rec ? ' checked' : ''}> ${esc(recOpt.label)}</label><div class="meta" id="filmRecurHint" style="margin-top:4px">${esc((rec ? recOpt : optOf('recurring', 'auto') || recOpt).hint)}</div>` : ''}
-      <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(3).map(ch).join('')}</details>
+      <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(2).map(ch).join('')}</details>
       <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream and from what you chose before; change any of them. Styles have plain genre names, so your film gets its own original look and characters.</p></div>`;
   }
   function filmChoicesPicked(d) {
@@ -316,7 +314,7 @@
     const hs = Match.health(d);
     const sym0 = (d.symbols || [])[0];
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
-      <div class="meta">${flagTag(d.country)}${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''} ${toneBadge(Match.toneOf(d))}</div>
+      <div class="meta">${flagTag(d.country)}${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''}</div>
       <div class="txt">${esc(s.text.length > 220 ? s.text.slice(0, 220) + '…' : s.text)}</div>
       <div class="meta">${(d.symbols || []).map(x => `<span class="chip sym" style="padding:2px 8px;min-height:0">${esc(symName(x))}</span>`).join('')}${(d.count || 1) > 1 ? `<span>dreamt ${esc(d.count)}×</span>` : ''}<span>♥ ${likeCount(d)}</span>${(filmOf(d) || {}).status === 'done' ? '<span style="color:var(--teal)">▶ film</span>' : ''}${hs.length ? '<span style="color:var(--rose)">health note</span>' : ''}</div>
     </div></div>`;
@@ -329,7 +327,6 @@
   function fillFilters() {
     const rs = [...new Set(mock.map(d => d.region))].sort();
     $('#fRegion').innerHTML = '<option value="">All regions</option>' + rs.map(r => `<option>${esc(r)}</option>`).join('');
-    $('#fTone').innerHTML = '<option value="">All tones</option>' + TONES.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
     $('#fAge').innerHTML = '<option value="">Any age</option>' + AGES.map(a => `<option>${esc(a)}</option>`).join('');
     $('#fGender').innerHTML = '<option value="">Any gender</option>' + GENDERS.filter(g => g !== 'Prefer not to say').map(a => `<option>${esc(a)}</option>`).join('');
     $('#fJob').innerHTML = '<option value="">Any job</option>' + JOBS.map(a => `<option>${esc(a)}</option>`).join('');
@@ -337,7 +334,7 @@
   }
   // The filters stay folded under one quiet "Filters" line, so the dreams below keep the focus.
   // Active filters show as small chips; × on a chip removes that filter.
-  const FILTERS = [['fRegion', v => v], ['fLang', v => P.LANG_NAMES[v] || v], ['fTone', v => toneName(v)], ['fAge', v => 'Age ' + v], ['fGender', v => v], ['fJob', v => v]];
+  const FILTERS = [['fRegion', v => v], ['fLang', v => P.LANG_NAMES[v] || v], ['fAge', v => 'Age ' + v], ['fGender', v => v], ['fJob', v => v]];
   function renderFilterChips() {
     const on = FILTERS.filter(([id]) => $('#' + id).value).map(([id, name]) => [id, name($('#' + id).value), '']);
     if ($('#fRec').checked) on.push(['fRec', 'Recurring', '']);
@@ -355,7 +352,7 @@
   $('#fChips').addEventListener('click', e => { const b = e.target.closest('[data-unfilter]'); if (b) unfilter(b.dataset.unfilter); });
   $('#fClear').onclick = () => { skipPlace(); FILTERS.forEach(([id]) => { $('#' + id).value = ''; }); $('#fRec').checked = false; $('#fRegion').dispatchEvent(new Event('change')); };
   let qTimer = 0;
-  ['#q', '#fRegion', '#fLang', '#fRec', '#fTone', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
+  ['#q', '#fRegion', '#fLang', '#fRec', '#fAge', '#fGender', '#fJob'].forEach(s => $(s).addEventListener(s === '#q' ? 'input' : 'change', () => { clearTimeout(qTimer); qTimer = setTimeout(runDiscover, 200); }));
   // A place in the search words sets the region, the way the symbols are read from them:
   // "teeth falling out in Tokyo" searches East Asia. A region picked by hand always wins,
   // and × on its chip sets that place aside until the words change.
@@ -372,8 +369,8 @@
     sel.value = ok ? r : ''; regionAuto = ok ? r : ''; regionHit = ok ? hit : null;
   }
   function filtered() {
-    const r = $('#fRegion').value, l = $('#fLang').value, rec = $('#fRec').checked, k = $('#fTone').value, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
-    return all.filter(d => (!r || d.region === r) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!k || Match.toneOf(d) === k) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
+    const r = $('#fRegion').value, l = $('#fLang').value, rec = $('#fRec').checked, a = $('#fAge').value, g = $('#fGender').value, j = $('#fJob').value;
+    return all.filter(d => (!r || d.region === r) && (!l || d.lang === l) && (!rec || (d.count || 1) > 1) && (!a || d.age === a) && (!g || d.gender === g) && (!j || d.job === j));
   }
   const TIPS = ['Hi, I\'m Pip, the dream moth! Every little flag on this world holds the dreams of one country. Tap one to peek inside.', 'Psst… type a dream below and I\'ll find everyone who dreamt the same thing.', 'Did you know? Being chased is the most common dream on Earth.', 'Share last night\'s dream and watch the golden threads connect you to the world.', 'Drag the Earth to spin it. Scroll or pinch to zoom in.'];
   let tipI = 0;
@@ -428,7 +425,7 @@
     $('#v-dream').innerHTML = `
       <button class="back" id="back">← Back</button>
       ${DreamWalk.slot(walkSpec(d, s.text))}
-      <div class="meta" style="margin-top:10px"><span class="who">${Toons.avatar(d.author, 26)}<b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b></span>${profLine(d) ? ` · ${esc(profLine(d))}` : ''} ${toneBadge(Match.toneOf(d))} · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
+      <div class="meta" style="margin-top:10px"><span class="who">${Toons.avatar(d.author, 26)}<b style="color:var(--ink)">${esc(d.author || 'Anonymous dreamer')}</b></span>${profLine(d) ? ` · ${esc(profLine(d))}` : ''} · ${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))}</div>
       <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
       ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
       ${s.need && readLang !== 'orig' ? `<p class="note" id="trLine">${sample ? 'Translating…' : `Written in ${esc(P.LANG_NAMES[d.lang] || d.lang)}. <a style="color:var(--teal)" href="https://translate.google.com/?sl=auto&tl=${esc(readLang)}&text=${encodeURIComponent(d.text.slice(0, 1500))}&op=translate">Translate</a>`}</p>` : ''}
@@ -495,8 +492,8 @@
   function whoStats(res) {
     if (res.length < 5) return '';
     const top = key => { const c = {}; res.forEach(x => { const v = x.d[key]; if (v && v !== 'Prefer not to say') c[v] = (c[v] || 0) + 1; }); const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? [e[0], Math.round(e[1] / res.length * 100)] : null; };
-    const a = top('age'), j = top('job'), k = top('tone');
-    const parts = [a && `${a[1]}% are aged <b style="color:var(--ink)">${esc(a[0])}</b>`, j && `the most common job is <b style="color:var(--ink)">${esc(j[0].toLowerCase())}</b>`, k && `${k[1]}% gave it the <b style="color:var(--ink)">${esc(toneName(k[0]).toLowerCase())}</b> tone`].filter(Boolean);
+    const a = top('age'), j = top('job');
+    const parts = [a && `${a[1]}% are aged <b style="color:var(--ink)">${esc(a[0])}</b>`, j && `the most common job is <b style="color:var(--ink)">${esc(j[0].toLowerCase())}</b>`].filter(Boolean);
     return parts.length ? `<p class="note">Among them, ${parts.join('; ')}.</p>` : '';
   }
   function showSame(d) {
@@ -557,13 +554,13 @@
     $('#cColor').innerHTML = COLORS.map(c => `<button type="button" class="sw" style="--c:${c.hex};background:${c.hex}" aria-label="${esc(c.name)}" title="${esc(c.name)}" aria-pressed="${comp.color === c.id}" data-color="${c.id}"></button>`).join('');
     $('#cLink').innerHTML = '<option value="">No connection</option>' + myDreams().map(x => `<option value="${esc(x.id)}">${esc(shown(x).text.slice(0, 50))}… (${esc(ago(x.ts))})</option>`).join('');
   }
-  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = onSite() && !acct() ? 'You post with an anonymous dream name, never your email.' : `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const pickedStyle = SHARE_STYLES.find(k => k.id === comp.style); const tone = comp.tone || (pickedStyle ? pickedStyle.tone : '') || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] });
+  function renderStage() { const w = profLine(profile); $('#asWho').innerHTML = onSite() && !acct() ? 'You post with an anonymous dream name, never your email.' : `Posting as <b>${esc(S.nick)}</b>${w ? ' · ' + esc(w) : ''}. <a href="#" id="editProf" style="color:var(--teal)">${w ? 'Change' : 'Add age, gender, job (optional)'}</a>`; const pickedStyle = SHARE_STYLES.find(k => k.id === comp.style); const tone = comp.tone || (pickedStyle ? pickedStyle.tone : '') || Match.toneOf({ feelings: [...comp.feelings], signals: [...comp.signals] }); const styleTag = pickedStyle ? pickedStyle.name : '';
     document.querySelectorAll('#cTone .chip').forEach(b => { const on = comp.style === b.dataset.id; b.setAttribute('aria-pressed', on); b.classList.remove('auto'); b.title = SHARE_STYLES.find(k => k.id === b.dataset.id).hint; });
     const text = $('#cText').value.trim();
     let spec;
-    if (text) spec = walkSpec({ tone, symbols: [...comp.symbols] }, text);
-    else if (comp.symbols.size) { const sc = DreamScript.fromMock({ s: [...comp.symbols].slice(0, 2), open: -1 }, 'en', P); spec = { tone, tag: toneName(tone), script: sc, captions: sc.captions }; }
-    else spec = { tone, tag: toneName(tone), script: { beats: [{ s: [0, 0], place: 'field', time: 'night', weather: 'clear', event: 'walk', people: [], things: [] }] }, captions: ['Write your dream above, and it will be built here.'] };
+    if (text) spec = walkSpec({ tone, symbols: [...comp.symbols] }, text, styleTag);
+    else if (comp.symbols.size) { const sc = DreamScript.fromMock({ s: [...comp.symbols].slice(0, 2), open: -1 }, 'en', P); spec = { tone, tag: styleTag, script: sc, captions: sc.captions }; }
+    else spec = { tone, tag: styleTag, script: { beats: [{ s: [0, 0], place: 'field', time: 'night', weather: 'clear', event: 'walk', people: [], things: [] }] }, captions: ['Write your dream above, and it will be built here.'] };
     DreamWalk.setSlot($('#cStage'), spec);
     const st = $('#walkMsg'); if (!st) return;
     if (!text) st.innerHTML = '';
