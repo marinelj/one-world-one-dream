@@ -117,7 +117,7 @@ test('asking spends 1 credit once and puts the film in line, with the chosen sty
     'the other choices too, without the auto ones');
   const peek = await users.a.client.from('film_jobs').select('choices');
   assert.deepEqual(peek.data || [], [], 'browsers cannot read film_jobs');
-  const again = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'film_noir' });
+  const again = await users.a.client.rpc('request_dream_film', { p_dream_id: users.a.dream, p_style: 'candlelit_magic' });
   assert.equal(again.data.id, users.a.film, 'asking twice gives the same film');
   assert.equal(again.data.style, 'painted_fantasy', 'and keeps the first choice');
   const { data: credits } = await users.a.client.rpc('my_dream_credits');

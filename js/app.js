@@ -206,7 +206,7 @@
       ${FILM_CHOICES.slice(0, 2).map(ch).join('')}
       ${recOpt ? `<label class="row" style="margin-top:12px;font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="filmRecur"${rec ? ' checked' : ''}> ${esc(recOpt.label)}</label><div class="meta" id="filmRecurHint" style="margin-top:4px">${esc((rec ? recOpt : optOf('recurring', 'auto') || recOpt).hint)}</div>` : ''}
       <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(2).map(ch).join('')}</details>
-      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream and from what you chose before; change any of them. Styles have plain genre names, so your film gets its own original look and characters.</p></div>`;
+      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream and from what you chose before; change any of them.</p></div>`;
   }
   function filmChoicesPicked(d) {
     const out = {};
@@ -284,7 +284,7 @@
       const a = acct(), retry = f && f.status === 'failed';
       const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto', choices: filmChoicesPicked(d) };
       const named = retry ? [] : FILM_CHOICES.concat([['recurring', 'recurring']]).map(([key, kind]) => pick.choices[key] !== 'auto' && (optOf(kind, pick.choices[key]) || {}).label).filter(Boolean);
-      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: 'Let the dream decide' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
+      const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: '梦境自动判断' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
       if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
       go.disabled = true;
       try { await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
@@ -552,10 +552,10 @@
 
   // ---------- Composer ----------
   const SHARE_STYLES = [
-    { id: 'candlelit_magic', name: 'Candlelit Magic', hint: 'Warm stone halls, floating candles, swirling cloaks and old spellbooks.', tone: 'dusk' },
-    { id: 'mind_bending', name: 'Folding City', hint: 'A sharp, real-looking city where streets fold and gravity shifts.', tone: 'uncanny' },
-    { id: 'watercolor_anime', name: 'Watercolor Anime', hint: 'Soft painted skies, gentle colours, hand-drawn 2D animation.', tone: 'sunny' },
-    { id: 'painted_fantasy', name: 'Painted Fantasy', hint: 'A bright hand-painted world: green hills, old ruins, warm sunlight.', tone: 'sunny' }
+    { id: 'candlelit_magic', name: 'harry potter', hint: 'Warm stone halls, floating candles, swirling cloaks and old spellbooks.', tone: 'dusk' },
+    { id: 'mind_bending', name: 'injection', hint: 'A sharp, real-looking city where streets fold and gravity shifts.', tone: 'uncanny' },
+    { id: 'watercolor_anime', name: '宫崎骏', hint: 'Soft painted skies, gentle colours, hand-drawn 2D animation.', tone: 'sunny' },
+    { id: 'painted_fantasy', name: '塞尔达', hint: 'A bright hand-painted world: green hills, old ruins, warm sunlight.', tone: 'sunny' }
   ];
   const comp = { style: '', tone: '', symbols: new Set(), figures: new Set(), objects: new Set(), feelings: new Set(), weather: null, color: 'indigo', signals: new Set() };
   function chips(el, items, key, labelOf, single) {
