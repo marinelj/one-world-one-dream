@@ -45,9 +45,8 @@ const step = s => console.log('STEP', s);
   await page.check('#cConsent');
   await page.click('#post');
   await page.waitForFunction(() => Store.state.dreams.length === 1, null, { timeout: 20000 });
-  await page.waitForSelector('#v-same.on', { timeout: 20000 }); // after posting, the site shows who dreamt the same
+  await page.waitForSelector('#v-dream.on', { timeout: 20000 }); // after posting, the site opens the new dream and its film card
   const id = await page.evaluate(() => Store.state.dreams[0].id);
-  await page.evaluate(i => { const b = document.createElement('div'); b.dataset.open = i; document.body.appendChild(b); b.click(); }, id);
   await page.waitForSelector('#filmBox', { timeout: 10000 });
   const closed = await page.textContent('#filmBox');
   console.log(' closed:', closed.replace(/\s+/g, ' ').trim());
@@ -121,7 +120,7 @@ const step = s => console.log('STEP', s);
   if (await page.$('#cConsent:not(:checked)')) await page.check('#cConsent');
   await page.click('#post');
   await page.waitForFunction(() => Store.state.dreams.length === 2, null, { timeout: 20000 });
-  await page.waitForSelector('#v-same.on', { timeout: 20000 });
+  await page.waitForSelector('#v-dream.on', { timeout: 20000 });
   const id2 = await page.evaluate(i => Store.state.dreams.find(d => d.id !== i).id, id);
   await openDream(id2);
   const fresh = await cardNow();
