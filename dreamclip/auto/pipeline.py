@@ -59,11 +59,11 @@ _options = None
 # The other choices: the key the website and database use (film_jobs.choices) -> the list in film-options.json, and the
 # words put in front of the choice's text in every prompt.
 CHOICES = (("place", "places", "Where"), ("tone", "tones", "Light and mood"), ("voice", "voices", "Voices"),
-           ("recurring", "recurring", "Recurring dream"), ("age", "ages", "Age"),
-           ("gender", "genders", "Gender"), ("job", "jobs", "Work"))
+           ("age", "ages", "Age"), ("gender", "genders", "Gender"), ("job", "jobs", "Work"))
 CHOICE_KIND = {k: kind for k, kind, _ in CHOICES}
-HANDS_LINE = ("Opening picture: the dreamer's own hands and sleeves are just visible at the lower edge of the frame, "
-              "so you can see who is dreaming (as set above).")
+# Only these choice keys are appended verbatim to clip prompts; places/ages/genders/jobs stay director context only
+# so they never override explicit dream buildings or force floating hands/props into every frame.
+CLIP_CHOICE_KEYS = ("tone", "voice")
 
 
 def film_options():
@@ -90,6 +90,8 @@ def pick_choices(choices):
     """{key: id} with only the real choices (auto dropped). Raises PipelineError for an unknown key or id."""
     out = {}
     for k, v in (choices or {}).items():
+        if k == "recurring":
+            continue  # retired option: silently ignore if present on legacy DB rows
         if k not in CHOICE_KIND:
             raise PipelineError("unknown film choice %r; known: %s" % (k, ", ".join(CHOICE_KIND)))
         v = pick_option(CHOICE_KIND[k], v)
@@ -105,37 +107,32 @@ def choice_text(key, cid, still=False):
 
 
 def art_lines(plan, where):
-    """The dreamer's choices as fixed sentences, added word for word to the prompts. where: "still1" (the opening
-    picture), "still" (the other stills) or "clip". The film style has its own line (kept as before)."""
+    """The dreamer's non-intrusive visual/audio choices attached to stills or clips.
+    Dream plot and explicit locations always stay in charge: places and personal profile (age/gender/job) are
+    passed to the director as subtle context only, never stamped verbatim onto stills/clips."""
     still = where.startswith("still")
     lines = []
     if plan.get("people"):
         lines.append("People: everyone the dream does not describe otherwise looks like %s, with real, individual "
-                     "everyday faces." % people_text(plan["people"]))
+                     "everyday faces and normal modern clothes that fit the dream." % people_text(plan["people"]))
     ch = plan.get("choices") or {}
     for key, _, head in CHOICES:
-        if ch.get(key):
-            t = choice_text(key, ch[key], still)
-            if t:
-                lines.append("%s: %s" % (head, t))
-    if where == "still1" and any(ch.get(k) for k in ("age", "gender", "job")):
-        lines.append(HANDS_LINE)
+        if not ch.get(key):
+            continue
+        if not still and key not in CLIP_CHOICE_KEYS:
+            continue
+        t = choice_text(key, ch[key], still)
+        if t:
+            lines.append("%s: %s" % (head, t))
     return lines
 
 
 def apply_choices(plan, style, people, choices):
-    """Put the dreamer's choices into the director's plan: a chosen tone replaces the director's tone and mood, and a
-    recurring dream's last clip ends on still 1, so the film loops back to where it began."""
+    """Put the dreamer's choices into the director's plan: a chosen tone replaces the director's tone and mood."""
     plan["style"], plan["people"], plan["choices"] = style, people, dict(choices or {})
     tone = plan["choices"].get("tone")
     if tone:
         plan["tone"], plan["mood"] = tone, choice_text("tone", tone)
-    if plan["choices"].get("recurring") and plan["clips"]:
-        last = plan["clips"][-1]
-        last["last_still"] = plan["stills"][0]["id"]
-        if "ends exactly on the last frame" not in last["prompt"]:
-            last["prompt"] += ("\nThe clip ends exactly on the last frame, the film's opening picture: the dream comes back "
-                               "to where it began.")
     return plan
 
 
@@ -149,36 +146,36 @@ def people_text(people):
 DIRECTOR_SYSTEM = """You are the director of a short dream film. You turn one person's night dream into (a) a storyboard, (b) 3 still images that an image model will draw, and (c) 3 video clips that a video model will animate, each clip starting from one still. Nobody edits anything afterwards, so everything you write must be complete and concrete. Reply with one JSON object only.
 
 Storyboard rules
-1. Follow the dream, in its order. Every event, place, person, animal, object, colour and feeling the dreamer wrote appears on screen, in the order they wrote it. Do not add new events, characters or plot. Add only what a camera needs: light, weather, textures, the look of a place the dream names but does not describe.
-1a. Where: when the message says where the dreamer lives and the dream does not say where it happens, the places, streets, buildings, people and clothes look like ordinary everyday ones there, not like a postcard. When the dream names a place, show that place.
-2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the whole dream, nothing skipped, nothing repeated. Lines that are not part of the dream itself ("Last night I had this dream", "This is the 7th time") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
-2a. Coverage check: before writing "stills" and "clips", fill "coverage" with every key person, group, animal, place, hybrid space and key object the dreamer saw, mapped to which still ("still1", "still2", "still3") visibly shows it (for example {"item":"boyfriend in adjacent seat","still":"still1"}). Every entry in "coverage" MUST appear visibly in its assigned still prompt — never silently drop anyone or anything.
-3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Their hands may appear when they touch, hold or reach for something.
+1. Dream fidelity is #1: follow the dream's actual story, locations, clothes, props and twists in the exact order written. NEVER overwrite an explicitly named setting (for example beachfront mansions, a park, a bus, a railway station) with unrelated buildings, NEVER dress modern characters in costumes/cloaks/robes the dream did not mention, and NEVER invent unrelated props (floating candles, headphones, motorbikes) that distract from the dream. Add only what a camera needs: light, weather, textures and concrete visual details that serve the dream.
+1a. Where: when the message says where the dreamer lives and the dream does not say where it happens, let places and everyday details feel naturally local there, not like a postcard. Whenever the dream names a specific place or architecture, show THAT exact place.
+2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the dream's main narrative arc without contradicting or inventing events. Lines that are not part of the dream itself ("Last night I had this dream", "Note: Dreamer adds...") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
+2a. Coverage check: before writing "stills" and "clips", fill "coverage" with every core person, group, animal, place, hybrid space and key object/twist from the dream, mapped to which still ("still1", "still2", "still3") visibly shows it (for example {"item":"boyfriend in adjacent seat","still":"still1"}). Every entry in "coverage" MUST appear visibly in its assigned still prompt — never silently drop key story beats or twists.
+3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Do NOT show floating hands at the bottom of the frame — show hands ONLY during a moment where the dream explicitly describes the dreamer holding, pushing, gripping or touching something.
 3a. Chases: when someone or something chases the dreamer, show it the way a person running away sees it: the view looks back over the shoulder at the pursuer behind, then turns ahead to where they run. A still or clip that starts a chase looks back over the shoulder; the pursuer is never in front, facing the camera.
 3b. Felt, not seen: when the dream says the dreamer felt, sensed or knew that someone or something was there, but not that they saw it, keep it at the edge of the view: a dark blur, a shadow or an out-of-focus shape at the side of the frame, never clear and never in the centre. Show it clearly only if the dream says the dreamer saw it.
-4. Dream logic: when the dream changes place or time without explanation, change it on screen the same way. Do not invent a journey between places.
-4a. Surreal and hybrid spaces: when a dream blends two spaces or turns one place into another (for example a bedroom whose far/bottom half is a public cloakroom, or a hallway opening onto an ocean), show BOTH halves clearly in the same wide frame — never drop the lived-in half or misread a floor-plan split ("bottom/back half of the room") as a wall decoration.
+4. Dream logic: when the dream changes place or time without explanation, cut cleanly on screen the same way. Do not invent filler journeys or mash two different places/times into one frame unless the dream explicitly describes a hybrid space.
+4a. Surreal and hybrid spaces: when a dream explicitly blends two spaces into one room (for example a bedroom whose far/bottom half is a public cloakroom, or a hallway opening onto an ocean), show BOTH halves clearly in the same wide frame — never drop the lived-in half or misread a floor-plan split ("bottom/back half of the room") as a wall decoration.
 5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
 6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
-7. Sound: ambient sound and effects. Spoken words only when the dream gives them (quote them in the dream's language). No music unless the dream mentions music.
+7. Sound: ambient sound and effects. Spoken words only when the dream gives them (quote them in the dream's language or the chosen Voices language). No music unless the dream mentions music.
 8. Timing: shots run back to back from 0 to exactly %(seconds)d seconds; each shot lasts 2 to 8 seconds.
-9. "look" sets one visual style (medium, palette, light, lens): cinematic and photoreal unless the message gives a film style or the dream suggests another look. "world" lists what must stay the same: places, each person's age, look and clothes, key objects and colours.
-9a. Film style: when the message gives a film style, "look" is that style, and every still and clip is in it (medium, palette, light, lines, texture, camera). The style changes how things look, never what happens: the dream's events, order and mood stay as written. Use only plain style words: never name or copy a film, game, studio, franchise or artist, and never use their characters, creatures, costumes, logos or famous places. Every person, creature and place is an original design.
-9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that, and so do the dreamer's hands: real, dignified, individual faces with the natural variety of skin tones, hair, ages and builds found there, and everyday clothes of today unless the dream says otherwise. No caricature, no exaggerated features, no costumes, no stereotypes. Write each person's look into "world" and into every still that shows them. What the dream says about a person always wins.
-9c. Dreamer's choices: when the message lists them, follow every one and make each one visible on screen. "Where" sets the streets, buildings, nature and light (a place the dream names still wins). "Light and mood" sets light, colour, weather and pace, and is the "tone" you return. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote the dream's words translated into it). A recurring dream feels worn and familiar with a soft déjà vu echo, and ends where it began: the last clip ends on still 1 (the pipeline sets its last_still for you). The dreamer's age, gender and work show in the eye height, in the hands and sleeves, and in one small thing from their work where the dream leaves room; then still 1 shows the dreamer's own hands and sleeves at the lower edge of the frame. These choices change how things look and sound, never what happens.
+9. "look" sets one cohesive visual style (medium, palette, light, lens): cinematic and photoreal unless the message gives a film style or the dream suggests another look. "world" lists what must stay consistent: places, each person's age, look and everyday clothes, key objects and colours.
+9a. Film style: when the message gives a film style, "look" is that visual treatment (cinematography, colour grade, lighting, brushwork/texture, camera feel). The style changes HOW the image is rendered and lit — NEVER what happens, NEVER the setting, and NEVER the characters' clothes or props (for example, warm fantasy cinema lighting on a beach house party keeps modern beach-party clothes and a real beach house — never wizard cloaks or daytime floating candles). Use only plain style words: never name or copy a film, game, studio, franchise or artist. Every person and place is an original design faithful to the dream.
+9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that: real, dignified, individual faces with natural variety of ages and builds, wearing ordinary modern clothes appropriate to the dream's scene (beachwear/casual clothes at a beach party, commuters on a bus, etc.). No caricature, no matching uniforms/costumes unless the dream specifies them. Write each person's look into "world" and into every still that shows them. What the dream says about a person always wins.
+9c. Dreamer's choices: treat them as subtle flavour that NEVER fights the dream's story. "Where" gives gentle regional atmosphere ONLY where the dream leaves the location unspecified (an explicitly named place like a beachfront mansion always wins). "Light and mood" sets light, colour and pace when given. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote spoken words in that language). Age, gender and work are background context ONLY — NEVER put unmentioned hands, hoodie sleeves, cables, headphones or work tools on screen.
 
 Still rules (exactly 3 stills, in dream order)
-10. Each still is the first frame of one clip, so pick the 3 moments where the 3 clips begin. Still 1 is the opening picture of the film.
-11. Each still "prompt" stands alone (the image model sees nothing else): a film still in the film's look (photoreal and cinematic unless a film style is given), first-person view at eye height, 16:9, the place, light, palette, lens and every person or object in view with their look and clothes, as in "look" and "world". Say exactly what the dreamer's hands do if they are in view; otherwise say no body is visible. End with: no text, no captions, no logos, no watermark.
-11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, group, furniture piece, object and spatial clue for that clip visibly inside its starting still (for example the bed you were given to stay in plus strangers already stepping into the cloakroom half to collect their coats, not an empty room with a single disembodied arm at the edge). Never leave a still sparse hoping the video model will invent people or rooms later.
+10. Each still depicts ONE clear, coherent dramatic moment and place — the start frame of its clip. For a multi-beat dream, pick the 3 strongest narrative turning points (setup -> climax/conflict -> twist/ending) rather than cramming 2-3 contradictory events into one picture. If a later beat reverses an earlier state (for example a trashed party house becoming astonishingly spotless and clean), show that new state cleanly with ZERO leftover mess or ghost artefacts.
+11. Each still "prompt" stands alone (the image model sees nothing else): a film still in the film's visual look, first-person view at eye height, 16:9, the exact place, light, palette, lens and every person or object in view with their look and everyday clothes, as in "look" and "world". Do NOT include floating hands at the bottom of the frame unless the dreamer is actively gripping or pushing an object in this exact beat; otherwise state cleanly that no hands or body parts are in frame. End with: no text, no captions, no logos, no watermark.
+11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, furniture piece, object and spatial clue for THAT clip's beat visibly inside its starting still (not an empty frame hoping the video model will invent people later).
 
 Clip rules (exactly 3 clips; clip i starts on still i)
 12. "duration" is a whole number of seconds, at least 3; the 3 durations add up to exactly %(seconds)d. Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
-13. "last_still": the id of the next still when the action flows straight from this clip into the next one in the same place or the same movement (for example stepping off an edge and starting to fall). Then the clip must end exactly on that still. Use null when the dream jumps to another place or time, and always null for the last clip.
-14. Each clip "prompt" starts with "The video starts on this exact frame:" and, when last_still is set, also says "and it ends exactly on the last frame". Then timed beats inside the clip ("0-3 s: ..., 3-6 s: ..."), counted from the clip's own start. Use strong, concrete motion: what moves, how fast, which way, how the view itself moves (lurch, tilt, turn, rise, shake). Never slow or still unless the dream is still. Finish with the clip's sound. Keep rule 3 (first-person eye-level view; only show the dreamer's hands when they act).
+13. "last_still": DEFAULT TO null! Only set last_still to the next still's id when clip i and still i+1 happen in the EXACT SAME location, lighting and uninterrupted continuous movement (for example stepping off a cliff edge and beginning to fall). Whenever the dream jumps to another place, time, crowd or visual state (such as messy party -> clean empty house, or outdoor beach -> indoor room), last_still MUST be null so the video animates freely without freezing or ghost-morphing. The last clip's last_still is ALWAYS null.
+14. Each clip "prompt" starts with "The video starts on this exact frame:" and, ONLY when last_still is non-null, also says "and it ends exactly on the last frame". Then timed beats inside the clip ("0-3 s: ..., 3-6 s: ..."), counted from the clip's own start. Use clear, concrete, filmable motion: what moves, how fast, which way, how the camera moves. Never slow or still unless the dream is still. Finish with the clip's sound. Keep rule 3 (first-person eye-level view; no floating hands unless actively gripping/touching something).
 
 JSON shape:
-{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3"}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","prompt":""},{"id":"still2","prompt":""},{"id":"still3","prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":"still2 or null","duration":7,"covers_shots":[1,2],"prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":6,"covers_shots":[3],"prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":7,"covers_shots":[4,5],"prompt":""}]}"""
+{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3"}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","prompt":""},{"id":"still2","prompt":""},{"id":"still3","prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":null,"duration":7,"covers_shots":[1,2],"prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":6,"covers_shots":[3],"prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":7,"covers_shots":[4,5],"prompt":""}]}"""
 
 
 class PipelineError(Exception):
@@ -303,16 +300,27 @@ def normalize(d, seconds=SECONDS):
             durs[i] -= 1
         else:
             durs[min(range(N_STILLS), key=lambda k: durs[k])] += 1
+    shots = [s for s in d.get("shots") or [] if isinstance(s, dict)]
+    jump_transitions = {"cut", "dissolve", "morph", "fade to black", "fade to white"}
     out_clips = []
     for i, c in enumerate(clips):
         last = c.get("last_still")
         last = ids[i + 1] if (i + 1 < N_STILLS and last not in (None, "", "null", False)) else None
+        # Pre-stills/clips Gate 1: if the next clip starts on an explicit scene-jump transition, break last_still so
+        # Nano Banana 3 never bleeds pixels across scenes and HappyWan never freezes on an impossible start->end morph.
+        if last and i + 1 < len(clips):
+            next_cov = clips[i + 1].get("covers_shots") or []
+            if next_cov and isinstance(next_cov[0], int) and 1 <= next_cov[0] <= len(shots):
+                tr = str(shots[next_cov[0] - 1].get("transition") or "").strip().lower()
+                if tr in jump_transitions:
+                    last = None
         prompt = str(c["prompt"]).strip()
+        if last is None:
+            prompt = re.sub(r",?\s*and it ends exactly on the last frame\.?", "", prompt, flags=re.I)
         if not prompt.lower().startswith("the video starts on this exact frame"):
             prompt = "The video starts on this exact frame: " + prompt
         out_clips.append({"id": "clip%d" % (i + 1), "first_still": ids[i], "last_still": last, "duration": durs[i],
                           "covers_shots": c.get("covers_shots") or [], "prompt": prompt})
-    shots = [s for s in d.get("shots") or [] if isinstance(s, dict)]
     coverage = [{"item": str(c["item"]).strip(), "still": str(c.get("still") or "").strip()}
                 for c in (d.get("coverage") or []) if isinstance(c, dict) and str(c.get("item", "")).strip()]
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"

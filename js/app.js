@@ -176,18 +176,18 @@
   function rememberPick(d, picks) {
     if (Store.saveFilmPicks) Store.saveFilmPicks(d.id, picks);
   }
-  // The choice this dream starts with: its region and language, and the dreamer's age, gender and work.
+  // The choice this dream starts with: its region and language only (profile age/gender/job stay off unless explicitly set).
   function choiceFromDream(d, key) {
     const kind = (FILM_CHOICES.find(c => c[0] === key) || [])[1];
-    if (key === 'recurring') return (d.count || 1) > 1 ? 'recurring' : 'auto';
-    const v = { place: d.region, voice: d.lang, age: d.age || profile.age, gender: d.gender || profile.gender, job: d.job || profile.job }[key];
+    if (!kind) return 'auto';
+    const v = { place: d.region, voice: d.lang }[key];
     const e = v && (filmOpts[kind] || []).find(o => (o.from || []).includes(v));
     return e ? e.id : 'auto';
   }
   function filmChoiceNow(d, key) {
-    const ed = filmEdits.get(d.id) || {}, kind = (FILM_CHOICES.find(c => c[0] === key) || [, 'recurring'])[1];
+    const ed = filmEdits.get(d.id) || {}, kind = (FILM_CHOICES.find(c => c[0] === key) || [])[1];
     const saved = savedPick(d, key);
-    return ed[key] || (saved && optOf(kind, saved) ? saved : '') || choiceFromDream(d, key);
+    return ed[key] || (saved && kind && optOf(kind, saved) ? saved : '') || choiceFromDream(d, key);
   }
   // Film style and faces: this dream's choice, else the last one saved, else the last one on this device.
   function filmStyleNow(d, key) {
@@ -200,18 +200,15 @@
     if (!filmOpts.styles.length || !filmOpts.people.length) return '';
     const sel = (id, kind, cur, label) => `<label class="f" for="${id}">${label}</label><select id="${id}">${filmOpts[kind].map(o => `<option value="${esc(o.id)}"${o.id === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select><div class="meta" id="${id}Hint" style="margin-top:4px">${esc((optOf(kind, cur) || filmOpts[kind][0]).hint)}</div>`;
     const ch = ([key, kind, id, label]) => filmOpts[kind].length ? sel(id, kind, optOf(kind, filmChoiceNow(d, key)) ? filmChoiceNow(d, key) : 'auto', label) : '';
-    const rec = filmChoiceNow(d, 'recurring') === 'recurring', recOpt = optOf('recurring', 'recurring');
     const you = FILM_CHOICES.slice(2).map(([key, kind]) => (optOf(kind, filmChoiceNow(d, key)) || {}).label).filter(l => l && l !== 'Not set');
     return `<div id="filmChoices">${sel('filmStyle', 'styles', filmStyleNow(d, 'style'), 'Film style')}${sel('filmPeople', 'people', filmStyleNow(d, 'people'), 'Faces and people')}
       ${FILM_CHOICES.slice(0, 2).map(ch).join('')}
-      ${recOpt ? `<label class="row" style="margin-top:12px;font-size:14px;gap:8px;cursor:pointer"><input type="checkbox" id="filmRecur"${rec ? ' checked' : ''}> ${esc(recOpt.label)}</label><div class="meta" id="filmRecurHint" style="margin-top:4px">${esc((rec ? recOpt : optOf('recurring', 'auto') || recOpt).hint)}</div>` : ''}
       <details style="margin-top:12px"><summary class="meta" style="font-size:13px">You in the film${you.length ? ': ' + esc(you.join(' · ')) : ''}</summary>${FILM_CHOICES.slice(2).map(ch).join('')}</details>
-      <p class="note">Each choice is written into every picture and clip of your film, so it really changes how it looks or sounds. They start from your dream and from what you chose before; change any of them.</p></div>`;
+      <p class="note">Your dream story always comes first. Style sets the visual look and lighting; region and voices adapt atmosphere and spoken language.</p></div>`;
   }
   function filmChoicesPicked(d) {
     const out = {};
     for (const [key, , id] of FILM_CHOICES) { const el = $('#' + id); out[key] = el ? el.value : filmChoiceNow(d, key); }
-    const r = $('#filmRecur'); out.recurring = r ? (r.checked ? 'recurring' : 'auto') : filmChoiceNow(d, 'recurring');
     return out;
   }
   let filmTick = 0;
@@ -278,12 +275,10 @@
       const el = $('#' + id);
       if (el) el.onchange = () => { keep(key, el.value); const h = $('#' + id + 'Hint'), o = optOf(kind, el.value); if (h && o) h.textContent = o.hint; };
     }
-    const rec = $('#filmRecur');
-    if (rec) rec.onchange = () => { const v = rec.checked ? 'recurring' : 'auto'; keep('recurring', v); const h = $('#filmRecurHint'), o = optOf('recurring', v); if (h && o) h.textContent = o.hint; };
     if (go) go.onclick = async () => {
       const a = acct(), retry = f && f.status === 'failed';
       const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto', choices: filmChoicesPicked(d) };
-      const named = retry ? [] : FILM_CHOICES.concat([['recurring', 'recurring']]).map(([key, kind]) => pick.choices[key] !== 'auto' && (optOf(kind, pick.choices[key]) || {}).label).filter(Boolean);
+      const named = retry ? [] : FILM_CHOICES.map(([key, kind]) => pick.choices[key] !== 'auto' && (optOf(kind, pick.choices[key]) || {}).label).filter(Boolean);
       const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: '梦境自动判断' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
       if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nIt uses 1 dream video (you have ${a ? a.credits : 0}) and takes about 10 minutes.`)) return;
       go.disabled = true;
