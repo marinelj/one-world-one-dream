@@ -214,6 +214,12 @@
     const r = $('#filmRecur'); out.recurring = r ? (r.checked ? 'recurring' : 'auto') : filmChoiceNow(d, 'recurring');
     return out;
   }
+  let filmTick = 0;
+  const fmtTimer = sec => {
+    const s = Math.max(0, Math.floor(sec || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+  };
   function filmBox(d) {
     if (!onSite() || !Store.requestFilm) return '';
     loadFilmOpts();
@@ -223,7 +229,7 @@
       <div class="meta" style="margin-top:6px">Dream film${f.title ? ': <b style="color:var(--ink)">' + esc(f.title) + '</b>' : ''}${styleName(f.style) ? ' · ' + esc(styleName(f.style)) : ''} · ${esc(f.seconds || 20)} s${own && !d.isPublic ? ' · Only you can see it while this dream is private.' : ''}</div>
       <details id="filmStillsWrap" hidden style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Key stills (3)</summary><div id="filmStills" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div></details>`);
     if (!own) return '';
-    if (f && (f.status === 'queued' || f.status === 'running')) return card(`<b>Your dream film is being made</b>${styleName(f.style) ? ' <span class="meta">· ' + esc(styleName(f.style)) + '</span>' : ''}
+    if (f && (f.status === 'queued' || f.status === 'running')) return card(`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><span><b>Your dream film is being made</b>${styleName(f.style) ? ' <span class="meta">· ' + esc(styleName(f.style)) + '</span>' : ''}</span><span id="filmTimer" class="meta" style="font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)"></span></div>
       <p class="meta" style="margin:6px 0"><span class="live"></span>${f.status === 'queued' ? 'In line. It starts soon.' : esc(FILM_STEPS[f.step] || 'Starting…')}</p>
       <div id="filmStillsWrap" hidden style="margin:8px 0 4px"><div class="meta" style="margin-bottom:4px">Key stills ready — animating into your 20 s film…</div><div id="filmStills" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div></div>
       <p class="note">It takes about 10 minutes. You can leave this page: the film appears here when it is ready.${studioResting() ? ' The film studio is resting right now, so it may take longer.' : ''}</p>`);
@@ -235,7 +241,19 @@
     return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
-    const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid'), stillsBox = $('#filmStills'), stillsWrap = $('#filmStillsWrap');
+    clearInterval(filmTick); filmTick = 0;
+    const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid'), stillsBox = $('#filmStills'), stillsWrap = $('#filmStillsWrap'), timerEl = $('#filmTimer');
+    if (timerEl && f && (f.status === 'queued' || f.status === 'running')) {
+      const t0 = Date.parse(f.createdAt || '') || Date.now();
+      const s0 = Date.parse(f.updatedAt || '') || t0;
+      const paint = () => {
+        if (!document.body.contains(timerEl)) { clearInterval(filmTick); filmTick = 0; return; }
+        const total = fmtTimer((Date.now() - t0) / 1000);
+        timerEl.textContent = f.status === 'running' && f.step ? `⏱ ${total} · step ${fmtTimer((Date.now() - s0) / 1000)}` : `⏱ ${total}`;
+      };
+      paint();
+      filmTick = setInterval(paint, 1000);
+    }
     // A changed choice is kept for this dream and quietly saved, so the card starts from it next time.
     const keep = (key, v) => { filmEdits.set(d.id, Object.assign({}, filmEdits.get(d.id), { [key]: v })); rememberPick(d, { [key]: v }); };
     if (stillsBox && stillsWrap && f && Store.filmStills && (f.status === 'done' || (f.status === 'running' && ['clips', 'join', 'upload'].includes(f.step)))) {
