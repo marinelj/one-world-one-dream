@@ -161,7 +161,7 @@ class Options(unittest.TestCase):
                   "blade runner", "akira", "aardman", "wallace", "laika", "marvel", "star wars", "matrix", "breath of the wild",
                   "studio-style", "in the style of"]
         for e in self.raw["styles"]:
-            text = (e["label"] + " " + e["hint"] + " " + e["director"]).lower()
+            text = (e["hint"] + " " + e["director"]).lower()
             for word in banned:
                 self.assertNotIn(word, text, "%s names %r" % (e["id"], word))
 
@@ -294,12 +294,12 @@ class Run(unittest.TestCase):
             self.assertTrue(msg.startswith("Dream:"), msg)
 
     def test_style_reaches_every_still_and_clip(self):
-        pipeline.run(DREAM, "noir", self.root, 7.8, log=quiet, style="film_noir", people="mixed")
+        pipeline.run(DREAM, "magic", self.root, 7.8, log=quiet, style="candlelit_magic", people="mixed")
         stills = [b["input"][0]["text"] for k, b in Fake.log if k == "banana"]
         self.assertEqual(len(stills), 3)
-        self.assertTrue(all("Art style of the whole picture: Film noir: high-contrast black and white" in t for t in stills))
+        self.assertTrue(all("Art style of the whole picture: Candlelit magic academy:" in t for t in stills))
         clips = [b["input"]["prompt"] for k, b in Fake.log if k == "clip"]
-        self.assertTrue(all("Film style (every frame): Film noir:" in c for c in clips))
+        self.assertTrue(all("Film style (every frame): Candlelit magic academy:" in c for c in clips))
 
     def test_unknown_option_is_refused_before_any_call(self):
         for kw in ({"style": "a_famous_game"}, {"people": "martians"}):
@@ -308,11 +308,11 @@ class Run(unittest.TestCase):
         self.assertEqual(Fake.log, [])
 
     def test_a_film_keeps_its_choices(self):
-        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="storybook")
+        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="watercolor_anime")
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("stills",), style="neon_city")
+            pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("stills",), style="mind_bending")
         n = len(Fake.log)
-        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="storybook")
+        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="watercolor_anime")
         self.assertEqual(Fake.log[n:], [])  # same choices: continues, nothing paid twice
 
     # The dreamer's other choices (rule 9c). One full run per choice, with the fake APIs: the request bodies are what

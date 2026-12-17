@@ -114,6 +114,8 @@ Limits per night: at most 10 objects and at most 40 fal calls. If an object fail
 - 2026-12-17 · Antigravity · Removed every visible `Sunny / Dusk / Uncanny / Eerie` tone element from the UI (`index.html`, `js/app.js`, `web/tests/e2e-films.cjs`): removed the `Light and mood` dropdown (`#filmTone`) from the Film Card, removed `All tones` (`#fTone`) from Discover filters, removed tone badges from dream cards/detail/Same-dream summary, and replaced the 3D Dream Walk top-left `DUSK`/`SUNNY`/`UNCANNY`/`EERIE` badge with the picked style name (or hidden when unset) (`agy/remove-tone-ui`).
 - 2026-12-17 · Antigravity · Added a live-ticking elapsed timer (`#filmTimer`, `⏱ mm:ss` + per-step timer while running) to the in-progress Dream Film card in `js/app.js` (`agy/film-card-timer`).
 - 2026-12-17 · Antigravity · Hardened `run_director` and `curl` in `dreamclip/auto/pipeline.py` against transient `curl 52: Empty reply from server` drops on long dreams: added `--keepalive-time 20` and automatic SSE streaming fallback (`parse_sse_chat`) on transient HTTP `0/502/503/504`, plus regression test in `dreamclip/auto/test_pipeline.py` (`agy/director-stream-retry`).
+- 2026-12-17 · Antigravity · Trimmed `data/film-options.json` `styles` and `SHARE_STYLES` in `js/app.js` to the owner's exact 5 options and exact labels (`梦境自动判断`, `harry potter`, `injection`, `宫崎骏`, `塞尔达`), removing the other 6 styles while keeping internal `director` prompts generic for AI safety (`agy/five-exact-styles`).
+
 
 
 
