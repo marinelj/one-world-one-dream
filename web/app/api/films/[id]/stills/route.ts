@@ -25,12 +25,12 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
 
   const { data: dream } = await admin
     .from('dreams')
-    .select('author_id, is_public')
+    .select('user_id, is_public')
     .eq('id', film.dream_id)
     .maybeSingle();
   if (!dream) return NextResponse.json({ stills: [] }, { status: 404 });
 
-  const isOwner = Boolean(userId && dream.author_id === userId);
+  const isOwner = Boolean(userId && dream.user_id === userId);
   const canView = film.status === 'done' ? Boolean(dream.is_public || isOwner) : isOwner;
   if (!canView) return NextResponse.json({ stills: [] }, { status: 403 });
 
