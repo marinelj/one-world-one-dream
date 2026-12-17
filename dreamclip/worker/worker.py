@@ -269,6 +269,17 @@ class Worker:
                                          style=style, people=people, choices=choices)
                 finally:
                     self.record_costs(fid, out)
+                if step == "stills":
+                    for i in range(1, pipeline.N_STILLS + 1):
+                        src = os.path.join(out, "stills", "still%d.jpg" % i)
+                        if not os.path.isfile(src):
+                            continue
+                        web_jpg = os.path.join(out, "stills", "still%d-web.jpg" % i)
+                        up = web_jpg if (os.path.isfile(web_jpg) or pipeline.to_jpeg(src, web_jpg, 1280)) else src
+                        try:
+                            self.sb.upload("%s/still%d.jpg" % (fid, i), up, "image/jpeg")
+                        except Exception as e:  # noqa: BLE001
+                            log("  still%d upload skipped: %s" % (i, e))
             film = state.get("film")
             if not film or not os.path.isfile(film):
                 raise pipeline.PipelineError("the clips were not joined (is ffmpeg installed?)")
@@ -312,7 +323,10 @@ class Worker:
             known.update(r["id"] for r in rows)
         gone = [f for f in folders if f not in known]
         if gone:
-            self.sb.remove([f + "/film.mp4" for f in gone] + [f + "/poster.jpg" for f in gone])
+            paths = []
+            for f in gone:
+                paths.extend([f + "/film.mp4", f + "/poster.jpg", f + "/still1.jpg", f + "/still2.jpg", f + "/still3.jpg"])
+            self.sb.remove(paths)
             log("removed %d film(s) whose dream was deleted" % len(gone))
 
     def loop(self, once=False, poll=20):
@@ -393,7 +407,7 @@ def main(argv):
         if not os.path.isfile(ms):
             sys.exit("No Model Studio key at %s. Save a normal pay-as-you-go key (sk-...) there, chmod 600." % ms)
         with open(ms) as f:
-            if f.read().strip().startswith("sk-sp-"):
+            if f.read().strip().startswith("sk-sp-") and not ("--once" in argv and "--allow-token-plan-once" in argv):
                 sys.exit("%s holds a Token Plan key (sk-sp-). Its rules don't allow app backends: use a normal key." % ms)
         os.environ["DASHSCOPE_KEY_FILE"] = ms
         if not os.path.isfile(os.path.expanduser(os.environ.get("GEMINI_KEY_FILE", "~/.config/gemini/key"))):
