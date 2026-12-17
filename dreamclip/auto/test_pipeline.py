@@ -459,6 +459,31 @@ class Run(unittest.TestCase):
         self.assertIn("[a0][a1]acrossfade=d=0.050:c1=tri:c2=tri[ax1]", fg)
         self.assertIn("[ax1][a2]acrossfade=d=0.350:c1=tri:c2=tri[a]", fg)
 
+    def test_director_recovers_from_curl_52_via_sse_stream(self):
+        raw = json.dumps(GOOD_PLAN)
+        mid = len(raw) // 2
+        sse = (
+            "data: " + json.dumps({"choices": [{"delta": {"content": raw[:mid]}}]}) + "\n\n"
+            "data: " + json.dumps({"choices": [{"delta": {"content": raw[mid:]}}]}) + "\n\n"
+            "data: " + json.dumps({"choices": [], "usage": {"prompt_tokens": 1200, "completion_tokens": 900}}) + "\n\n"
+            "data: [DONE]\n\n"
+        )
+        orig = pipeline.curl
+        seen = []
+        def fake(method, url, headers=None, body=None, out_file=None, timeout=300):
+            if "chat/completions" in url:
+                seen.append(bool((body or {}).get("stream")))
+                if len(seen) == 1:
+                    return 0, "curl error 52: curl: (52) Empty reply from server"
+                return 200, sse
+            return orig(method, url, headers, body, out_file, timeout)
+        from unittest import mock
+        with mock.patch.object(pipeline, "curl", side_effect=fake):
+            st = pipeline.run(DREAM, "sse", self.root, 0.30, log=quiet, steps=("director",))
+        self.assertEqual(seen, [False, True])
+        self.assertEqual(st["plan"]["title"], GOOD_PLAN["title"])
+
 
 if __name__ == "__main__":
     unittest.main()
+
