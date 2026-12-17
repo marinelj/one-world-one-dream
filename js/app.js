@@ -703,7 +703,8 @@
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
       $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer(); autoCity();
       const wait = Date.now();
-      const go = () => { const nd = byId.get(id); if (nd) showSame(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else showSame(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
+      const afterPost = nd => (onSite() ? openDream(nd) : showSame(nd));
+      const go = () => { const nd = byId.get(id); if (nd) afterPost(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else afterPost(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();
     } catch (e) { er.textContent = e && e.userMessage ? e.userMessage : e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : S.canWrite ? 'Your dream did not save. Please try again.' : 'Your access to this page is read-only, so you cannot post.'; }
     $('#post').disabled = false;
