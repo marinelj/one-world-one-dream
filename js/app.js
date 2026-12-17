@@ -60,7 +60,7 @@
     box.hidden = false;
     box.innerHTML = `<label class="f">Who can see this dream?</label>
       <div class="row" role="radiogroup" aria-label="Who can see this dream"><label class="row" style="gap:6px"><input type="radio" name="vis" value="private"${wasPublic ? '' : ' checked'}> Only me</label><label class="row" style="gap:6px"><input type="radio" name="vis" value="public"${wasPublic ? ' checked' : ''}> Everyone, on the world globe</label></div>
-      ${a && !a.consentAt ? '<label class="note" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="cConsent" style="margin-top:3px"><span>I agree that OneDream keeps my dream text to show it to me, and to everyone if I make it public. I can delete it at any time.</span></label>' : ''}
+      ${a && !a.consentAt ? '<label id="cConsentWrap" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin:12px 0;padding:10px 12px;border:1.5px solid rgba(47,111,143,.55);border-radius:8px;background:rgba(47,111,143,.08);font-size:13px;color:var(--ink)"><input type="checkbox" id="cConsent" style="margin-top:3px;width:18px;height:18px;flex:none"><span><b>Consent:</b> I agree that OneDream keeps my dream text to show it to me, and to everyone if I make it public. I can delete it at any time.</span></label>' : ''}
       ${a ? '' : '<p class="note">Sharing needs a free account, and your first dream video is free. <button class="linkbtn" data-login>Sign in or sign up</button></p>'}`;
   }
   const toneName = k => (TONES.find(x => x.id === k) || TONES[0]).name;
@@ -300,6 +300,7 @@
     for (const x of views) $('#v-' + x).classList.toggle('on', x === v);
     document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
     $('#v-' + v).scrollTop = 0;
+    if (v === 'share') renderSiteBox();
     if (v === 'me') renderMe();
     if (v === 'kb' && !$('#v-kb').innerHTML) renderKB();
     if (v === 'health' && !$('#v-health').innerHTML) renderHealth();
@@ -676,7 +677,14 @@
     const text = $('#cText').value.trim(); const er = $('#postErr'); er.textContent = '';
     if (onSite() && !acct()) return login();
     if (text.length < 15) return er.textContent = 'Please describe your dream in a few more words.';
-    if (onSite() && !acct().consentAt && !($('#cConsent') && $('#cConsent').checked)) return er.textContent = 'Please tick the consent box above first. It says what we keep.';
+    if (onSite() && !acct().consentAt) {
+      if (!$('#cConsent')) renderSiteBox(true);
+      if (!($('#cConsent') && $('#cConsent').checked)) {
+        const w = $('#cConsentWrap') || $('#cConsent');
+        if (w) { w.scrollIntoView({ behavior: 'smooth', block: 'center' }); if ($('#cConsent')) $('#cConsent').focus(); }
+        return er.textContent = 'Please tick the consent box above first. It says what we keep.';
+      }
+    }
     const bad = check(text); if (bad) return er.textContent = bad;
     if (!comp.symbols.size) { const t = Match.tag(text); applyTags(t); }
     autoCity();
