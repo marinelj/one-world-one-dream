@@ -490,6 +490,17 @@ export function makeSiteBridge(sb: SupabaseClient) {
         }
         return out;
       },
+      /** Signed links to the 3 key stills (available live once stills finish, and after the film is done). */
+      async filmStills(f: Film) {
+        try {
+          const r = await fetch(`/api/films/${encodeURIComponent(f.id)}/stills`, { credentials: 'same-origin' });
+          if (!r.ok) return [];
+          const j = (await r.json()) as { stills?: { id: string; url: string }[] };
+          return Array.isArray(j.stills) ? j.stills : [];
+        } catch {
+          return [];
+        }
+      },
       /** What people do, for "Who has the same dream as you": dream id -> { score, people }. Null when the
        *  database cannot answer (then the list falls back to how alike the dreams are). */
       async sameNeighbors(dreamId: string) {

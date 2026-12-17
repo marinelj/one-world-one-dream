@@ -222,10 +222,12 @@
     const f = filmOf(d), a = acct(), set = Store.state.filmSettings || {}, own = mine(d);
     const card = inner => `<div class="card" id="filmBox" style="margin-top:10px;border-color:rgba(63,213,200,.45)">${inner}<div id="filmErr" class="err" role="alert"></div></div>`;
     if (f && f.status === 'done') return card(`<video id="filmVid" data-film="${esc(f.id)}" controls playsinline preload="metadata" style="width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;display:block"></video>
-      <div class="meta" style="margin-top:6px">Dream film${f.title ? ': <b style="color:var(--ink)">' + esc(f.title) + '</b>' : ''}${styleName(f.style) ? ' · ' + esc(styleName(f.style)) : ''} · ${esc(f.seconds || 20)} s${own && !d.isPublic ? ' · Only you can see it while this dream is private.' : ''}</div>`);
+      <div class="meta" style="margin-top:6px">Dream film${f.title ? ': <b style="color:var(--ink)">' + esc(f.title) + '</b>' : ''}${styleName(f.style) ? ' · ' + esc(styleName(f.style)) : ''} · ${esc(f.seconds || 20)} s${own && !d.isPublic ? ' · Only you can see it while this dream is private.' : ''}</div>
+      <details id="filmStillsWrap" hidden style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Key stills (3)</summary><div id="filmStills" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div></details>`);
     if (!own) return '';
     if (f && (f.status === 'queued' || f.status === 'running')) return card(`<b>Your dream film is being made</b>${styleName(f.style) ? ' <span class="meta">· ' + esc(styleName(f.style)) + '</span>' : ''}
       <p class="meta" style="margin:6px 0"><span class="live"></span>${f.status === 'queued' ? 'In line. It starts soon.' : esc(FILM_STEPS[f.step] || 'Starting…')}</p>
+      <div id="filmStillsWrap" hidden style="margin:8px 0 4px"><div class="meta" style="margin-bottom:4px">Key stills ready — animating into your 20 s film…</div><div id="filmStills" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div></div>
       <p class="note">It takes about 10 minutes. You can leave this page: the film appears here when it is ready.${studioResting() ? ' The film studio is resting right now, so it may take longer.' : ''}</p>`);
     if (f && f.status === 'failed') return card(f.tries < 3
       ? '<b>This film did not work out</b><p class="note">Something went wrong while making it. Trying again is free: it does not use another dream video.</p><button class="btn sm" id="filmGo">Try again</button>'
@@ -235,9 +237,16 @@
     return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. It uses 1 dream video (you have ${esc(a.credits)}) and takes about 10 minutes.</p>${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
-    const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid');
+    const f = filmOf(d), go = $('#filmGo'), vid = $('#filmVid'), stillsBox = $('#filmStills'), stillsWrap = $('#filmStillsWrap');
     // A changed choice is kept for this dream and quietly saved, so the card starts from it next time.
     const keep = (key, v) => { filmEdits.set(d.id, Object.assign({}, filmEdits.get(d.id), { [key]: v })); rememberPick(d, { [key]: v }); };
+    if (stillsBox && stillsWrap && f && Store.filmStills && (f.status === 'done' || (f.status === 'running' && ['clips', 'join', 'upload'].includes(f.step)))) {
+      Store.filmStills(f).then(list => {
+        if (!list || !list.length) return;
+        stillsBox.innerHTML = list.map((s, idx) => `<a href="${esc(s.url)}" target="_blank" rel="noopener"><img src="${esc(s.url)}" alt="Key still ${idx + 1}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;display:block;border:1px solid rgba(138,90,59,.35)"></a>`).join('');
+        stillsWrap.hidden = false;
+      }).catch(() => {});
+    }
     if (vid && keepVid && keepVid.dataset.film === vid.dataset.film && keepVid.src) { vid.replaceWith(keepVid); return; }
     if (vid && f) Store.filmUrls(f).then(u => { if (u.poster) vid.poster = u.poster; if (u.video) vid.src = u.video; else $('#filmErr').textContent = 'The film could not be loaded. Please reload the page.'; }).catch(() => {});
     for (const [id, kind, key] of [['filmStyle', 'styles', 'style'], ['filmPeople', 'people', 'people']]) {
