@@ -205,7 +205,7 @@ def curl(method, url, headers=None, body=None, out_file=None, timeout=300):
     """curl with headers (incl. keys) and body in private temp files. Returns (http_code, text)."""
     with tempfile.TemporaryDirectory() as td:
         os.chmod(td, 0o700)
-        args = ["curl", "-sS", "-m", str(timeout), "-X", method, "-w", "\n%{http_code}"]
+        args = ["curl", "-sS", "-m", str(timeout), "--keepalive-time", "20", "-X", method, "-w", "\n%{http_code}"]
         if headers:
             hp = os.path.join(td, "h")
             with open(hp, "w") as f:
@@ -412,6 +412,31 @@ def director_message(dream, place=None, style=None, people=None, choices=None):
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
 
 
+def parse_sse_chat(text):
+    """Assemble OpenAI-compatible SSE chat chunks into a normal chat completion dict."""
+    parts, usage = [], {}
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload or payload == "[DONE]":
+            continue
+        try:
+            obj = json.loads(payload)
+        except ValueError:
+            continue
+        if isinstance(obj.get("usage"), dict):
+            usage = obj["usage"]
+        for ch in obj.get("choices") or []:
+            delta = (ch or {}).get("delta") or {}
+            if delta.get("content"):
+                parts.append(str(delta["content"]))
+    if not parts:
+        return {}
+    return {"choices": [{"message": {"content": "".join(parts)}}], "usage": usage}
+
+
 def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, after=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     qwen_url = QWEN_URL
@@ -438,10 +463,17 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
             log("director: HTTP 400 (%s), changing one setting and trying again" % text[:200])
             fallbacks.pop(0)(body)
             code, text = curl("POST", qwen_url, headers, body, timeout=300)
+        if code in (0, 502, 503, 504):
+            log("director: transient HTTP %s (%s), retrying with SSE stream" % (code, text[:160]))
+            sbody = dict(body, stream=True, stream_options={"include_usage": True})
+            code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
+            if code == 400 and "stream_options" in sbody:
+                sbody.pop("stream_options", None)
+                code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
         try:
             resp = json.loads(text)
         except ValueError:
-            resp = {}
+            resp = parse_sse_chat(text) if code == 200 else {}
         if code != 200:
             raise PipelineError("director HTTP %s: %s" % (code, text[:400]))
         u = resp.get("usage") or {}
