@@ -152,6 +152,7 @@ Storyboard rules
 1. Follow the dream, in its order. Every event, place, person, animal, object, colour and feeling the dreamer wrote appears on screen, in the order they wrote it. Do not add new events, characters or plot. Add only what a camera needs: light, weather, textures, the look of a place the dream names but does not describe.
 1a. Where: when the message says where the dreamer lives and the dream does not say where it happens, the places, streets, buildings, people and clothes look like ordinary everyday ones there, not like a postcard. When the dream names a place, show that place.
 2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the whole dream, nothing skipped, nothing repeated. Lines that are not part of the dream itself ("Last night I had this dream", "This is the 7th time") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
+2a. Coverage check: before writing "stills" and "clips", fill "coverage" with every key person, group, animal, place, hybrid space and key object the dreamer saw, mapped to which still ("still1", "still2", "still3") visibly shows it (for example {"item":"boyfriend in adjacent seat","still":"still1"}). Every entry in "coverage" MUST appear visibly in its assigned still prompt — never silently drop anyone or anything.
 3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Their hands may appear when they touch, hold or reach for something.
 3a. Chases: when someone or something chases the dreamer, show it the way a person running away sees it: the view looks back over the shoulder at the pursuer behind, then turns ahead to where they run. A still or clip that starts a chase looks back over the shoulder; the pursuer is never in front, facing the camera.
 3b. Felt, not seen: when the dream says the dreamer felt, sensed or knew that someone or something was there, but not that they saw it, keep it at the edge of the view: a dark blur, a shadow or an out-of-focus shape at the side of the frame, never clear and never in the centre. Show it clearly only if the dream says the dreamer saw it.
@@ -174,10 +175,10 @@ Still rules (exactly 3 stills, in dream order)
 Clip rules (exactly 3 clips; clip i starts on still i)
 12. "duration" is a whole number of seconds, at least 3; the 3 durations add up to exactly %(seconds)d. Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
 13. "last_still": the id of the next still when the action flows straight from this clip into the next one in the same place or the same movement (for example stepping off an edge and starting to fall). Then the clip must end exactly on that still. Use null when the dream jumps to another place or time, and always null for the last clip.
-14. Each clip "prompt" starts with "The video starts on this exact frame:" and, when last_still is set, also says "and it ends exactly on the last frame". Then timed beats inside the clip ("0-3 s: ..., 3-6 s: ..."), counted from the clip's own start. Use strong, concrete motion: what moves, how fast, which way, how the view itself moves (lurch, tilt, turn, rise, shake). Never slow or still unless the dream is still. Finish with the clip's sound. Keep rule 3 (only hands, never legs or feet).
+14. Each clip "prompt" starts with "The video starts on this exact frame:" and, when last_still is set, also says "and it ends exactly on the last frame". Then timed beats inside the clip ("0-3 s: ..., 3-6 s: ..."), counted from the clip's own start. Use strong, concrete motion: what moves, how fast, which way, how the view itself moves (lurch, tilt, turn, rise, shake). Never slow or still unless the dream is still. Finish with the clip's sound. Keep rule 3 (first-person eye-level view; only show the dreamer's hands when they act).
 
 JSON shape:
-{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","prompt":""},{"id":"still2","prompt":""},{"id":"still3","prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":"still2 or null","duration":7,"covers_shots":[1,2],"prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":6,"covers_shots":[3],"prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":7,"covers_shots":[4,5],"prompt":""}]}"""
+{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3"}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","prompt":""},{"id":"still2","prompt":""},{"id":"still3","prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":"still2 or null","duration":7,"covers_shots":[1,2],"prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":6,"covers_shots":[3],"prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":7,"covers_shots":[4,5],"prompt":""}]}"""
 
 
 class PipelineError(Exception):
@@ -312,6 +313,8 @@ def normalize(d, seconds=SECONDS):
         out_clips.append({"id": "clip%d" % (i + 1), "first_still": ids[i], "last_still": last, "duration": durs[i],
                           "covers_shots": c.get("covers_shots") or [], "prompt": prompt})
     shots = [s for s in d.get("shots") or [] if isinstance(s, dict)]
+    coverage = [{"item": str(c["item"]).strip(), "still": str(c.get("still") or "").strip()}
+                for c in (d.get("coverage") or []) if isinstance(c, dict) and str(c.get("item", "")).strip()]
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"
     return {
         "title": str(d.get("title") or "Untitled dream").strip(),
@@ -321,6 +324,7 @@ def normalize(d, seconds=SECONDS):
         "look": str(d.get("look") or "").strip(),
         "world": str(d.get("world") or "").strip(),
         "sound": str(d.get("sound") or "").strip(),
+        "coverage": coverage,
         "shots": shots,
         "stills": out_stills,
         "clips": out_clips,
@@ -329,9 +333,10 @@ def normalize(d, seconds=SECONDS):
 
 
 def clip_header(plan):
-    """Text put in front of every clip prompt, so each clip keeps the film's look and rules."""
+    """Compact style, mood and framing block attached to every clip prompt."""
     mood = plan["mood"] or TONES.get(plan["tone"], "")
-    lines = ["A dream, seen through the dreamer's own eyes: first-person point of view at eye height."]
+    lines = ["First-person eye-level POV camera; hold the start frame's look, light and layout; "
+             "show only the dreamer's hands when noted above. Clean picture, no on-screen text or logos."]
     if plan.get("style"):
         lines.append("Film style (every frame): " + style_text(plan["style"]))
     extra = art_lines(plan, "clip")
@@ -342,8 +347,6 @@ def clip_header(plan):
     lines.append("Mood (%s): %s" % (plan["tone"], mood))
     if plan["world"]:
         lines.append("Keep the same: " + plan["world"])
-    lines.append("The dreamer's face, body, legs and feet are never shown; only their hands, and only when written below. "
-                 "Keep the look, light and layout of the start frame. No subtitles, no captions, no on-screen text, no logos.")
     if plan["sound"]:
         lines.append("Sound: " + plan["sound"])
     return "\n".join(lines)
@@ -460,8 +463,10 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
 
 # ---------- step 2: stills ----------
 def still_text(plan, i, with_ref):
-    """The exact text Nano Banana 3 gets for still i: the director's prompt, then the dreamer's choices word for word."""
+    """The exact text Nano Banana 3 gets for still i: the director's prompt, consistent look, and the dreamer's choices."""
     text = plan["stills"][i]["prompt"]
+    if plan.get("look"):  # keeps lens, colour grade and texture cohesive across scene jumps without pixel bleed
+        text += "\n\nConsistent visual look across all scenes: " + plan["look"]
     if plan.get("style"):  # the dreamer's film style, word for word, so the picture can't drift back to photoreal
         text += "\n\nArt style of the whole picture: " + style_text(plan["style"])
     extra = art_lines(plan, "still1" if i == 0 else "still")  # the other choices, word for word too
@@ -565,8 +570,8 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None):
 
 # ---------- step 3: clips ----------
 def clip_text(plan, c, header=None):
-    """The exact text HappyWan gets for clip c: the film's header (look, mood, the dreamer's choices) and the clip."""
-    return (header or clip_header(plan)) + "\n\n" + c["prompt"]
+    """The exact text HappyWan gets for clip c: concrete timed motion first, then the film's style/mood/sound block."""
+    return c["prompt"] + "\n\n" + (header or clip_header(plan))
 
 
 def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60, retry_failed=False):
@@ -652,6 +657,80 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
 
 
 # ---------- step 4: join ----------
+def join_transitions(plan):
+    """Pick (xfade_name, seconds) for each boundary between consecutive clips from the director's shot transitions."""
+    clips = plan.get("clips") or []
+    shots = plan.get("shots") or []
+    mapping = {
+        "dissolve": ("dissolve", 0.35),
+        "morph": ("dissolve", 0.35),
+        "fade to black": ("fadeblack", 0.40),
+        "fade to white": ("fadewhite", 0.40),
+        "whip pan": ("smoothleft", 0.25),
+        "cut": ("fade", 0.05),
+        "match cut": ("fade", 0.05),
+    }
+    out = []
+    for b in range(len(clips) - 1):
+        tr = ""
+        cov = clips[b + 1].get("covers_shots") or []
+        if cov and isinstance(cov[0], int) and 1 <= cov[0] <= len(shots):
+            tr = str(shots[cov[0] - 1].get("transition") or "").strip().lower()
+        if tr in mapping:
+            out.append(mapping[tr])
+        elif clips[b].get("last_still"):
+            out.append(("fade", 0.05))
+        else:
+            out.append(("dissolve", 0.35))
+    return out
+
+
+def probe_duration(path, fallback):
+    """Read exact video duration via ffprobe so xfade offsets align cleanly; falls back to planned seconds."""
+    if shutil.which("ffprobe"):
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                            "-of", "default=noprint_wrappers=1:nokey=1", path], capture_output=True, text=True)
+        if r.returncode == 0:
+            try:
+                val = float(r.stdout.strip())
+                if val > 0.2:
+                    return val
+            except ValueError:
+                pass
+    return float(fallback)
+
+
+def join_filter_graph(durations, transitions):
+    """Build an ffmpeg filter_complex graph with normalized 480p/24fps streams, xfade video transitions and acrossfade audio."""
+    n = len(durations)
+    parts = [
+        "[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,"
+        "fps=24,format=yuv420p,settb=AVTB,setsar=1[v%d]" % (i, i)
+        for i in range(n)
+    ] + [
+        "[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a%d]" % (i, i)
+        for i in range(n)
+    ]
+    if n == 1:
+        parts.append("[v0]null[v]")
+        parts.append("[a0]anull[a]")
+        return ";".join(parts)
+    cur_dur = float(durations[0])
+    for i in range(1, n):
+        tr_name, tr_dur = transitions[i - 1]
+        d_next = float(durations[i])
+        td = max(0.05, min(float(tr_dur), cur_dur * 0.4, d_next * 0.4))
+        offset = max(0.05, cur_dur - td)
+        v_in = "[v0]" if i == 1 else "[vx%d]" % (i - 1)
+        v_out = "[v]" if i == n - 1 else "[vx%d]" % i
+        a_in = "[a0]" if i == 1 else "[ax%d]" % (i - 1)
+        a_out = "[a]" if i == n - 1 else "[ax%d]" % i
+        parts.append("%s[v%d]xfade=transition=%s:duration=%.3f:offset=%.3f%s" % (v_in, i, tr_name, td, offset, v_out))
+        parts.append("%s[a%d]acrossfade=d=%.3f:c1=tri:c2=tri%s" % (a_in, i, td, a_out))
+        cur_dur = offset + d_next
+    return ";".join(parts)
+
+
 def run_join(plan, out, name, log=print):
     if not shutil.which("ffmpeg"):
         log("join: ffmpeg not found, skipped (the clips are in clips/)")
@@ -659,14 +738,21 @@ def run_join(plan, out, name, log=print):
     files = [os.path.join(out, "clips", c["id"] + ".mp4") for c in plan["clips"]]
     n = len(files)
     inputs = sum((["-i", f] for f in files), [])
-    norm = "".join("[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1[v%d];[%d:a]aresample=48000[a%d];" % (i, i, i, i) for i in range(n))
-    cat = "".join("[v%d][a%d]" % (i, i) for i in range(n)) + "concat=n=%d:v=1:a=1[v][a]" % n
     dest = os.path.join(out, name + ".mp4")
-    r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", norm + cat, "-map", "[v]", "-map", "[a]",
+    durations = [probe_duration(f, c["duration"]) for f, c in zip(files, plan["clips"])]
+    transitions = join_transitions(plan)
+    fg = join_filter_graph(durations, transitions)
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", fg, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", dest], capture_output=True, text=True)
     if r.returncode != 0:
-        log("join: ffmpeg failed: %s" % r.stderr[-300:])
-        return None
+        log("join: xfade failed (%s), falling back to plain concat" % r.stderr[-200:].strip())
+        norm = "".join("[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1[v%d];[%d:a]aresample=48000[a%d];" % (i, i, i, i) for i in range(n))
+        cat = "".join("[v%d][a%d]" % (i, i) for i in range(n)) + "concat=n=%d:v=1:a=1[v][a]" % n
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", norm + cat, "-map", "[v]", "-map", "[a]",
+                            "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", dest], capture_output=True, text=True)
+        if r.returncode != 0:
+            log("join: ffmpeg failed: %s" % r.stderr[-300:])
+            return None
     log("join: %s" % dest)
     return dest
 
