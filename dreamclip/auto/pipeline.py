@@ -34,7 +34,8 @@ BANANA_MODEL = "gemini-nano-banana-3"
 BANANA_IMAGE_USD = 0.0504                 # one 2K image out
 BANANA_IN_USD_PER_M, BANANA_TEXT_OUT_USD_PER_M = 1.50, 7.50
 BANANA_PLAN_USD, BANANA_WORST_USD = 0.068, 0.080   # per still: typical (cliff test: $0.065) / worst case we allow for
-GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-2.5-flash")
+GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-3.5-flash-lite")
+GEMINI_VISION_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
 VISION_IN_USD_PER_M, VISION_OUT_USD_PER_M = 0.30, 2.50
 MAX_STILL_REDRAWS = int(os.environ.get("STILL_MAX_REDRAWS", "2"))
 VIDEO_MODEL = "happywan"
@@ -49,12 +50,13 @@ SYNTH = "/api/v1/services/aigc/video-generation/video-synthesis"
 DONE = {"SUCCEEDED", "FAILED", "CANCELED", "UNKNOWN"}
 
 
-def gemini_vision_url():
+def gemini_vision_url(model=None):
     if os.environ.get("GEMINI_VISION_URL"):
         return os.environ["GEMINI_VISION_URL"]
+    m = model or GEMINI_VISION_MODEL
     if GEMINI_URL.endswith("/interactions"):
-        return GEMINI_URL[:-len("/interactions")] + "/models/%s:generateContent" % GEMINI_VISION_MODEL
-    return "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % GEMINI_VISION_MODEL
+        return GEMINI_URL[:-len("/interactions")] + "/models/%s:generateContent" % m
+    return "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % m
 
 TONES = {
     "sunny": "Warm, safe and bright: soft daylight, clear colours, gentle movement.",
@@ -882,7 +884,14 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
         "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1000, "responseMimeType": "application/json"},
     }
     t0 = time.time()
-    code, text = curl("POST", gemini_vision_url(), {"x-goog-api-key": gemini_key, "Content-Type": "application/json"}, body, timeout=180)
+    models_to_try = [GEMINI_VISION_MODEL] + [m for m in ("gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash") if m != GEMINI_VISION_MODEL]
+    code, text = 404, ""
+    for m_idx, vm in enumerate(models_to_try):
+        code, text = curl("POST", gemini_vision_url(vm), {"x-goog-api-key": gemini_key, "Content-Type": "application/json"}, body, timeout=180)
+        if code != 404 or os.environ.get("GEMINI_VISION_URL"):
+            break
+        if m_idx + 1 < len(models_to_try):
+            log("stills critic: %s returned 404, falling back to %s" % (vm, models_to_try[m_idx + 1]))
     if code != 200:
         log("stills critic: HTTP %s (%s), continuing without visual block" % (code, text[:180]))
         return {"pass": True, "skipped": True, "stills": []}
