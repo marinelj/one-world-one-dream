@@ -27,11 +27,16 @@ FX_CNY_PER_USD = 7.3                      # a little above the market rate, so e
 QWEN_MODEL = "qwen4-max"
 QWEN_IN_CNY_PER_M, QWEN_OUT_CNY_PER_M = 10.0, 30.0
 QWEN_MAX_TOKENS = 5000
+QWEN_CRITIC_MAX_TOKENS = 1000
 QWEN_THINK_BUDGET = 2000                  # only used if the model refuses thinking off
+MAX_DIRECTOR_ROUNDS = int(os.environ.get("DIRECTOR_MAX_ROUNDS", "5"))
 BANANA_MODEL = "gemini-nano-banana-3"
 BANANA_IMAGE_USD = 0.0504                 # one 2K image out
 BANANA_IN_USD_PER_M, BANANA_TEXT_OUT_USD_PER_M = 1.50, 7.50
 BANANA_PLAN_USD, BANANA_WORST_USD = 0.068, 0.080   # per still: typical (cliff test: $0.065) / worst case we allow for
+GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-2.5-flash")
+VISION_IN_USD_PER_M, VISION_OUT_USD_PER_M = 0.30, 2.50
+MAX_STILL_REDRAWS = int(os.environ.get("STILL_MAX_REDRAWS", "2"))
 VIDEO_MODEL = "happywan"
 VIDEO_RES = "480P"
 VIDEO_CNY_PER_S = 0.30
@@ -42,6 +47,14 @@ QWEN_URL = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compa
 GEMINI_URL = os.environ.get("GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta/interactions")
 SYNTH = "/api/v1/services/aigc/video-generation/video-synthesis"
 DONE = {"SUCCEEDED", "FAILED", "CANCELED", "UNKNOWN"}
+
+
+def gemini_vision_url():
+    if os.environ.get("GEMINI_VISION_URL"):
+        return os.environ["GEMINI_VISION_URL"]
+    if GEMINI_URL.endswith("/interactions"):
+        return GEMINI_URL[:-len("/interactions")] + "/models/%s:generateContent" % GEMINI_VISION_MODEL
+    return "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % GEMINI_VISION_MODEL
 
 TONES = {
     "sunny": "Warm, safe and bright: soft daylight, clear colours, gentle movement.",
@@ -402,10 +415,148 @@ def estimate():
     }
 
 
+# ---------- Storyboard Quality Standards (Gate 1 + Iterative Director Critic, up to 5 rounds) ----------
+STORYBOARD_STANDARDS = (
+    "S1_STRUCTURE_TIMING: 3 concrete stills (>=50 chars each), 3 clips with explicit timed motion beats (0-3 s: ...) summing to exact target seconds, contiguous shots 0..target.",
+    "S2_COVERAGE_COMPLETENESS: coverage maps every core dream person, place, object and twist to still1/still2/still3, all 3 stills participate, and covered items visibly appear in their assigned still prompt.",
+    "S3_ZERO_PROMPT_HIJACK: zero disembodied floating hands/hoodie sleeves/earphone wires and zero unrequested wizard cloaks/robes/floating candles/shophouses/motorbikes/ghost-doubles unless written in the dream itself.",
+    "S4_SCENE_JUMP_CONTINUITY: clip3.last_still is always null; any place/time/state jump uses last_still=null without orphan 'ends on last frame' wording.",
+    "S5_PURE_SCREENPLAY: no 'Dreamer adds' meta-notes in shots, and no readable text/subtitles/logos on screen.",
+    "S6_NARRATIVE_AND_TWIST_FIDELITY (Critic >=4/5): faithful chronological arc (setup -> conflict -> twist/ending), explicit dream settings preserved, one coherent moment per still (spotless state reversals have zero leftover debris).",
+)
+
+_STOPWORDS = {
+    "with", "from", "into", "onto", "over", "under", "near", "next", "side", "half", "part", "some", "many",
+    "very", "then", "when", "that", "this", "they", "them", "their", "there", "where", "what", "while", "after",
+    "before", "about", "around", "through", "inside", "outside", "dream", "dreamer", "scene", "still", "first",
+    "second", "third", "final", "other", "another", "holding", "carrying", "standing", "sitting", "walking",
+}
+
+# (label, regex_pattern) forbidden in generated prompts UNLESS the same pattern appears in the original dream text.
+_HIJACK_PATTERNS = (
+    ("floating bottom-edge hands boilerplate", r"lower edge of the frame"),
+    ("unrequested hoodie sleeve", r"\bhoodie\s+sleeves?\b"),
+    ("unrequested wrapped earphone wire", r"\b(?:earbuds?|earphones?|headphones?)\b"),
+    ("unrequested stethoscope/lanyard/chalk", r"\b(?:stethoscope|lanyard\s+badge|chalk\s+dust)\b"),
+    ("unrequested wizard/spellbook", r"\b(?:wizards?|spellbooks?|witch\s+hats?|magic\s+wands?)\b"),
+    ("unrequested floating candles", r"\bfloating\s+candles?\b"),
+    ("unrequested cloak/robe costume", r"\b(?:cloaks?|robes?)\b"),
+    ("unrequested shophouse/motorbike override", r"\b(?:shophouses?|motorbikes?|auto-rickshaws?)\b"),
+    ("unrequested déjà-vu ghost double", r"(?:ghost\s+double\s+image|d[eé]j[aà]\s+vu)"),
+)
+
+
+def audit_storyboard(plan, dream, style=None, choices=None):
+    """Deterministic ($0) quality gate on a normalized storyboard plan. Returns a list of concrete defects (empty = pass)."""
+    issues = []
+    dream_low = str(dream or "").lower()
+    dl = str(plan.get("dream_language") or "").strip().lower()
+    is_english_dream = (not dl or dl.startswith("en")) and bool(re.search(r"\b(?:the|and|was|were|with|from|into|that)\b", dream_low))
+    for field in ("title", "look", "world", "sound"):
+        if not str(plan.get(field) or "").strip():
+            issues.append("S1: '%s' is empty." % field)
+
+    stills = plan.get("stills") or []
+    clips = plan.get("clips") or []
+    shots = plan.get("shots") or []
+    still_by_id = {s["id"]: s for s in stills}
+
+    for s in stills:
+        p = str(s.get("prompt") or "").strip()
+        if len(p) < 45:
+            issues.append("S1: %s prompt is too short/vague (%d chars); describe place, lighting, camera POV, and every visible person/object concretely." % (s["id"], len(p)))
+
+    for i, c in enumerate(clips):
+        p = str(c.get("prompt") or "").strip()
+        if not re.search(r"\b\d+\s*(?:[-–—]|to)\s*\d+\s*s\b|\b\d+\s*s\s*:", p, flags=re.I):
+            issues.append("S1: %s prompt lacks timed motion beats (for example '0-3 s: ..., 3-%d s: ...')." % (c["id"], c["duration"]))
+        if i == len(clips) - 1 and c.get("last_still") is not None:
+            issues.append("S4: %s is the final clip so last_still must be null." % c["id"])
+        if c.get("last_still") is None and re.search(r"ends\s+exactly\s+on\s+the\s+last\s+frame", p, flags=re.I):
+            issues.append("S4: %s has last_still=null but its prompt still claims 'ends exactly on the last frame'." % c["id"])
+
+    if not shots:
+        issues.append("S1: 'shots' list is empty.")
+    else:
+        try:
+            s0 = float(shots[0].get("start", -1))
+            s_end = float(shots[-1].get("end", -1))
+            if abs(s0) > 0.5 or abs(s_end - plan.get("seconds", SECONDS)) > 1.0:
+                issues.append("S1: shots timing must span 0 to %d s (got %s to %s)." % (plan.get("seconds", SECONDS), s0, s_end))
+        except (TypeError, ValueError):
+            issues.append("S1: shots start/end must be numbers.")
+        for idx, sh in enumerate(shots, 1):
+            fd = str(sh.get("from_dream") or "").lower()
+            if "dreamer adds" in fd or "last night i had this dream" in fd:
+                issues.append("S5: shot %d copies meta-commentary ('Dreamer adds' / intro) into from_dream instead of actual dream events." % idx)
+
+    cov = plan.get("coverage") or []
+    min_cov = 2 if len(dream_low) >= 60 else 1
+    if len(cov) < min_cov:
+        issues.append("S2: 'coverage' has %d item(s); list all key people, places, props and twists mapped to still1, still2, still3." % len(cov))
+    else:
+        used_stills = set()
+        for entry in cov:
+            sid = entry.get("still")
+            item = entry.get("item") or ""
+            if sid not in still_by_id:
+                issues.append("S2: coverage item %r points to invalid still %r (must be still1, still2 or still3)." % (item, sid))
+                continue
+            used_stills.add(sid)
+            # Only require English root-word match when coverage item is ASCII English (non-ASCII / Spanish items are checked by semantic critic).
+            if is_english_dream or item.isascii():
+                words = [w for w in re.findall(r"[a-z]{4,}", item.lower()) if w not in _STOPWORDS]
+                if words and (is_english_dream or any(w in " ".join(s.get("prompt", "").lower() for s in stills) for w in words)):
+                    sp_low = still_by_id[sid]["prompt"].lower()
+                    if not any(w in sp_low or w[:4] in sp_low for w in words):
+                        issues.append("S2: coverage assigns %r to %s, but %s prompt never mentions it (%s)." % (item, sid, sid, "/".join(words[:3])))
+        if len(cov) >= N_STILLS and len(used_stills) < N_STILLS:
+            missing = sorted(set(still_by_id) - used_stills)
+            issues.append("S2: coverage leaves %s with no mapped dream elements; distribute the dream's 3 key acts across all 3 stills." % ", ".join(missing))
+
+    scan_blocks = [("look", plan.get("look", "")), ("world", plan.get("world", ""))]
+    scan_blocks += [(s["id"], s.get("prompt", "")) for s in stills]
+    scan_blocks += [(c["id"], c.get("prompt", "")) for c in clips]
+    for label, pat in _HIJACK_PATTERNS:
+        if re.search(pat, dream_low, flags=re.I):
+            continue
+        for where, txt in scan_blocks:
+            m = re.search(pat, str(txt or ""), flags=re.I)
+            if m:
+                issues.append("S3: %s injects %s (%r) which is NOT in the dream text — remove it." % (where, label, m.group(0)))
+                break
+
+    if re.search(r"\b(?:mansions?|villas?|palaces?)\b", dream_low) and not re.search(r"\b(?:shacks?|huts?)\b", dream_low):
+        for where, txt in scan_blocks:
+            m = re.search(r"\b(?:shacks?|huts?)\b", str(txt or ""), flags=re.I)
+            if m:
+                issues.append("S3: %s replaces the dream's explicit mansion/villa/palace setting with %r." % (where, m.group(0)))
+                break
+
+    return issues
+
+
+STORYBOARD_CRITIC_SYSTEM = """[STORYBOARD_QUALITY_CRITIC]
+You are the chief storyboard quality critic for OneDream. Before any image or video money is spent, you audit a draft 3-still / 3-clip storyboard JSON against the dreamer's original dream text. Reply with one JSON object only.
+
+Score each of these 6 dimensions from 1 (broken) to 5 (excellent):
+1. plot_and_twist: Do the 3 stills and 3 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot or dropping the emotional climax/reversal?
+2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks, castles, or regional stereotypes?
+3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
+4. pov_and_wardrobe: Clean first-person eye-level POV (ZERO disembodied hands pinned to the bottom edge unless actively gripping/pushing an object in that exact beat) and authentic everyday clothes matching the dream scene (ZERO unrequested robes/cloaks/uniforms)?
+5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps?
+6. style_harmony: Does the visual look/style enhance lighting, palette, lens, and rendering texture WITHOUT hijacking the dream's plot, architecture, or clothing?
+
+Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. If anything scores < 4, set "pass": false, list each concrete defect in "issues", and write exact surgical fixes in "rewrite_instructions".
+
+JSON shape:
+{"pass":true,"scores":{"plot_and_twist":5,"setting_fidelity":5,"one_moment_per_still":5,"pov_and_wardrobe":5,"frame1_staging":5,"style_harmony":5},"issues":[],"rewrite_instructions":""}"""
+
+
 # ---------- step 1: director ----------
-def director_message(dream, place=None, style=None, people=None, choices=None):
+def director_message(dream, place=None, style=None, people=None, choices=None, note=None):
     """The director's user message: where the dreamer lives (rule 1a), the film style (9a), how the people look (9b),
-    the dreamer's other choices (9c), the dream, the length. Ids from data/film-options.json (None / missing = auto)."""
+    the dreamer's other choices (9c), optional dreamer revision note, the dream, and the length."""
     head = ""
     if place and place.strip():
         head += "The dreamer lives in %s.\n" % place.strip()
@@ -417,6 +568,8 @@ def director_message(dream, place=None, style=None, people=None, choices=None):
     lines = ["- %s: %s" % (h, choice_text(k, ch[k])) for k, _, h in CHOICES if ch.get(k) and choice_text(k, ch[k])]
     if lines:
         head += "The dreamer's choices (rule 9c), each must be visible or audible in the film:\n%s\n" % "\n".join(lines)
+    if note and str(note).strip():
+        head += "Dreamer's revision note (must honour while staying true to the dream):\n%s\n" % str(note).strip()[:400]
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
 
 
@@ -445,63 +598,213 @@ def parse_sse_chat(text):
     return {"choices": [{"message": {"content": "".join(parts)}}], "usage": usage}
 
 
-def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, after=None):
+def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix, log):
+    """Call Qwen4-Max with JSON mode, HTTP 400 setting fallbacks, and SSE stream recovery on transient drops."""
+    body = {"model": QWEN_MODEL, "messages": messages, "response_format": {"type": "json_object"},
+            "enable_thinking": False, "max_tokens": max_tokens, "temperature": temperature}
+    fallbacks = [lambda b: b.pop("response_format", None),
+                 lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
+    t0 = time.time()
+    code, text = curl("POST", qwen_url, headers, body, timeout=300)
+    while code == 400 and fallbacks:
+        log("%s: HTTP 400 (%s), changing one setting and trying again" % (log_prefix, text[:200]))
+        fallbacks.pop(0)(body)
+        code, text = curl("POST", qwen_url, headers, body, timeout=300)
+    if code in (0, 502, 503, 504):
+        log("%s: transient HTTP %s (%s), retrying with SSE stream" % (log_prefix, code, text[:160]))
+        sbody = dict(body, stream=True, stream_options={"include_usage": True})
+        code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
+        if code == 400 and "stream_options" in sbody:
+            sbody.pop("stream_options", None)
+            code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
+    try:
+        resp = json.loads(text)
+    except ValueError:
+        resp = parse_sse_chat(text) if code == 200 else {}
+    if code != 200:
+        raise PipelineError("%s HTTP %s: %s" % (log_prefix, code, text[:400]))
+    content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    return content, (resp.get("usage") or {}), round(time.time() - t0, 1)
+
+
+def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, style=None, note=None):
+    """Semantic quality check of the storyboard via Qwen4-Max before spending money on stills or video."""
+    critic_plan = {k: plan.get(k) for k in ("title", "tone", "look", "world", "coverage", "shots", "stills", "clips")}
+    user_msg = "Original dream:\n<<<\n%s\n>>>\n" % dream.strip()
+    if style:
+        user_msg += "Requested visual style (lighting/palette/medium only, never costume/plot hijack): %s\n" % style_text(style)
+    if note and str(note).strip():
+        user_msg += "Dreamer's revision note: %s\n" % str(note).strip()[:400]
+    user_msg += "\nDraft storyboard JSON to audit:\n" + json.dumps(critic_plan, ensure_ascii=False)
+    in_guess = (len(STORYBOARD_CRITIC_SYSTEM) + len(user_msg)) // 3
+    worst = r2((in_guess * QWEN_IN_CNY_PER_M + QWEN_CRITIC_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
+    if ledger.total + worst + planned(later) > ledger.cap + 1e-9:
+        log("director critic: skipped on round %d (tight cap %.2f CNY)" % (round_i, ledger.cap))
+        return {"pass": True, "skipped": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
+    content, u, secs = _qwen_chat(
+        qwen_url, headers,
+        [{"role": "system", "content": STORYBOARD_CRITIC_SYSTEM}, {"role": "user", "content": user_msg}],
+        QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log,
+    )
+    cny = (u.get("prompt_tokens", in_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", 250) * QWEN_OUT_CNY_PER_M) / 1e6
+    ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs})
+    try:
+        raw = parse_json(content)
+    except PipelineError:
+        log("director critic: non-JSON reply on round %d, treating as advisory pass" % round_i)
+        return {"pass": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
+    dims = ("plot_and_twist", "setting_fidelity", "one_moment_per_still", "pov_and_wardrobe", "frame1_staging", "style_harmony")
+    raw_scores = raw.get("scores") if isinstance(raw.get("scores"), dict) else {}
+    scores = {}
+    for k in dims:
+        try:
+            scores[k] = max(1, min(5, int(round(float(raw_scores.get(k, 4))))))
+        except (TypeError, ValueError):
+            scores[k] = 4
+    issues = [str(x).strip() for x in (raw.get("issues") or []) if str(x).strip()]
+    low = ["%s=%d/5" % (k, v) for k, v in scores.items() if v < 4]
+    if low and not issues:
+        issues.append("Low quality scores (%s); raise every dimension to >=4/5." % ", ".join(low))
+    passed = bool(raw.get("pass", True)) and min(scores.values()) >= 4 and not issues
+    return {
+        "pass": passed,
+        "scores": scores,
+        "min_score": min(scores.values()),
+        "avg_score": round(sum(scores.values()) / len(scores), 2),
+        "issues": issues,
+        "rewrite_instructions": str(raw.get("rewrite_instructions") or "").strip(),
+    }
+
+
+def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, after=None,
+                 max_rounds=None, note=None, reviews_out=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     qwen_url = QWEN_URL
     if key.startswith("sk-sp-") and "QWEN_BASE_URL" not in os.environ:
         qwen_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions"
+    rounds = max(1, int(MAX_DIRECTOR_ROUNDS if max_rounds is None else max_rounds))
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
-    user = director_message(dream, place, style, people, choices)
-    in_tokens_guess = (len(system) + len(user)) // 3
-    worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + (QWEN_MAX_TOKENS + QWEN_THINK_BUDGET) * QWEN_OUT_CNY_PER_M) / 1e6)
-    body = {"model": QWEN_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_object"}, "enable_thinking": False, "max_tokens": QWEN_MAX_TOKENS,
-            "temperature": 0.7}
+    base_user = director_message(dream, place, style, people, choices, note=note)
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
-    # If the API refuses a setting (HTTP 400, not billed), drop json mode first, then allow a small thinking budget.
-    fallbacks = [lambda b: b.pop("response_format", None),
-                 lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
     later = {"stills", "clips"} if after is None else set(after)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": base_user}]
+    reviews = reviews_out if isinstance(reviews_out, list) else []
+    best = None  # (rank_tuple, plan, issues)
     last_err = None
-    for attempt in (1, 2):
-        ledger.check("director (try %d)" % attempt, worst, planned(later))
-        t0 = time.time()
-        code, text = curl("POST", qwen_url, headers, body, timeout=300)
-        while code == 400 and fallbacks:
-            log("director: HTTP 400 (%s), changing one setting and trying again" % text[:200])
-            fallbacks.pop(0)(body)
-            code, text = curl("POST", qwen_url, headers, body, timeout=300)
-        if code in (0, 502, 503, 504):
-            log("director: transient HTTP %s (%s), retrying with SSE stream" % (code, text[:160]))
-            sbody = dict(body, stream=True, stream_options={"include_usage": True})
-            code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
-            if code == 400 and "stream_options" in sbody:
-                sbody.pop("stream_options", None)
-                code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
-        try:
-            resp = json.loads(text)
-        except ValueError:
-            resp = parse_sse_chat(text) if code == 200 else {}
-        if code != 200:
-            raise PipelineError("director HTTP %s: %s" % (code, text[:400]))
-        u = resp.get("usage") or {}
+
+    def save_reviews():
+        with open(os.path.join(out, "director-review.json"), "w", encoding="utf-8") as f:
+            json.dump(reviews, f, indent=1, ensure_ascii=False)
+
+    for attempt in range(1, rounds + 1):
+        in_tokens_guess = sum(len(m["content"]) for m in messages) // 3
+        # Initial check uses non-thinking token ceiling; round > 1 stops gracefully if tight cap only fits round 1.
+        worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + QWEN_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
+        if attempt == 1:
+            ledger.check("director (round 1)", worst, planned(later))
+        elif ledger.total + worst + planned(later) > ledger.cap + 1e-9:
+            log("director: stopping revisions before round %d/%d (tight cap %.2f CNY)" % (attempt, rounds, ledger.cap))
+            break
+
+        content, u, secs = _qwen_chat(qwen_url, headers, messages, QWEN_MAX_TOKENS, 0.6 if attempt > 1 else 0.7,
+                                      "director", log)
         cny = (u.get("prompt_tokens", in_tokens_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", QWEN_MAX_TOKENS) * QWEN_OUT_CNY_PER_M) / 1e6
-        ledger.add("director", cny, {"usage": u, "seconds": round(time.time() - t0)})
-        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        ledger.add("director" if attempt == 1 else ("director round %d" % attempt), cny,
+                   {"usage": u, "seconds": secs, "round": attempt})
         with open(os.path.join(out, "director-raw-%d.txt" % attempt), "w", encoding="utf-8") as f:
             f.write(content)
+
         try:
             plan = normalize(parse_json(content))
             plan["style"], plan["people"] = style, people
-            log("director: ok in %ds, %s tokens in / %s out, %.3f CNY" % (time.time() - t0, u.get("prompt_tokens"), u.get("completion_tokens"), cny))
-            return plan
         except (PipelineError, ValueError) as e:
-            last_err = e
-            log("director: answer unusable (%s), asking once more" % e)
-    raise PipelineError("director failed twice: %s" % last_err)
+            last_err = str(e)
+            reviews.append({"round": attempt, "pass": False, "stage": "parse_normalize", "issues": [last_err]})
+            save_reviews()
+            log("director: round %d/%d unusable (%s)" % (attempt, rounds, last_err))
+            if attempt < rounds:
+                messages = [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": base_user},
+                    {"role": "assistant", "content": content[:12000]},
+                    {"role": "user", "content": "Your reply failed JSON/schema validation (%s). Return ONE valid JSON object matching the exact JSON shape, with 3 stills and 3 clips." % last_err},
+                ]
+            continue
+
+        det_issues = audit_storyboard(plan, dream, style=style, choices=choices)
+        if det_issues:
+            last_err = "; ".join(det_issues)
+            reviews.append({"round": attempt, "pass": False, "stage": "audit", "issues": det_issues})
+            save_reviews()
+            rank = (0, -len(det_issues), 0, 0.0)
+            if best is None or rank > best[0]:
+                best = (rank, plan, det_issues)
+            log("director: round %d/%d failed quality audit (%d issue(s): %s)" % (attempt, rounds, len(det_issues), det_issues[0]))
+            if attempt < rounds:
+                fix_list = "\n".join("%d. %s" % (idx + 1, x) for idx, x in enumerate(det_issues))
+                messages = [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": base_user},
+                    {"role": "assistant", "content": json.dumps(plan, ensure_ascii=False)},
+                    {"role": "user", "content": "Storyboard quality audit failed (round %d of %d). Fix EVERY issue below while preserving valid parts, and reply with the complete corrected JSON object only:\n%s" % (attempt, rounds, fix_list)},
+                ]
+            continue
+
+        crit = critique_storyboard(dream, plan, qwen_url, headers, ledger, later, attempt, log=log, style=style, note=note)
+        rev_entry = dict(crit, round=attempt, stage="critic")
+        reviews.append(rev_entry)
+        save_reviews()
+        min_sc = crit.get("min_score", 5)
+        avg_sc = crit.get("avg_score", 5.0)
+        rank = (1, 1 if crit["pass"] else 0, min_sc, avg_sc)
+        if best is None or rank > best[0]:
+            best = (rank, plan, crit.get("issues") or [])
+
+        if crit["pass"]:
+            log("director: round %d/%d passed quality gate in %ss (min=%s/5, avg=%s/5, %.3f CNY)"
+                % (attempt, rounds, secs, min_sc, avg_sc, cny))
+            return plan
+
+        last_err = "; ".join(crit.get("issues") or []) or crit.get("rewrite_instructions") or "critic score < 4"
+        log("director: round %d/%d rejected by critic (min=%s/5: %s)" % (attempt, rounds, min_sc, last_err[:180]))
+        if attempt < rounds:
+            bullets = "\n".join("- " + x for x in (crit.get("issues") or []))
+            if crit.get("rewrite_instructions"):
+                bullets += ("\nRewrite instructions: " + crit["rewrite_instructions"])
+            messages = [
+                {"role": "system", "content": system},
+                {"role": "user", "content": base_user},
+                {"role": "assistant", "content": json.dumps(plan, ensure_ascii=False)},
+                {"role": "user", "content": "Storyboard critic rejected round %d of %d (scores: %s). Fix EVERY defect below so every dimension scores >=4/5, and reply with the complete corrected JSON object only:\n%s"
+                 % (attempt, rounds, json.dumps(crit.get("scores") or {}), bullets)},
+            ]
+
+    if best is None:
+        raise PipelineError("director failed all %d rounds: %s" % (rounds, last_err))
+    best_rank, best_plan, best_issues = best
+    if best_rank[0] < 1 or (best_rank[2] and best_rank[2] < 3):
+        raise PipelineError("storyboard failed quality standard after %d round(s): %s" % (len(reviews), "; ".join(best_issues)[:320]))
+    log("director: using best storyboard across %d round(s) (min_score=%s/5)" % (len(reviews), best_rank[2]))
+    return best_plan
 
 
-# ---------- step 2: stills ----------
+# ---------- step 2: stills + Gate 2 multimodal visual critic ----------
+VISUAL_CRITIC_SYSTEM = """[STILL_VISUAL_QUALITY_CRITIC]
+You are the visual continuity and fidelity inspector for OneDream films. You inspect the 3 rendered start-frame images (still1, still2, still3) against the original dream text and intended storyboard prompts BEFORE expensive video generation starts. Reply with one JSON object only.
+
+Check every image strictly for these 5 visual defects:
+1. Plot or physical-state mismatch: missing key person/object/twist, or leftover mess/debris/chairs when the dream says the room is spotless and clean, or missing half of a hybrid space (e.g. bedroom + cloakroom).
+2. Zombie hands / profile-prop pollution: disembodied floating hands, grey hoodie sleeves, tangled earphone/headphone wires, or laptops/cables pinned to the lower edge of the frame when the dreamer is NOT actively gripping or pushing something in that exact beat.
+3. Costume or building hijacking: people dressed in wizard cloaks/robes, floating candles added to ordinary scenes, or explicit dream architecture (like beachfront mansions) replaced by shacks/stalls.
+4. Cross-scene bleed: characters, clothes, or room clutter from an earlier scene wrongly appearing in a different place/time.
+5. On-screen text, subtitles, watermarks, or severely broken anatomy.
+
+Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still, write a concrete "prompt_fix" sentence telling the image generator exactly what to remove/change on redraw.
+
+JSON shape:
+{"pass":true,"stills":[{"id":"still1","pass":true,"score":5,"issues":[],"prompt_fix":""},{"id":"still2","pass":true,"score":5,"issues":[],"prompt_fix":""},{"id":"still3","pass":true,"score":5,"issues":[],"prompt_fix":""}]}"""
+
+
 def still_text(plan, i, with_ref):
     """The exact text Nano Banana 3 gets for still i: the director's prompt, consistent look, and the dreamer's choices."""
     text = plan["stills"][i]["prompt"]
@@ -552,60 +855,248 @@ def banana_cost_usd(usage):
     return BANANA_IMAGE_USD + tin * BANANA_IN_USD_PER_M / 1e6 + (tthink + ttext) * BANANA_TEXT_OUT_USD_PER_M / 1e6, True
 
 
-def run_stills(plan, out, ledger, state, save, log=print, after=None):
+def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=print):
+    """Gate 2: inspect all 3 rendered stills with Gemini multimodal vision (~0.01 CNY) before video generation."""
+    worst_cny = 0.03
+    if ledger.total + worst_cny + planned(later) > ledger.cap + 1e-9:
+        log("stills critic: skipped on round %d (tight cap %.2f CNY)" % (round_num, ledger.cap))
+        return {"pass": True, "skipped": True, "stills": []}
+
+    brief = ["Original dream:\n<<<\n%s\n>>>" % str(dream or "").strip(),
+             "Film title: %s\nVisual look: %s" % (plan.get("title", ""), plan.get("look", ""))]
+    for s in plan["stills"]:
+        brief.append("Intended %s: %s" % (s["id"], s["prompt"]))
+    user_parts = [{"text": "\n\n".join(brief)}]
+
+    with tempfile.TemporaryDirectory() as td:
+        for s in plan["stills"]:
+            src = os.path.join(out, "stills", s["id"] + ".jpg")
+            small = os.path.join(td, s["id"] + "-1024.jpg")
+            use_file = small if to_jpeg(src, small, 1024) else src
+            user_parts.append({"text": "Rendered image for %s:" % s["id"]})
+            user_parts.append({"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(read_bytes(use_file)).decode()}})
+
+    body = {
+        "systemInstruction": {"parts": [{"text": VISUAL_CRITIC_SYSTEM}]},
+        "contents": [{"role": "user", "parts": user_parts}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1000, "responseMimeType": "application/json"},
+    }
+    t0 = time.time()
+    code, text = curl("POST", gemini_vision_url(), {"x-goog-api-key": gemini_key, "Content-Type": "application/json"}, body, timeout=180)
+    if code != 200:
+        log("stills critic: HTTP %s (%s), continuing without visual block" % (code, text[:180]))
+        return {"pass": True, "skipped": True, "stills": []}
+    try:
+        resp = json.loads(text)
+    except ValueError:
+        return {"pass": True, "skipped": True, "stills": []}
+    um = resp.get("usageMetadata") or {}
+    in_tok = um.get("promptTokenCount", 1500)
+    out_tok = um.get("candidatesTokenCount", 250) + um.get("thoughtsTokenCount", 0)
+    usd = (in_tok * VISION_IN_USD_PER_M + out_tok * VISION_OUT_USD_PER_M) / 1e6
+    ledger.add("still critic %d" % round_num, max(0.01, usd * FX_CNY_PER_USD), {"usage": um, "seconds": round(time.time() - t0, 1)})
+
+    cand_parts = (((resp.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    raw_txt = "\n".join(str(p.get("text") or "") for p in cand_parts if isinstance(p, dict))
+    try:
+        parsed = parse_json(raw_txt)
+    except PipelineError:
+        log("stills critic: non-JSON answer, continuing")
+        return {"pass": True, "skipped": True, "stills": []}
+
+    by_id = {str(x.get("id") or ""): x for x in (parsed.get("stills") or []) if isinstance(x, dict)}
+    norm_stills = []
+    all_ok = True
+    for s in plan["stills"]:
+        sid = s["id"]
+        entry = by_id.get(sid) or {}
+        try:
+            sc = max(1, min(5, int(round(float(entry.get("score", 5))))))
+        except (TypeError, ValueError):
+            sc = 5
+        iss = [str(x).strip() for x in (entry.get("issues") or []) if str(x).strip()]
+        fix = str(entry.get("prompt_fix") or "").strip()
+        ok = bool(entry.get("pass", True)) and sc >= 4 and not iss
+        if not ok:
+            all_ok = False
+            if not iss:
+                iss = ["score %d/5 below visual threshold 4/5" % sc]
+        norm_stills.append({"id": sid, "pass": ok, "score": sc, "issues": iss, "prompt_fix": fix})
+    return {"pass": all_ok, "stills": norm_stills}
+
+
+def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", max_redraws=None):
     key = read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     done = state.setdefault("stills_done", {})
+    no_ref = set(state.get("stills_no_ref") or [])
     clips = plan.get("clips") or []
     later = {"clips"} if after is None else set(after)
-    for i, s in enumerate(plan["stills"]):
-        path = os.path.join(out, "stills", s["id"] + ".jpg")
-        if s["id"] in done and os.path.isfile(path):
-            log("stills: %s already made" % s["id"])
-            continue
-        # Only pass the previous still as an image reference when the previous clip flows directly into this still
-        # (last_still == s["id"]). On a dream jump to a new place/cast, passing still1 bleeds old characters/rooms in.
-        ref_path = None
-        if i > 0 and i - 1 < len(clips) and clips[i - 1].get("last_still") == s["id"]:
-            cand = os.path.join(out, "stills", plan["stills"][i - 1]["id"] + ".jpg")
-            if os.path.isfile(cand):
-                ref_path = cand
-        left = N_STILLS - i - 1
-        worst = BANANA_WORST_USD * FX_CNY_PER_USD
-        ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned(later)))
-        text = still_text(plan, i, bool(ref_path))
-        parts = [{"type": "text", "text": text}]
-        if ref_path:
-            parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(ref_path)).decode()})
-        body = {"model": BANANA_MODEL, "input": parts,
-                "response_format": {"type": "image", "aspect_ratio": "16:9", "image_size": "2K"}}
-        t0 = time.time()
-        code, text = curl("POST", GEMINI_URL, {"x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": "2026-05-20"}, body, timeout=300)
-        try:
-            resp = json.loads(text)
-        except ValueError:
-            resp = {}
-        if code != 200:
-            raise PipelineError("still %s HTTP %s: %s" % (s["id"], code, text[:400]))
-        imgs = find_images(resp, [])
-        usage = resp.get("usage") or resp.get("usage_metadata") or resp.get("usageMetadata")
-        usd, measured = banana_cost_usd(usage)
-        if not imgs:
-            ledger.add("still " + s["id"], usd * FX_CNY_PER_USD, {"usage": usage, "note": "no image in answer"})
+    redraw_limit = max(0, int(MAX_STILL_REDRAWS if max_redraws is None else max_redraws))
+
+    for round_idx in range(redraw_limit + 1):
+        drew_any = False
+        todo_indices = [i for i, s in enumerate(plan["stills"])
+                        if s["id"] not in done or not os.path.isfile(os.path.join(out, "stills", s["id"] + ".jpg"))]
+        if not todo_indices and round_idx == 0:
+            for s in plan["stills"]:
+                log("stills: %s already made" % s["id"])
+            if state.get("stills_critic_done"):
+                return
+        for pos, i in enumerate(todo_indices):
+            s = plan["stills"][i]
+            path = os.path.join(out, "stills", s["id"] + ".jpg")
+            # Only pass the previous still as an image reference when the previous clip flows directly into this still
+            # (last_still == s["id"]) AND this still wasn't flagged by Gate 2 for reference bleed.
+            ref_path = None
+            if s["id"] not in no_ref and i > 0 and i - 1 < len(clips) and clips[i - 1].get("last_still") == s["id"]:
+                cand = os.path.join(out, "stills", plan["stills"][i - 1]["id"] + ".jpg")
+                if os.path.isfile(cand):
+                    ref_path = cand
+            left = len(todo_indices) - pos - 1
+            worst = BANANA_WORST_USD * FX_CNY_PER_USD
+            ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned(later)))
+            text = still_text(plan, i, bool(ref_path))
+            parts = [{"type": "text", "text": text}]
+            if ref_path:
+                parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(ref_path)).decode()})
+            body = {"model": BANANA_MODEL, "input": parts,
+                    "response_format": {"type": "image", "aspect_ratio": "16:9", "image_size": "2K"}}
+            t0 = time.time()
+            code, text = curl("POST", GEMINI_URL, {"x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": "2026-05-20"}, body, timeout=300)
+            try:
+                resp = json.loads(text)
+            except ValueError:
+                resp = {}
+            if code != 200:
+                raise PipelineError("still %s HTTP %s: %s" % (s["id"], code, text[:400]))
+            imgs = find_images(resp, [])
+            usage = resp.get("usage") or resp.get("usage_metadata") or resp.get("usageMetadata")
+            usd, measured = banana_cost_usd(usage)
+            if not imgs:
+                ledger.add("still " + s["id"], usd * FX_CNY_PER_USD, {"usage": usage, "note": "no image in answer"})
+                save()
+                raise PipelineError("still %s: no image in the answer" % s["id"])
+            raw = base64.b64decode(imgs[-1]["data"])
+            if "png" in imgs[-1].get("mime_type", ""):
+                png = path[:-4] + ".png"
+                write_bytes(png, raw)
+                if not to_jpeg(png, path):
+                    write_bytes(path, raw)  # HappyWan reads the bytes, the name doesn't matter
+            else:
+                write_bytes(path, raw)
+            # Remove any stale resized caches whenever a still is freshly written.
+            for suffix in ("-web.jpg", "-1920.jpg"):
+                stale = os.path.join(out, "stills", s["id"] + suffix)
+                if os.path.isfile(stale):
+                    os.remove(stale)
+            step_label = ("still " + s["id"]) if round_idx == 0 else ("still %s redraw %d" % (s["id"], round_idx))
+            ledger.add(step_label, usd * FX_CNY_PER_USD, {"usage": usage, "measured": measured, "seconds": round(time.time() - t0), "round": round_idx + 1})
+            done[s["id"]] = os.path.relpath(path, out)
+            drew_any = True
             save()
-            raise PipelineError("still %s: no image in the answer" % s["id"])
-        raw = base64.b64decode(imgs[-1]["data"])
-        if "png" in imgs[-1].get("mime_type", ""):
-            png = path[:-4] + ".png"
-            write_bytes(png, raw)
-            if not to_jpeg(png, path):
-                write_bytes(path, raw)  # HappyWan reads the bytes, the name doesn't matter
-        else:
-            write_bytes(path, raw)
-        ledger.add("still " + s["id"], usd * FX_CNY_PER_USD, {"usage": usage, "measured": measured, "seconds": round(time.time() - t0)})
-        done[s["id"]] = os.path.relpath(path, out)
+            log("stills: %s saved in %ds, about $%.3f" % (s["id"], time.time() - t0, usd))
+
+        if not drew_any and state.get("stills_critic_done"):
+            return
+
+        vrev = critique_stills(dream or state.get("dream", ""), plan, out, key, ledger, later, round_idx + 1, log=log)
+        reviews = state.setdefault("stills_reviews", [])
+        reviews.append(dict(vrev, round=round_idx + 1))
+        with open(os.path.join(out, "stills-review.json"), "w", encoding="utf-8") as f:
+            json.dump(reviews, f, indent=1, ensure_ascii=False)
+
+        failed = [x for x in (vrev.get("stills") or []) if not x.get("pass")]
+        if vrev.get("pass") or not failed:
+            state["stills_critic_done"] = True
+            save()
+            scores_str = ",".join("%s=%s/5" % (x["id"], x["score"]) for x in (vrev.get("stills") or []))
+            if scores_str:
+                log("stills critic: all 3 stills passed visual gate (%s)" % scores_str)
+            return
+
+        bad_desc = "; ".join("%s (%s)" % (x["id"], ", ".join(x.get("issues") or [])) for x in failed)
+        if round_idx >= redraw_limit:
+            if any(int(x.get("score") or 3) <= 1 for x in failed):
+                raise PipelineError("stills failed visual quality gate after %d redraw(s): %s" % (redraw_limit, bad_desc[:300]))
+            log("stills critic: keeping latest stills after %d redraw(s) (%s)" % (redraw_limit, bad_desc[:200]))
+            state["stills_critic_done"] = True
+            save()
+            return
+
+        redraw_cost = len(failed) * BANANA_WORST_USD * FX_CNY_PER_USD + planned(later)
+        if ledger.total + redraw_cost > ledger.cap + 1e-9:
+            log("stills critic: %s flagged (%s), but cap %.2f CNY leaves no budget to redraw" % (
+                ",".join(x["id"] for x in failed), bad_desc[:160], ledger.cap))
+            state["stills_critic_done"] = True
+            save()
+            return
+
+        log("stills critic: round %d flagged %s -> selectively redrawing (%s)" % (
+            round_idx + 1, ",".join(x["id"] for x in failed), bad_desc[:200]))
+        idx_by_id = {s["id"]: idx for idx, s in enumerate(plan["stills"])}
+        for x in failed:
+            sid = x["id"]
+            if sid not in idx_by_id:
+                continue
+            src = os.path.join(out, "stills", sid + ".jpg")
+            if os.path.isfile(src):
+                shutil.copyfile(src, os.path.join(out, "stills", "%s-try%d.jpg" % (sid, round_idx + 1)))
+                os.remove(src)
+            for suffix in ("-web.jpg", "-1920.jpg"):
+                stale = os.path.join(out, "stills", sid + suffix)
+                if os.path.isfile(stale):
+                    os.remove(stale)
+            done.pop(sid, None)
+            no_ref.add(sid)
+            fix = x.get("prompt_fix") or ("Fix visual defects: " + "; ".join(x.get("issues") or []))
+            marker = "\n\nVisual quality fix (must correct from previous draft): "
+            base_p = plan["stills"][idx_by_id[sid]]["prompt"].split(marker)[0]
+            plan["stills"][idx_by_id[sid]]["prompt"] = base_p + marker + fix
+        state["stills_no_ref"] = sorted(no_ref)
+        with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
+            json.dump(plan, f, indent=1, ensure_ascii=False)
         save()
-        log("stills: %s saved in %ds, about $%.3f" % (s["id"], time.time() - t0, usd))
+
+
+def storyboard_summary(plan, state=None):
+    """Safe, public-ready storyboard summary for Gate 3 website preview (contains NO private user choices)."""
+    plan = plan or {}
+    state = state or {}
+    shots = plan.get("shots") or []
+    clips = plan.get("clips") or []
+    stills = plan.get("stills") or []
+    scenes = []
+    for i, s in enumerate(stills):
+        c = clips[i] if i < len(clips) else {}
+        cov_shots = [shots[n - 1] for n in (c.get("covers_shots") or []) if isinstance(n, int) and 1 <= n <= len(shots)]
+        if not cov_shots and i < len(shots):
+            cov_shots = [shots[i]]
+        from_dream = " ".join(str(sh.get("from_dream") or "").strip() for sh in cov_shots if str(sh.get("from_dream") or "").strip())
+        summary = " ".join(str(sh.get("picture") or "").strip() for sh in cov_shots if str(sh.get("picture") or "").strip())
+        if not summary:
+            summary = str(s.get("prompt") or "")[:200]
+        scenes.append({
+            "id": s.get("id") or ("still%d" % (i + 1)),
+            "seconds": c.get("duration") or (SECONDS // N_STILLS),
+            "from_dream": from_dream[:240],
+            "summary": summary[:260],
+        })
+    d_revs = state.get("storyboard_reviews") or []
+    s_revs = state.get("stills_reviews") or []
+    last_d = d_revs[-1] if d_revs else {}
+    last_s = s_revs[-1] if s_revs else {}
+    v_scores = [int(x.get("score")) for x in (last_s.get("stills") or []) if isinstance(x, dict) and isinstance(x.get("score"), int)]
+    redrawn = sum(1 for x in (state.get("spent") or []) if "redraw" in str(x.get("step") or ""))
+    return {
+        "title": str(plan.get("title") or "")[:120],
+        "director_rounds": len(d_revs) or 1,
+        "critic_score": last_d.get("avg_score"),
+        "stills_redrawn": redrawn,
+        "visual_score": round(sum(v_scores) / len(v_scores), 2) if v_scores else None,
+        "coverage": [{"item": c["item"][:120], "still": c["still"]} for c in (plan.get("coverage") or [])[:12]],
+        "scenes": scenes,
+    }
 
 
 # ---------- step 3: clips ----------
@@ -639,7 +1130,8 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
         # The clip is 480P, so a 1920 px copy is plenty and keeps the request small.
         p = os.path.join(out, "stills", still_id + ".jpg")
         small = os.path.join(out, "stills", still_id + "-1920.jpg")
-        if os.path.isfile(small) or to_jpeg(p, small, 1920):
+        fresh = os.path.isfile(small) and os.path.getmtime(small) >= os.path.getmtime(p)
+        if fresh or to_jpeg(p, small, 1920):
             p = small
         return "data:image/jpeg;base64," + base64.b64encode(read_bytes(p)).decode()
 
@@ -799,10 +1291,10 @@ def run_join(plan, out, name, log=print):
 
 # ---------- the whole run ----------
 def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join"), place=None, retry_failed=False,
-        style=None, people=None, choices=None):
+        style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None):
     """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again.
     style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b).
-    choices: {"place", "tone", "voice", "recurring", "age", "gender", "job": id} from the same file (rule 9c)."""
+    choices: {"place", "tone", "voice", "age", "gender", "job": id} from the same file (rule 9c)."""
     style, people, choices = pick_option("styles", style), pick_option("people", people), pick_choices(choices)
     out = os.path.join(root, name)
     os.makedirs(out, exist_ok=True)
@@ -814,6 +1306,8 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
         state = {"dream": dream, "name": name}
     if place and not state.get("place"):
         state["place"] = place
+    if note is not None:
+        state["note"] = str(note).strip()[:400] or None
     if state.get("dream") and state["dream"].strip() != dream.strip():
         raise PipelineError("%s holds a different dream; pick another --name" % out)
     for k, v in (("style", style), ("people", people), ("choices", choices or None)):
@@ -831,8 +1325,10 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
     try:
         if "director" in steps:
             if "plan" not in state:
+                revs = state.setdefault("storyboard_reviews", [])
                 plan = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people,
-                                    choices=choices, after=set(steps) & {"stills", "clips"})
+                                    choices=choices, after=set(steps) & {"stills", "clips"},
+                                    max_rounds=max_director_rounds, note=state.get("note"), reviews_out=revs)
                 state["plan"] = apply_choices(plan, style, people, choices)
                 save()
                 with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
@@ -841,7 +1337,8 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
                 log("director: already done")
         plan = state.get("plan")
         if plan and "stills" in steps:
-            run_stills(plan, out, ledger, state, save, log, after=set(steps) & {"clips"})
+            run_stills(plan, out, ledger, state, save, log, after=set(steps) & {"clips"},
+                       dream=dream, max_redraws=max_still_redraws)
         if plan and "clips" in steps:
             run_clips(plan, out, ledger, state, save, log, retry_failed=retry_failed)
         if plan and "join" in steps and len(state.get("clip_results", {})) == N_STILLS:
@@ -850,3 +1347,4 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
         save()
     log("total spent: %.2f CNY (cap %.2f)" % (ledger.total, cap))
     return state
+

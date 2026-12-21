@@ -69,9 +69,11 @@ def main(argv):
     if "--max-cny" not in argv:
         sys.exit("Refusing: a paid run needs --max-cny N.")
     cap = float(arg(argv, "--max-cny"))
+    d_rounds = int(arg(argv, "--director-rounds")) if "--director-rounds" in argv else None
     try:
         state = pipeline.run(dream, name, root, cap, steps=steps, place=arg(argv, "--place"), retry_failed="--retry-failed" in argv,
-                             style=style, people=people, choices=choices)
+                             style=style, people=people, choices=choices, note=arg(argv, "--note"),
+                             max_director_rounds=d_rounds)
     except pipeline.PipelineError as e:
         print("STOPPED: %s" % e)
         return 2

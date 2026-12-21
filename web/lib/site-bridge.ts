@@ -18,17 +18,38 @@ export type Account = {
   occupation: string;
 };
 
+export type FilmSceneSummary = {
+  id: string;
+  seconds: number;
+  from_dream?: string;
+  summary?: string;
+};
+
+export type FilmStoryboard = {
+  title?: string;
+  director_rounds?: number;
+  critic_score?: number | null;
+  stills_redrawn?: number;
+  visual_score?: number | null;
+  redraws_used?: number;
+  redraws_left?: number;
+  coverage?: { item: string; still: string }[];
+  scenes?: FilmSceneSummary[];
+};
+
 export type Film = {
   id: string;
   dreamId: string;
   userId: string;
-  status: 'queued' | 'running' | 'done' | 'failed';
+  status: 'queued' | 'running' | 'review' | 'done' | 'failed';
   step: string | null;
   tries: number;
   title: string | null;
   tone: string | null;
   /** Film style id from data/film-options.json ('auto' = the dream decides). */
   style: string;
+  /** Public-safe 3-act storyboard summary and quality-gate scores shown at Gate 3 before video filming. */
+  storyboard: FilmStoryboard | null;
   seconds: number | null;
   videoPath: string | null;
   posterPath: string | null;
@@ -66,9 +87,11 @@ const DREAM_COLUMNS =
 const TABLES = ['dreams', 'likes', 'comments', 'messages', 'links'] as const;
 type Table = (typeof TABLES)[number];
 const DRAFT_KEY = 'owod.draft';
-const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,style,seconds,video_path,poster_path,created_at,updated_at,finished_at';
+const FILM_COLUMNS = 'id,dream_id,user_id,status,step,tries,title,tone,style,storyboard,seconds,video_path,poster_path,created_at,updated_at,finished_at';
+/** Before supabase/migrations/20261217180000_film_review_gate.sql has run, dream_films has no storyboard column. */
+const FILM_COLUMNS_NO_STORYBOARD = FILM_COLUMNS.replace(',storyboard,', ',');
 /** Before supabase/migrations/20261214000000_film_options.sql has run, dream_films has no style column. */
-const FILM_COLUMNS_OLD = FILM_COLUMNS.replace(',style,', ',');
+const FILM_COLUMNS_OLD = FILM_COLUMNS_NO_STORYBOARD.replace(',style,', ',');
 /** Film choices are ids from data/film-options.json: lowercase letters, digits and _. */
 const FILM_OPTION = /^[a-z0-9_]{1,40}$/;
 /** The dreamer's other film choices (film_jobs.choices, supabase/migrations/20261214190000_film_choices.sql). */
@@ -94,6 +117,10 @@ const FILM_ERRORS: Record<string, string> = {
   films_user_limit: 'You have made as many films as you can today. Please try again tomorrow.',
   films_busy: 'Many dream films are being made today. Please try again tomorrow.',
   film_gave_up: 'This film did not work after 3 tries. We are looking into it.',
+  film_not_found: 'This dream film could not be found. Please reload the page.',
+  film_not_in_review: 'This dream film is not waiting for still confirmation right now.',
+  redraw_limit_reached: 'You have used both free redraws for this film. Confirm the 3 stills to make the 20-second video.',
+  film_review_missing: 'Two-step film confirmation is not ready on the server yet. Please try again in a minute.',
   not_your_dream: 'Only the dreamer can make a film of this dream.',
   bad_film_option: 'Please pick each film choice from its list.',
   film_options_missing: 'Film styles are not ready on the server yet. Please try again later.'
@@ -125,6 +152,7 @@ const toFilm = (r: Row): Film => ({
   title: (r.title as string) || null,
   tone: (r.tone as string) || null,
   style: (r.style as string) || 'auto',
+  storyboard: r.storyboard && typeof r.storyboard === 'object' ? (r.storyboard as FilmStoryboard) : null,
   seconds: (r.seconds as number) || null,
   videoPath: (r.video_path as string) || null,
   posterPath: (r.poster_path as string) || null,
@@ -258,8 +286,10 @@ export function makeSiteBridge(sb: SupabaseClient) {
     const s = state;
     const films = async () => {
       const ask = (cols: string) => sb.from('dream_films').select(cols).order('created_at', { ascending: false }).limit(2000);
-      const r = await ask(FILM_COLUMNS);
-      return r.error && r.error.code === '42703' ? ask(FILM_COLUMNS_OLD) : r; // 42703: no style column yet
+      let r = await ask(FILM_COLUMNS);
+      if (r.error && r.error.code === '42703') r = await ask(FILM_COLUMNS_NO_STORYBOARD);
+      if (r.error && r.error.code === '42703') r = await ask(FILM_COLUMNS_OLD);
+      return r;
     };
     const [list, set] = await Promise.all([
       films(),
@@ -469,6 +499,49 @@ export function makeSiteBridge(sb: SupabaseClient) {
         const { error } = await sb.rpc('request_dream_film', args);
         // PGRST202: the database still has the old function without choices (the film_options migration has not run).
         if (error && error.code === 'PGRST202') throw new SiteError('film_options_missing', FILM_ERRORS.film_options_missing);
+        explain(error);
+        await refreshFilms(true);
+      },
+      /** Gate 3: approve the 3 key stills and queue Phase 2 (20 s video clips) with no extra credit charge. */
+      async confirmFilm(dreamId: string) {
+        me();
+        const { error } = await sb.rpc('confirm_dream_film', { p_dream_id: dreamId });
+        if (error && error.code === 'PGRST202') throw new SiteError('film_review_missing', FILM_ERRORS.film_review_missing);
+        explain(error);
+        await refreshFilms(true);
+      },
+      /** Gate 3: redraw storyboard + 3 key stills (up to 2 free redraws per film), optionally with a correction note or updated choices. */
+      async redrawFilm(dreamId: string, opts: { note?: string; style?: string; people?: string; choices?: Record<string, string> } = {}) {
+        me();
+        const args: Record<string, unknown> = { p_dream_id: dreamId, p_note: String(opts.note || '').trim().slice(0, 400) };
+        if (opts.style !== undefined) {
+          const style = opts.style || 'auto';
+          if (!FILM_OPTION.test(style)) throw new SiteError('bad_film_option', FILM_ERRORS.bad_film_option);
+          args.p_style = style;
+        }
+        if (opts.people !== undefined) {
+          const people = opts.people || 'auto';
+          if (!FILM_OPTION.test(people)) throw new SiteError('bad_film_option', FILM_ERRORS.bad_film_option);
+          args.p_people = people;
+        }
+        if (opts.choices !== undefined) {
+          const choices: Record<string, string> = {};
+          for (const [k, v] of Object.entries(opts.choices || {})) {
+            if (!FILM_CHOICE_KEYS.includes(k) || !FILM_OPTION.test(String(v))) throw new SiteError('bad_film_option', FILM_ERRORS.bad_film_option);
+            if (v !== 'auto') choices[k] = v;
+          }
+          args.p_choices = choices;
+        }
+        if (opts.style !== undefined || opts.people !== undefined || opts.choices !== undefined) {
+          saveFilmPicks(
+            dreamId,
+            { ...(opts.style ? { style: opts.style } : {}), ...(opts.people ? { people: opts.people } : {}), ...(opts.choices || {}) },
+            true
+          );
+          await savePicksNow();
+        }
+        const { error } = await sb.rpc('redraw_dream_film', args);
+        if (error && error.code === 'PGRST202') throw new SiteError('film_review_missing', FILM_ERRORS.film_review_missing);
         explain(error);
         await refreshFilms(true);
       },

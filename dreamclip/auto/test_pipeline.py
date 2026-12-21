@@ -9,12 +9,55 @@ sys.path.insert(0, HERE)
 DREAM = "Alguien sin cara me perseguía por un bosque. Luego, descubrí que podía volar. Me desperté."
 
 GOOD_PLAN = {
-    "title": "Chase, flight, waking", "dream_language": "Spanish", "tone": "eerie", "look": "photoreal", "world": "a pine forest",
-    "sound": "wind", "shots": [{"start": 0, "end": 20, "from_dream": "x", "picture": "y", "camera": "z", "sound": "", "transition": "opening"}],
-    "stills": [{"id": "a", "prompt": "forest"}, {"id": "b", "prompt": "rooftops"}, {"id": "c", "prompt": "bedroom"}],
-    "clips": [{"id": "1", "first_still": "a", "last_still": "b", "duration": 8, "prompt": "run"},
-              {"id": "2", "first_still": "b", "last_still": None, "duration": 8, "prompt": "fly"},
-              {"id": "3", "first_still": "c", "last_still": "b", "duration": 8, "prompt": "wake"}],
+    "title": "Chase, flight, waking",
+    "dream_language": "Spanish",
+    "tone": "eerie",
+    "look": "photoreal",
+    "world": "a dark pine forest at night, wet slate rooftops, quiet bedroom at dawn",
+    "sound": "wind through pine needles and rapid breathing",
+    "coverage": [
+        {"item": "faceless pursuer in dark pine forest", "still": "still1"},
+        {"item": "flying above wet town rooftops", "still": "still2"},
+        {"item": "waking in quiet bedroom at dawn", "still": "still3"},
+    ],
+    "shots": [
+        {"start": 0, "end": 7, "from_dream": "Alguien sin cara me perseguía por un bosque.", "picture": "dark pine forest chase", "camera": "over shoulder POV", "sound": "wind", "transition": "opening"},
+        {"start": 7, "end": 13, "from_dream": "Luego, descubrí que podía volar.", "picture": "rising over town roofs", "camera": "gliding POV", "sound": "rushing air", "transition": "match cut"},
+        {"start": 13, "end": 20, "from_dream": "Me desperté.", "picture": "quiet bedroom ceiling at dawn", "camera": "steady POV", "sound": "quiet room", "transition": "cut"},
+    ],
+    "stills": [
+        {"id": "a", "prompt": "First-person over-the-shoulder POV in a dark pine forest at night, blurred faceless pursuer silhouette among pine trunks behind, moonlight fog, photoreal, no hands in frame, no text, no logos."},
+        {"id": "b", "prompt": "First-person eye-level POV gliding high above wet town rooftops at night, pine forest edge below and distant streetlamps, photoreal, no hands or body parts in frame, no text, no logos."},
+        {"id": "c", "prompt": "First-person eye-level POV lying in a quiet everyday bedroom at pale blue dawn light, rumpled white cotton sheet edge and window curtain, photoreal, no floating hands, no text, no logos."},
+    ],
+    "clips": [
+        {"id": "1", "first_still": "a", "last_still": "b", "duration": 8, "covers_shots": [1], "prompt": "0-4 s: sprinting through dark pine trees looking back over shoulder, 4-6 s: lifting off the forest floor toward the town roofs."},
+        {"id": "2", "first_still": "b", "last_still": None, "duration": 8, "covers_shots": [2], "prompt": "0-4 s: soaring smoothly above wet slate rooftops in cool night wind, 4-7 s: banking gently toward a lit bedroom window."},
+        {"id": "3", "first_still": "c", "last_still": "b", "duration": 8, "covers_shots": [3], "prompt": "0-4 s: blinking awake in the quiet dawn bedroom as curtains stir, 4-7 s: breathing slows in calm morning stillness."},
+    ],
+}
+
+DEFAULT_CRITIC_PASS = {
+    "pass": True,
+    "scores": {
+        "plot_and_twist": 5,
+        "setting_fidelity": 5,
+        "one_moment_per_still": 5,
+        "pov_and_wardrobe": 5,
+        "frame1_staging": 5,
+        "style_harmony": 5,
+    },
+    "issues": [],
+    "rewrite_instructions": "",
+}
+
+DEFAULT_VISION_PASS = {
+    "pass": True,
+    "stills": [
+        {"id": "still1", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
+        {"id": "still2", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
+        {"id": "still3", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
+    ],
 }
 
 
@@ -23,6 +66,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
     qwen_reject_json_mode = False
     clip_file = None
     fail_tasks = set()
+    qwen_replies = []
+    critic_replies = []
+    vision_replies = []
 
     def log_message(self, *a):
         pass
@@ -39,12 +85,29 @@ class Fake(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path.endswith("/chat/completions"):
             assert self.headers["Authorization"] == "Bearer sk-fake-ms"
-            if Fake.qwen_reject_json_mode and "response_format" in body:
+            sys_msg = ((body.get("messages") or [{}])[0].get("content") or "")
+            is_critic = "[STORYBOARD_QUALITY_CRITIC]" in sys_msg
+            if Fake.qwen_reject_json_mode and "response_format" in body and not is_critic:
                 Fake.log.append(("qwen-400", None))
                 return self._send(400, {"code": "InvalidParameter", "message": "response_format not supported"})
+            if is_critic:
+                Fake.log.append(("qwen-critic", body))
+                reply = Fake.critic_replies.pop(0) if Fake.critic_replies else DEFAULT_CRITIC_PASS
+                txt = reply if isinstance(reply, str) else json.dumps(reply)
+                return self._send(200, {"choices": [{"message": {"content": txt}}],
+                                        "usage": {"prompt_tokens": 1400, "completion_tokens": 160}})
             Fake.log.append(("qwen", body))
-            return self._send(200, {"choices": [{"message": {"content": "```json\n" + json.dumps(GOOD_PLAN) + "\n```"}}],
+            plan_obj = Fake.qwen_replies.pop(0) if Fake.qwen_replies else GOOD_PLAN
+            txt = plan_obj if isinstance(plan_obj, str) else ("```json\n" + json.dumps(plan_obj) + "\n```")
+            return self._send(200, {"choices": [{"message": {"content": txt}}],
                                     "usage": {"prompt_tokens": 2100, "completion_tokens": 2400}})
+        if ":generateContent" in self.path:
+            assert self.headers["x-goog-api-key"] == "fake-gemini"
+            Fake.log.append(("vision-critic", body))
+            reply = Fake.vision_replies.pop(0) if Fake.vision_replies else DEFAULT_VISION_PASS
+            txt = reply if isinstance(reply, str) else json.dumps(reply)
+            return self._send(200, {"candidates": [{"content": {"parts": [{"text": txt}]}}],
+                                    "usageMetadata": {"promptTokenCount": 1600, "candidatesTokenCount": 180}})
         if self.path.endswith("/interactions"):
             assert self.headers["x-goog-api-key"] == "fake-gemini"
             Fake.log.append(("banana", body))
@@ -92,6 +155,7 @@ def setUpModule():
         "DASHSCOPE_KEY_FILE": os.path.join(TMP, "ms"), "GEMINI_KEY_FILE": os.path.join(TMP, "gem"),
         "QWEN_BASE_URL": "http://127.0.0.1:%d/compatible-mode/v1" % PORT,
         "GEMINI_URL": "http://127.0.0.1:%d/v1beta/interactions" % PORT,
+        "GEMINI_VISION_URL": "http://127.0.0.1:%d/v1beta/models/gemini-2.5-flash:generateContent" % PORT,
         "DASHSCOPE_BASE_URL": "http://127.0.0.1:%d" % PORT,
         "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
     })
@@ -209,6 +273,9 @@ class Run(unittest.TestCase):
         Fake.log.clear()
         Fake.qwen_reject_json_mode = False
         Fake.fail_tasks = set()
+        Fake.qwen_replies = []
+        Fake.critic_replies = []
+        Fake.vision_replies = []
         self.root = tempfile.mkdtemp(dir=TMP)
 
     def kinds(self):
@@ -217,7 +284,9 @@ class Run(unittest.TestCase):
     def test_full_run_then_rerun_pays_nothing_twice(self):
         st = pipeline.run(DREAM, "t", self.root, 7.8, log=quiet)
         self.assertEqual(self.kinds().count("qwen"), 1)
+        self.assertEqual(self.kinds().count("qwen-critic"), 1)
         self.assertEqual(self.kinds().count("banana"), 3)
+        self.assertEqual(self.kinds().count("vision-critic"), 1)
         self.assertEqual(self.kinds().count("clip"), 3)
         q = [b for k, b in Fake.log if k == "qwen"][0]
         self.assertEqual(q["model"], "qwen4-max")
@@ -247,7 +316,7 @@ class Run(unittest.TestCase):
     def test_json_mode_refused_falls_back(self):
         Fake.qwen_reject_json_mode = True
         pipeline.run(DREAM, "fb", self.root, 7.8, log=quiet, steps=("director",))
-        self.assertEqual(self.kinds(), ["qwen-400", "qwen"])
+        self.assertEqual(self.kinds(), ["qwen-400", "qwen", "qwen-critic"])
         self.assertNotIn("response_format", Fake.log[1][1])
 
     def test_director_gets_place_and_rules(self):
@@ -448,7 +517,7 @@ class Run(unittest.TestCase):
 
     def test_only_director_respects_low_cap(self):
         st = pipeline.run(DREAM, "dironly", self.root, 0.30, log=quiet, steps=("director",))
-        self.assertEqual(self.kinds(), ["qwen"])
+        self.assertEqual(self.kinds(), ["qwen", "qwen-critic"])
         self.assertLessEqual(st["total_cny"], 0.30)
 
     def test_coverage_checklist_and_consistent_still_look(self):
@@ -499,6 +568,9 @@ class Run(unittest.TestCase):
         seen = []
         def fake(method, url, headers=None, body=None, out_file=None, timeout=300):
             if "chat/completions" in url:
+                sys_msg = ((body or {}).get("messages") or [{}])[0].get("content") or ""
+                if "[STORYBOARD_QUALITY_CRITIC]" in sys_msg:
+                    return orig(method, url, headers, body, out_file, timeout)
                 seen.append(bool((body or {}).get("stream")))
                 if len(seen) == 1:
                     return 0, "curl error 52: curl: (52) Empty reply from server"
@@ -509,6 +581,185 @@ class Run(unittest.TestCase):
             st = pipeline.run(DREAM, "sse", self.root, 0.30, log=quiet, steps=("director",))
         self.assertEqual(seen, [False, True])
         self.assertEqual(st["plan"]["title"], GOOD_PLAN["title"])
+
+    def test_storyboard_audit_catches_every_quality_standard_and_allows_cloakroom(self):
+        beach_dream = (
+            "I was staying in one of the beachfront mansions with friends. Crowds arrived for a party that never happened, "
+            "and when I returned from the park the trashed living room was astonishingly clean."
+        )
+        clean_plan = pipeline.normalize(json.loads(json.dumps(GOOD_PLAN)))
+        self.assertEqual(pipeline.audit_storyboard(clean_plan, DREAM), [])
+
+        # S1: vague short still prompt + untimed clip prompt
+        bad_s1 = json.loads(json.dumps(clean_plan))
+        bad_s1["stills"][0]["prompt"] = "beach party"
+        bad_s1["clips"][0]["prompt"] = "The video starts on this exact frame: people walk around."
+        iss_s1 = pipeline.audit_storyboard(bad_s1, beach_dream)
+        self.assertTrue(any("S1: still1 prompt is too short" in x for x in iss_s1), iss_s1)
+        self.assertTrue(any("S1: clip1 prompt lacks timed motion beats" in x for x in iss_s1), iss_s1)
+
+        # S2: coverage item missing from assigned still prompt, plus still3 left uncovered
+        bad_s2 = json.loads(json.dumps(clean_plan))
+        bad_s2["dream_language"] = "English"
+        bad_s2["coverage"] = [
+            {"item": "beachfront mansion living room", "still": "still1"},
+            {"item": "park benches at dusk", "still": "still2"},
+            {"item": "spotless marble kitchen", "still": "still2"},
+        ]
+        iss_s2 = pipeline.audit_storyboard(bad_s2, beach_dream)
+        self.assertTrue(any("S2: coverage assigns 'beachfront mansion living room' to still1" in x for x in iss_s2), iss_s2)
+        self.assertTrue(any("S2: coverage leaves still3" in x for x in iss_s2), iss_s2)
+
+        # S3: exact failure modes from the failed beach-party video (zombie hands, wires, cloaks, floating candles, shacks)
+        bad_s3 = json.loads(json.dumps(clean_plan))
+        bad_s3["dream_language"] = "English"
+        bad_s3["coverage"] = [
+            {"item": "wooden shack on beach", "still": "still1"},
+            {"item": "park trees", "still": "still2"},
+            {"item": "clean living room", "still": "still3"},
+        ]
+        bad_s3["stills"][0]["prompt"] = (
+            "First-person POV outside a wooden shack on the beach with floating candles, guests in burgundy wool cloaks "
+            "and grey hoodie sleeves with tangled earphone wire at the lower edge of the frame, no text."
+        )
+        bad_s3["stills"][1]["prompt"] = "First-person POV walking past quiet park trees at twilight, modern clothes, no hands, no text."
+        bad_s3["stills"][2]["prompt"] = "First-person POV inside an astonishingly clean living room, polished floor, no hands, no text."
+        iss_s3 = pipeline.audit_storyboard(bad_s3, beach_dream)
+        joined = " | ".join(iss_s3)
+        self.assertIn("floating bottom-edge hands boilerplate", joined)
+        self.assertIn("unrequested hoodie sleeve", joined)
+        self.assertIn("unrequested wrapped earphone wire", joined)
+        self.assertIn("unrequested floating candles", joined)
+        self.assertIn("unrequested cloak/robe costume", joined)
+        self.assertIn("replaces the dream's explicit mansion/villa/palace setting", joined)
+
+        # Word-boundary precision: legitimate "cloakroom" and "wardrobe" in the bus/cloakroom dream MUST NOT false-positive!
+        cloakroom_dream = (
+            "I was on a bus when a woman stroked my face. Then I had a room to stay where the bottom half of the room "
+            "was a cloakroom. Finally I stood on a railway station with a friend carrying a boat."
+        )
+        cloak_plan = json.loads(json.dumps(clean_plan))
+        cloak_plan["dream_language"] = "English"
+        cloak_plan["coverage"] = [
+            {"item": "woman on crowded bus", "still": "still1"},
+            {"item": "bedroom with cloakroom racks", "still": "still2"},
+            {"item": "friend carrying boat at railway station", "still": "still3"},
+        ]
+        cloak_plan["stills"][0]["prompt"] = "First-person POV seated on a city bus as a woman beside me reaches out and her boyfriend watches, no text."
+        cloak_plan["stills"][1]["prompt"] = "First-person wide POV of a bedroom with a bed and wardrobe in front and public cloakroom coat racks in the back half, no text."
+        cloak_plan["stills"][2]["prompt"] = "First-person POV on a crowded railway station platform where a friend carries a wooden boat, no text."
+        self.assertEqual(pipeline.audit_storyboard(cloak_plan, cloakroom_dream), [])
+
+        # S4 & S5: orphan 'ends on last frame' when last_still is null + 'Dreamer adds' meta-commentary in shots
+        bad_s45 = json.loads(json.dumps(clean_plan))
+        bad_s45["clips"][1]["last_still"] = None
+        bad_s45["clips"][1]["prompt"] = "The video starts on this exact frame and it ends exactly on the last frame: 0-7 s: flying."
+        bad_s45["shots"][0]["from_dream"] = "Note: Dreamer adds that they woke up thirsty."
+        iss_s45 = pipeline.audit_storyboard(bad_s45, DREAM)
+        self.assertTrue(any("S4: clip2 has last_still=null" in x for x in iss_s45), iss_s45)
+        self.assertTrue(any("S5: shot 1 copies meta-commentary" in x for x in iss_s45), iss_s45)
+
+    def test_director_revises_up_to_5_rounds_until_storyboard_passes(self):
+        # Round 1: fails deterministic S3 audit (floating candles + cloaks) -> no critic call wasted.
+        r1 = json.loads(json.dumps(GOOD_PLAN))
+        r1["stills"][0]["prompt"] += " Guests wear wizard cloaks under floating candles."
+        # Round 2: passes deterministic audit, rejected by semantic critic (one_moment_per_still=2).
+        r2 = json.loads(json.dumps(GOOD_PLAN))
+        r2["title"] = "Draft two"
+        # Round 3: passes deterministic audit, rejected by semantic critic (frame1_staging=3).
+        r3 = json.loads(json.dumps(GOOD_PLAN))
+        r3["title"] = "Draft three"
+        # Round 4: passes both deterministic audit and semantic critic (all >= 4).
+        r4 = json.loads(json.dumps(GOOD_PLAN))
+        r4["title"] = "Approved fourth draft"
+
+        Fake.qwen_replies = [r1, r2, r3, r4]
+        Fake.critic_replies = [
+            {
+                "pass": False,
+                "scores": {"plot_and_twist": 4, "setting_fidelity": 4, "one_moment_per_still": 2,
+                           "pov_and_wardrobe": 5, "frame1_staging": 4, "style_harmony": 4},
+                "issues": ["still3 still contains overturned chairs inside the spotless house reversal"],
+                "rewrite_instructions": "Remove all debris and overturned chairs from still3.",
+            },
+            {
+                "pass": False,
+                "scores": {"plot_and_twist": 4, "setting_fidelity": 5, "one_moment_per_still": 5,
+                           "pov_and_wardrobe": 5, "frame1_staging": 3, "style_harmony": 5},
+                "issues": ["still1 lacks the crowd visible outside the front window"],
+                "rewrite_instructions": "Stage the arriving crowd visibly outside the window in still1.",
+            },
+            DEFAULT_CRITIC_PASS,
+        ]
+        st = pipeline.run(DREAM, "rev4", self.root, 9.5, log=quiet, steps=("director",))
+        self.assertEqual(self.kinds(), ["qwen", "qwen", "qwen-critic", "qwen", "qwen-critic", "qwen", "qwen-critic"])
+        self.assertEqual(st["plan"]["title"], "Approved fourth draft")
+        self.assertEqual(len(st["storyboard_reviews"]), 4)
+        self.assertEqual([r["stage"] for r in st["storyboard_reviews"]], ["audit", "critic", "critic", "critic"])
+        self.assertTrue(st["storyboard_reviews"][-1]["pass"])
+        # Revision prompt stays bounded at 4 messages (system, base_user, previous_json, surgical_fixes)
+        q_calls = [b for k, b in Fake.log if k == "qwen"]
+        self.assertEqual([len(b["messages"]) for b in q_calls], [2, 4, 4, 4])
+        self.assertIn("Storyboard quality audit failed (round 1 of 5)", q_calls[1]["messages"][-1]["content"])
+        self.assertIn("Storyboard critic rejected round 2 of 5", q_calls[2]["messages"][-1]["content"])
+        rev_file = os.path.join(self.root, "rev4", "director-review.json")
+        self.assertTrue(os.path.isfile(rev_file))
+
+    def test_director_stops_after_5_failed_rounds_before_spending_on_stills_or_clips(self):
+        bad = json.loads(json.dumps(GOOD_PLAN))
+        bad["stills"][0]["prompt"] += " Floating candles and grey hoodie sleeves at the lower edge of the frame."
+        Fake.qwen_replies = [bad] * 5
+        with self.assertRaises(pipeline.PipelineError) as ctx:
+            pipeline.run(DREAM, "fail5", self.root, 9.5, log=quiet)
+        self.assertIn("storyboard failed quality standard after 5 round(s)", str(ctx.exception))
+        self.assertEqual(self.kinds().count("qwen"), 5)
+        self.assertEqual(self.kinds().count("banana"), 0)
+        self.assertEqual(self.kinds().count("clip"), 0)
+
+    def test_gate2_visual_critic_selectively_redraws_only_failed_still_without_ref_bleed(self):
+        Fake.vision_replies = [
+            {
+                "pass": False,
+                "stills": [
+                    {"id": "still1", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
+                    {"id": "still2", "pass": False, "score": 2,
+                     "issues": ["disembodied hoodie hands with earphone wire at bottom edge"],
+                     "prompt_fix": "Remove all hands, sleeves and wires; clean unobstructed eye-level gliding POV."},
+                    {"id": "still3", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
+                ],
+            },
+            DEFAULT_VISION_PASS,
+        ]
+        st = pipeline.run(DREAM, "gate2", self.root, 9.5, log=quiet, steps=("director", "stills"),
+                          people="east_asia", choices={"age": "35_44", "gender": "man", "job": "tech"})
+        bananas = [b for k, b in Fake.log if k == "banana"]
+        self.assertEqual(len(bananas), 4, "3 initial stills + 1 selective redraw of still2 only")
+        self.assertEqual(self.kinds().count("vision-critic"), 2)
+        # Initial still2 had still1 reference image (len == 2); redrawn still2 detached ref image (len == 1) and added fix!
+        self.assertEqual(len(bananas[1]["input"]), 2)
+        self.assertEqual(len(bananas[3]["input"]), 1)
+        self.assertIn("Visual quality fix (must correct from previous draft): Remove all hands", bananas[3]["input"][0]["text"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "gate2", "stills", "still2-try1.jpg")))
+        self.assertEqual(st["stills_no_ref"], ["still2"])
+
+        # Gate 3 public-safe storyboard summary check: includes scenes + quality scores, zero private profile fields
+        summary = pipeline.storyboard_summary(st["plan"], st)
+        self.assertEqual(len(summary["scenes"]), 3)
+        self.assertEqual(summary["stills_redrawn"], 1)
+        self.assertEqual(summary["visual_score"], 5.0)
+        dumped = json.dumps(summary)
+        for private_word in ("35_44", "east_asia", "tech", "gender"):
+            self.assertNotIn(private_word, dumped)
+
+    def test_dreamer_revision_note_reaches_director_and_critic(self):
+        note = "Keep Act 3 living room 100% spotless and show a modern beachfront mansion."
+        st = pipeline.run(DREAM, "noted", self.root, 9.5, log=quiet, steps=("director",), note=note)
+        q_user = [b for k, b in Fake.log if k == "qwen"][0]["messages"][1]["content"]
+        c_user = [b for k, b in Fake.log if k == "qwen-critic"][0]["messages"][1]["content"]
+        self.assertIn("Dreamer's revision note", q_user)
+        self.assertIn(note, q_user)
+        self.assertIn(note, c_user)
+        self.assertEqual(st["note"], note)
 
 
 if __name__ == "__main__":
