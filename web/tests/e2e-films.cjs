@@ -24,9 +24,18 @@ const step = s => console.log('STEP', s);
 
 (async () => {
   await settings({ films_open: false, per_user_daily_limit: 2, daily_limit: 10 });
-  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--disable-smooth-scrolling'] });
   const errors = [];
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const mkCtx = async () => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
+    c.setDefaultTimeout(60000);
+    await c.addInitScript(() => {
+      const origRAF = window.requestAnimationFrame;
+      window.requestAnimationFrame = cb => setTimeout(() => origRAF(cb), 80);
+    });
+    return c;
+  };
+  const ctx = await mkCtx();
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/realtime|websocket/i.test(m.text())) errors.push('console ' + m.text()); });
@@ -39,15 +48,15 @@ const step = s => console.log('STEP', s);
   await page.fill('#email', email);
   await page.fill('#password', 'dreamer-pass-1');
   await Promise.all([page.waitForURL(B + '/'), page.click('button[type=submit]')]);
-  await page.waitForFunction(() => window.Store && Store.state.account, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.Store && Store.state.account && document.querySelector('#cColor button'), null, { timeout: 30000 });
   await page.click('.tabs button[data-v=share]');
   await page.fill('#cText', 'A faceless man chased me through a misty forest. Then I found I could fly over the roofs of the town.');
   await page.check('#cConsent');
   await page.click('#post');
-  await page.waitForFunction(() => Store.state.dreams.length === 1, null, { timeout: 20000 });
-  await page.waitForSelector('#v-dream.on', { timeout: 20000 }); // after posting, the site opens the new dream and its film card
+  await page.waitForFunction(() => Store.state.dreams.length === 1, null, { timeout: 45000 });
+  await page.waitForSelector('#v-dream.on', { timeout: 45000 }); // after posting, the site opens the new dream and its film card
   const id = await page.evaluate(() => Store.state.dreams[0].id);
-  await page.waitForSelector('#filmBox', { timeout: 10000 });
+  await page.waitForSelector('#filmBox', { timeout: 45000 });
   const closed = await page.textContent('#filmBox');
   console.log(' closed:', closed.replace(/\s+/g, ' ').trim());
   assert.match(closed, /Soon you can turn this dream into a 20-second film/);
@@ -55,12 +64,12 @@ const step = s => console.log('STEP', s);
   step('2 the owner opens films; the dreamer sees the button');
   await settings({ films_open: true });
   await page.reload();
-  await page.waitForFunction(() => window.Store && Store.state.account && Store.state.filmSettings && Store.state.filmSettings.open, null, { timeout: 30000 });
+  await page.waitForFunction(i => window.Store && Store.state.account && Store.state.filmSettings && Store.state.filmSettings.open && Store.state.dreams.some(d => d.id === i) && document.querySelector('#cColor button'), id, { timeout: 30000 });
   await page.evaluate(i => { const b = document.createElement('div'); b.dataset.open = i; document.body.appendChild(b); b.click(); }, id);
-  await page.waitForSelector('#filmGo', { timeout: 10000 });
+  await page.waitForSelector('#filmGo', { timeout: 45000 });
   console.log(' offer:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
-  assert.match(await page.textContent('#filmBox'), /uses 1 dream video \(you have 1\)/);
-  await page.waitForSelector('#filmStyle', { timeout: 10000 });
+  assert.match(await page.textContent('#filmBox'), /uses 1 dream video \(you have 1\)/i);
+  await page.waitForSelector('#filmStyle', { timeout: 45000 });
   const styles = await page.$$eval('#filmStyle option', o => o.map(x => x.value));
   const people = await page.$$eval('#filmPeople option', o => o.map(x => x.value));
   console.log(' styles:', styles.join(', '), '| people:', people.join(', '));
@@ -78,7 +87,8 @@ const step = s => console.log('STEP', s);
   await page.selectOption('#filmAge', '45_54');
   await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
-  await page.screenshot({ path: SHOTS + '/films-1-offer.png' });
+  const snap = name => page.screenshot({ path: SHOTS + '/' + name, animations: 'disabled', timeout: 8000 }).catch(() => {});
+  await snap('films-1-offer.png');
 
   step('2b a re-render keeps the choices');
   await page.evaluate(i => { const b = document.createElement('div'); b.dataset.open = i; document.body.appendChild(b); b.click(); }, id);
@@ -89,7 +99,7 @@ const step = s => console.log('STEP', s);
   step('2c the choices are saved quietly: another visit (no device memory) starts from them');
   const openDream = async i => {
     await page.evaluate(x => { const b = document.createElement('div'); b.dataset.open = x; document.body.appendChild(b); b.click(); }, i);
-    await page.waitForSelector('#filmStyle', { timeout: 10000 });
+    await page.waitForSelector('#filmStyle', { timeout: 45000 });
   };
   const cardNow = () => page.evaluate(() => ['#filmStyle', '#filmPeople', '#filmPlace', '#filmVoice', '#filmAge']
     .map(s => document.querySelector(s).value));
@@ -105,7 +115,7 @@ const step = s => console.log('STEP', s);
   assert.equal(await page.$('#filmErr:not(:empty)'), null, 'no message about saving');
   await page.evaluate(() => localStorage.removeItem('owod.filmPick'));
   await page.reload();
-  await page.waitForFunction(() => window.Store && Store.state.account && Store.state.filmSettings && Store.state.filmSettings.open, null, { timeout: 30000 });
+  await page.waitForFunction(i => window.Store && Store.state.account && Store.state.filmSettings && Store.state.filmSettings.open && Store.state.dreams.some(d => d.id === i) && document.querySelector('#cColor button'), id, { timeout: 30000 });
   await openDream(id);
   const back = await cardNow();
   console.log(' after reload:', back.join(', '));
@@ -116,8 +126,8 @@ const step = s => console.log('STEP', s);
   await page.fill('#cText', 'We had a happy picnic on a sunny beach with my family, laughing and swimming in warm water.');
   if (await page.$('#cConsent:not(:checked)')) await page.check('#cConsent');
   await page.click('#post');
-  await page.waitForFunction(() => Store.state.dreams.length === 2, null, { timeout: 20000 });
-  await page.waitForSelector('#v-dream.on', { timeout: 20000 });
+  await page.waitForFunction(() => Store.state.dreams.length === 2, null, { timeout: 45000 });
+  await page.waitForSelector('#v-dream.on', { timeout: 45000 });
   const id2 = await page.evaluate(i => Store.state.dreams.find(d => d.id !== i).id, id);
   await openDream(id2);
   const fresh = await cardNow();
@@ -127,54 +137,100 @@ const step = s => console.log('STEP', s);
   assert.notEqual(fresh[3], 'zh', 'the voices come from this dream');
   await openDream(id);
 
-  step('3 make the film: 1 credit spent, in line, with the choices');
+  step('3 make the film: 1 credit spent, in line for Phase 1 (storyboard + 3 key stills)');
   const dialogs = [];
   page.on('dialog', d => dialogs.push(d.message()));
   await page.click('#filmGo');
-  await page.waitForFunction(() => /being made/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 10000 });
+  await page.waitForFunction(() => /being made/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 45000 });
   console.log(' waiting:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
   assert.equal(await page.evaluate(() => Store.state.account.credits), 0);
   assert.match(dialogs[0] || '', /Style: 塞尔达\. Faces and people: East Asia\./);
   assert.match(await page.textContent('#filmBox'), /塞尔达/);
   const row = await admin.from('dream_films').select('id,style').eq('dream_id', id).single();
-  const job = await admin.from('film_jobs').select('people,choices').eq('film_id', row.data.id).single();
-  console.log(' saved:', row.data.style, job.data.people, JSON.stringify(job.data.choices));
+  const job = await admin.from('film_jobs').select('people,choices,phase').eq('film_id', row.data.id).single();
+  console.log(' saved:', row.data.style, job.data.people, job.data.phase, JSON.stringify(job.data.choices));
   assert.equal(row.data.style, 'painted_fantasy');
   assert.equal(job.data.people, 'east_asia');
+  assert.equal(job.data.phase, 'stills');
   assert.deepEqual(job.data.choices, { place: start[0], voice: 'zh', age: '45_54' }, 'the choices, without the auto ones');
   const all = await admin.from('film_picks').select('picks').eq('dream_id', id).single();
   console.log(' remembered with the film:', JSON.stringify(all.data.picks));
   assert.equal(Object.keys(all.data.picks).length, 7, 'the whole set is remembered when the film is made');
   assert.match(dialogs[0] || '', /Also: [^\n]*中文 \(Chinese\), [^\n]*45/);
-  await page.screenshot({ path: SHOTS + '/films-2-in-line.png' });
+  await snap('films-2-in-line.png');
 
-  step('4 the worker makes it (fake, no AI); the page shows it without a reload');
-  const out = worker();
-  console.log(' worker:', out.trim().split('\n').slice(-2).join(' | '));
-  assert.match(out, /style painted_fantasy, people east_asia/);
+  step('4a worker finishes Phase 1 (3 key stills); Gate 3 review card appears with 3 loaded stills & scene summaries');
+  const out1 = worker();
+  console.log(' worker phase 1:', out1.trim().split('\n').slice(-2).join(' | '));
+  assert.match(out1, /phase stills \(redraw 0\)/);
+  assert.match(out1, /style painted_fantasy, people east_asia/);
+  assert.match(out1, /3 key stills ready for Gate 3 confirmation/);
   const told = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
   assert.match(told, /Film style: Stylised hand-painted 3D adventure look: /);
   assert.match(told, /People in the film look like East Asian people/);
-  assert.match(out, /choices age,place,voice/);
+  assert.match(out1, /choices age,place,voice/);
   assert.match(told, /\n- Voices: Every voice in the film is in Chinese/);
+
+  await page.waitForSelector('#filmConfirm', { timeout: 30000 });
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('#filmStills img')];
+    return imgs.length === 3 && imgs.every(img => img.complete && img.naturalWidth > 0);
+  }, null, { timeout: 45000 });
+  assert.equal(await page.$('#filmVid'), null, 'no video element before dreamer confirms stills');
+  const reviewCard1 = (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim();
+  console.log(' gate 3 review:', reviewCard1);
+  assert.match(reviewCard1, /Check your 3 key stills before filming/);
+  assert.match(reviewCard1, /Act 1 \(7 s\):.*Act 2 \(6 s\):.*Act 3 \(7 s\):/);
+  assert.match(reviewCard1, /Redraw for free \(2 left\)/);
+  await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(400);
+  await snap('films-2b-gate3-review.png');
+
+  step('4b dreamer requests a free Gate 3 redraw with a correction note; worker redraws 3 stills');
+  await page.click('#filmRedrawWrap > summary');
+  await page.fill('#filmNote', 'Show misty pine trunks clearly in Act 1 and keep town roofs moonlit.');
+  await page.click('#filmRedraw');
+  await page.waitForFunction(() => /being made/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => Store.state.account.credits), 0, 'redraw costs 0 extra credits');
+
+  const outRedraw = worker();
+  console.log(' worker redraw 1:', outRedraw.trim().split('\n').slice(-2).join(' | '));
+  assert.match(outRedraw, /phase stills \(redraw 1\)/);
+  const toldRedraw = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
+  assert.match(toldRedraw, /Show misty pine trunks clearly in Act 1 and keep town roofs moonlit\./);
+
+  await page.waitForSelector('#filmConfirm', { timeout: 30000 });
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('#filmStills img')];
+    return imgs.length === 3 && imgs.every(img => img.complete && img.naturalWidth > 0);
+  }, null, { timeout: 45000 });
+  assert.match(await page.textContent('#filmBox'), /Redraw for free \(1 left\)/);
+
+  step('4c dreamer clicks Confirm & make 20 s video; worker runs Phase 2 (clips + join) and video plays');
+  await page.click('#filmConfirm');
+  await page.waitForFunction(() => /Confirmed — in line to film/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 45000 });
+  assert.equal(await page.evaluate(() => Store.state.account.credits), 0, 'confirm costs 0 extra credits');
+
+  const out2 = worker();
+  console.log(' worker phase 2:', out2.trim().split('\n').slice(-2).join(' | '));
+  assert.match(out2, /phase clips/);
+  assert.match(out2, /done/);
   await page.waitForSelector('#filmVid', { timeout: 40000 });
-  await page.waitForFunction(() => { const v = document.querySelector('#filmVid'); return v && v.readyState >= 1 && v.duration > 0; }, null, { timeout: 20000 });
+  await page.waitForFunction(() => { const v = document.querySelector('#filmVid'); return v && v.readyState >= 1 && v.duration > 0; }, null, { timeout: 45000 });
   const dur = await page.$eval('#filmVid', v => Math.round(v.duration));
   console.log(' video duration:', dur, 's; card:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
   assert.ok(dur >= 19 && dur <= 21);
   assert.match(await page.textContent('#filmBox'), /塞尔达 · 20 s/);
   await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'center' }));
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: SHOTS + '/films-3-done.png' });
 
   step('5 a re-render keeps the playing video');
   await page.$eval('#filmVid', v => { v.muted = true; return v.play(); });
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => { const v = document.querySelector('#filmVid'); return v && !v.paused && v.currentTime > 0; }, null, { timeout: 20000 });
   const t0 = await page.$eval('#filmVid', v => v.currentTime);
   await page.evaluate(() => Store.state.account && window.Store && document.querySelector('#like').click());
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(prev => { const v = document.querySelector('#filmVid'); return v && !v.paused && v.currentTime > prev; }, t0, { timeout: 20000 });
   const t1 = await page.$eval('#filmVid', v => ({ t: v.currentTime, paused: v.paused }));
-  console.log(' playing across re-render:', t0.toFixed(1), '->', t1.t.toFixed(1), 'paused', t1.paused);
+  console.log(' playing across re-render:', t0.toFixed(2), '->', t1.t.toFixed(2), 'paused', t1.paused);
   assert.ok(t1.t > t0 && !t1.paused);
 
   step('6 Me tab and the list show it');
@@ -186,10 +242,11 @@ const step = s => console.log('STEP', s);
   assert.match(me, /▶ film/);
 
   step('7 a signed-out visitor cannot see the private film');
-  const ctx2 = await browser.newContext();
+  await ctx.close();
+  const ctx2 = await mkCtx();
   const p2 = await ctx2.newPage();
   await p2.goto(B + '/');
-  await p2.waitForFunction(() => window.Store && Store.state.mode === 'site' && Store.state.filmSettings, null, { timeout: 30000 });
+  await p2.waitForFunction(() => window.Store && Store.state.mode === 'site' && Store.state.filmSettings);
   assert.equal(await p2.evaluate(i => Store.state.films.some(f => f.dreamId === i), id), false);
 
   await settings({ films_open: false });

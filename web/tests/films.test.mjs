@@ -153,9 +153,82 @@ test('per-person daily limit', async () => {
   await settings({ per_user_daily_limit: 2 });
 });
 
-test('the worker makes the film, stores it privately and records the costs', async () => {
-  const out = await runWorker();
-  assert.match(out, /done/);
+test('Gate 3 two-step workflow: Phase 1 stops at 3 stills for review, supports up to 2 free redraws with notes, and films video only after confirmation', async () => {
+  // Phase 1: storyboard + 3 key stills only (pauses at status='review' before spending 6 CNY on HappyWan video)
+  const out1 = await runWorker();
+  assert.match(out1, /3 key stills ready for Gate 3 confirmation/);
+  const { data: rev1 } = await users.a.client.from('dream_films').select('*').eq('id', users.a.film).single();
+  assert.equal(rev1.status, 'review');
+  assert.equal(rev1.step, 'review');
+  assert.equal(rev1.video_path, null, 'no video made before dreamer confirms');
+  assert.equal(rev1.storyboard?.scenes?.length, 3);
+  assert.equal(rev1.storyboard?.redraws_used, 0);
+  assert.equal(rev1.storyboard?.redraws_left, 2);
+
+  const told1 = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
+  assert.match(told1, /^The dreamer lives in Havana, Cuba\.\nFilm style: Stylised hand-painted 3D adventure look: /, 'the director gets the style');
+  assert.match(told1, /\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia\.\n/, '...and the people');
+  assert.match(told1, /\nThe dreamer's choices \(rule 9c\)[^\n]*\n- Where: The dream takes place in Latin America: [^\n]*\n- Light and mood: Wistful and quiet[^\n]*\n- Voices: Every voice in the film is in Spanish[^\n]*\n- Age: The dreamer is 65 or older[^\n]*\n- Gender: The dreamer's gender is woman[^\n]*\nDream:/,
+    '...and the other choices, in order, with nothing for "auto"');
+
+  const phase1Costs = await admin.from('cost_ledger').select('service,cny').eq('film_id', users.a.film);
+  assert.deepEqual([...new Set(phase1Costs.data.map(r => r.service))].sort(), ['director', 'stills'], 'zero clips billed before Gate 3 confirmation');
+  assert.equal(Math.round(phase1Costs.data.reduce((s, r) => s + Number(r.cny), 0) * 100) / 100, 1.6);
+
+  // Worker leaves 'review' films untouched until the dreamer confirms or requests a redraw
+  const idleOut = await runWorker();
+  assert.match(idleOut, /no film in line/);
+
+  // Only the dreamer can redraw or confirm
+  const otherRedraw = await users.b.client.rpc('redraw_dream_film', { p_dream_id: users.a.dream, p_note: 'hijack' });
+  assert.equal(otherRedraw.error?.hint, 'not_your_dream');
+  const otherConfirm = await users.b.client.rpc('confirm_dream_film', { p_dream_id: users.a.dream });
+  assert.equal(otherConfirm.error?.hint, 'not_your_dream');
+
+  // Redraw 1 (free, with dreamer note + updated style) -> re-queues Phase 1 -> pauses in 'review' with redraws_left=1
+  const rd1 = await users.a.client.rpc('redraw_dream_film', {
+    p_dream_id: users.a.dream,
+    p_note: 'Keep the pine trees dense and clear in Act 1.',
+    p_style: 'watercolor_anime'
+  });
+  assert.equal(rd1.error, null);
+  assert.equal(rd1.data.status, 'queued');
+  assert.equal(rd1.data.style, 'watercolor_anime');
+  const { data: creditsAfterRedraw } = await users.a.client.rpc('my_dream_credits');
+  assert.equal(creditsAfterRedraw, 0, 'redraw uses no extra credit');
+
+  const outRedraw1 = await runWorker();
+  assert.match(outRedraw1, /phase stills \(redraw 1\)/);
+  assert.match(outRedraw1, /3 key stills ready for Gate 3 confirmation/);
+  const told2 = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
+  assert.match(told2, /Film style: Hand-drawn 2D watercolour anime look:/);
+  assert.match(told2, /Dreamer's revision note \(must honour while staying true to the dream\):\nKeep the pine trees dense and clear in Act 1\./);
+
+  // Redraw 2 (free) -> uses second free redraw -> 3rd redraw is refused with redraw_limit_reached
+  const rd2 = await users.a.client.rpc('redraw_dream_film', {
+    p_dream_id: users.a.dream,
+    p_note: 'Switch back to painted adventure look.',
+    p_style: 'painted_fantasy'
+  });
+  assert.equal(rd2.error, null);
+  await runWorker();
+  const { data: rev3 } = await users.a.client.from('dream_films').select('status,style,storyboard').eq('id', users.a.film).single();
+  assert.equal(rev3.status, 'review');
+  assert.equal(rev3.style, 'painted_fantasy');
+  assert.equal(rev3.storyboard?.redraws_used, 2);
+  assert.equal(rev3.storyboard?.redraws_left, 0);
+  const rd3 = await users.a.client.rpc('redraw_dream_film', { p_dream_id: users.a.dream, p_note: 'one more' });
+  assert.equal(rd3.error?.hint, 'redraw_limit_reached');
+
+  // Gate 3 Confirmation -> queues Phase 2 ('clips') with 0 extra credits -> worker animates & uploads 20 s MP4
+  const conf = await users.a.client.rpc('confirm_dream_film', { p_dream_id: users.a.dream });
+  assert.equal(conf.error, null);
+  assert.equal(conf.data.status, 'queued');
+  assert.equal(conf.data.step, 'clips');
+
+  const out2 = await runWorker();
+  assert.match(out2, /phase clips/);
+  assert.match(out2, /done/);
   const { data: f } = await users.a.client.from('dream_films').select('*').eq('id', users.a.film).single();
   assert.equal(f.status, 'done');
   assert.equal(f.seconds, 20);
@@ -164,11 +237,6 @@ test('the worker makes the film, stores it privately and records the costs', asy
   assert.equal(f.poster_path, users.a.film + '/poster.jpg');
   assert.match(f.title, /^Test film/);
   assert.equal(f.style, 'painted_fantasy');
-  const told = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
-  assert.match(told, /^The dreamer lives in Havana, Cuba\.\nFilm style: Stylised hand-painted 3D adventure look: /, 'the director gets the style');
-  assert.match(told, /\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia\.\n/, '...and the people');
-  assert.match(told, /\nThe dreamer's choices \(rule 9c\)[^\n]*\n- Where: The dream takes place in Latin America: [^\n]*\n- Light and mood: Wistful and quiet[^\n]*\n- Voices: Every voice in the film is in Spanish[^\n]*\n- Age: The dreamer is 65 or older[^\n]*\n- Gender: The dreamer's gender is woman[^\n]*\nDream:/,
-    '...and the other choices, in order, with nothing for "auto"');
 
   const signed = await users.a.client.storage.from('films').createSignedUrl(f.video_path, 600);
   assert.equal(signed.error, null);
@@ -185,7 +253,7 @@ test('the worker makes the film, stores it privately and records the costs', asy
 
   const costs = await admin.from('cost_ledger').select('service,cny').eq('film_id', users.a.film);
   const total = costs.data.reduce((s, r) => s + Number(r.cny), 0);
-  assert.equal(Math.round(total * 100) / 100, 7.6);
+  assert.equal(Math.round(total * 100) / 100, 10.8, '3 stills passes (3 x 1.6 CNY) + 1 confirmed video pass (6.0 CNY)');
   assert.deepEqual([...new Set(costs.data.map(r => r.service))].sort(), ['clips', 'director', 'stills']);
   const s = await anon.from('film_settings').select('worker_seen_at').single();
   assert.ok(s.data.worker_seen_at, 'the worker checks in');
@@ -195,10 +263,11 @@ test('the daily cost cap stops new films before they start', async () => {
   const r = await users.b.client.rpc('request_dream_film', { p_dream_id: users.b.dream });
   assert.equal(r.error, null);
   assert.equal(r.data.style, 'auto', 'no choice = auto (older pages still work)');
-  const job = await admin.from('film_jobs').select('people,choices').eq('film_id', r.data.id).single();
+  const job = await admin.from('film_jobs').select('people,choices,phase').eq('film_id', r.data.id).single();
   assert.equal(job.data.people, 'auto');
+  assert.equal(job.data.phase, 'stills');
   assert.deepEqual(job.data.choices, {});
-  const out = await runWorker('--daily-cap-cny', '10');
+  const out = await runWorker('--daily-cap-cny', '15');
   assert.match(out, /daily cap reached/);
   const { data: f } = await admin.from('dream_films').select('status').eq('id', r.data.id).single();
   assert.equal(f.status, 'queued', 'still waiting, nothing spent');

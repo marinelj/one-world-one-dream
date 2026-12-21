@@ -119,9 +119,19 @@ class Supabase:
     def insert(self, table, rows):
         return self.ok("POST", "/rest/v1/" + table, rows, headers={"Prefer": "return=minimal"})
 
-    def upload(self, path, file, ctype):
+    def upload(self, path, file, ctype, cache="max-age=31536000"):
         return self.ok("POST", "/storage/v1/object/%s/%s" % (BUCKET, path), file=file,
-                       headers={"Content-Type": ctype, "x-upsert": "true", "Cache-Control": "max-age=31536000"}, timeout=600)
+                       headers={"Content-Type": ctype, "x-upsert": "true", "Cache-Control": cache}, timeout=600)
+
+    def download(self, path, dest):
+        with tempfile.TemporaryDirectory() as td:
+            os.chmod(td, 0o700)
+            hp = os.path.join(td, "h")
+            with open(hp, "w") as f:
+                f.write("".join("%s: %s\n" % kv for kv in self.headers().items()))
+            r = subprocess.run(["curl", "-sS", "-m", "180", "-L", "-H", "@" + hp, "-o", dest, "-w", "%{http_code}",
+                                "%s/storage/v1/object/%s/%s" % (self.url, BUCKET, path)], capture_output=True, text=True)
+        return r.returncode == 0 and r.stdout.strip() == "200" and os.path.isfile(dest)
 
     def list_folders(self):
         return self.ok("POST", "/storage/v1/object/list/" + BUCKET, {"prefix": "", "limit": 1000, "offset": 0}) or []
@@ -133,10 +143,14 @@ class Supabase:
 # ---------- fake AI steps for tests (ffmpeg only, no network, no keys) ----------
 FAKE_PLAN = {
     "title": "A test film", "tone": "dusk", "look": "test pattern", "world": "", "sound": "a tone",
-    "shots": [{"start": 0, "end": 20, "from_dream": "", "picture": "test", "camera": "", "sound": "", "transition": "opening"}],
+    "coverage": [{"item": "forest chase", "still": "still1"}, {"item": "rooftop flight", "still": "still2"}, {"item": "waking", "still": "still3"}],
+    "shots": [{"start": 0, "end": 7, "from_dream": "act 1", "picture": "opening scene", "camera": "", "sound": "", "transition": "opening"},
+              {"start": 7, "end": 13, "from_dream": "act 2", "picture": "turning point", "camera": "", "sound": "", "transition": "cut"},
+              {"start": 13, "end": 20, "from_dream": "act 3", "picture": "ending twist", "camera": "", "sound": "", "transition": "dissolve"}],
     "stills": [{"id": "a", "prompt": "red"}, {"id": "b", "prompt": "green"}, {"id": "c", "prompt": "blue"}],
-    "clips": [{"id": "1", "last_still": "b", "duration": 7, "prompt": "one"}, {"id": "2", "duration": 6, "prompt": "two"},
-              {"id": "3", "duration": 7, "prompt": "three"}],
+    "clips": [{"id": "1", "last_still": "b", "duration": 7, "covers_shots": [1], "prompt": "0-7 s: one"},
+              {"id": "2", "duration": 6, "covers_shots": [2], "prompt": "0-6 s: two"},
+              {"id": "3", "duration": 7, "covers_shots": [3], "prompt": "0-7 s: three"}],
 }
 FAKE_CNY = {"director": 0.1, "still": 0.5, "clip_per_s": 0.3}
 
@@ -146,27 +160,36 @@ def ffmpeg(*args):
 
 
 def install_fakes():
-    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None):
+    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, **kw):
         plan = pipeline.normalize(json.loads(json.dumps(FAKE_PLAN)))
         plan["title"] = "Test film: " + " ".join(dream.split()[:4])[:60]
         plan["place"], plan["style"], plan["people"] = place, style, people
         # what the real director would be told (tests read it in director-message.txt)
         with open(os.path.join(out, "director-message.txt"), "w", encoding="utf-8") as f:
-            f.write(pipeline.director_message(dream, place, style, people, choices))
+            f.write(pipeline.director_message(dream, place, style, people, choices, note=note))
+        if isinstance(reviews_out, list):
+            reviews_out.append({"round": 1, "pass": True, "stage": "critic", "min_score": 5, "avg_score": 5.0, "issues": []})
         ledger.add("director", FAKE_CNY["director"], {"fake": True})
         return plan
 
-    def stills(plan, out, ledger, state, save, log=print):
+    def stills(plan, out, ledger, state, save, log=print, **kw):
         os.makedirs(os.path.join(out, "stills"), exist_ok=True)
         done = state.setdefault("stills_done", {})
         for s, color in zip(plan["stills"], ("0x8a2a2a", "0x2a8a4a", "0x2a4a8a")):
-            if s["id"] in done:
-                continue
             p = os.path.join(out, "stills", s["id"] + ".jpg")
+            if s["id"] in done and os.path.isfile(p):
+                continue
             ffmpeg("-f", "lavfi", "-i", "color=c=%s:s=1920x1080" % color, "-frames:v", "1", p)
+            for suffix in ("-web.jpg", "-1920.jpg"):
+                stale = os.path.join(out, "stills", s["id"] + suffix)
+                if os.path.isfile(stale):
+                    os.remove(stale)
             ledger.add("still " + s["id"], FAKE_CNY["still"], {"fake": True})
             done[s["id"]] = os.path.relpath(p, out)
             save()
+        state["stills_critic_done"] = True
+        state["stills_reviews"] = [{"round": 1, "pass": True, "stills": [{"id": s["id"], "pass": True, "score": 5, "issues": []} for s in plan["stills"]]}]
+        save()
 
     def clips(plan, out, ledger, state, save, log=print, retry_failed=False, **kw):
         os.makedirs(os.path.join(out, "clips"), exist_ok=True)
@@ -211,8 +234,10 @@ class Worker:
         return round(sum(float(r["cny"]) for r in rows or []), 2)
 
     def queue(self):
-        rows = self.sb.get("dream_films", "select=status&status=in.(queued,running)") or []
-        return sum(1 for r in rows if r["status"] == "queued"), sum(1 for r in rows if r["status"] == "running")
+        rows = self.sb.get("dream_films", "select=status&status=in.(queued,running,review)") or []
+        return (sum(1 for r in rows if r["status"] == "queued"),
+                sum(1 for r in rows if r["status"] == "running"),
+                sum(1 for r in rows if r["status"] == "review"))
 
     def release_own_locks(self):
         """After a restart, films this worker was making go back in line at once (their steps are kept on disk)."""
@@ -250,54 +275,133 @@ class Worker:
                 json.dump({"sent": len(spent)}, f)
         return round(sum(x["cny"] for x in spent), 2)
 
+    def _prepare_phase_disk(self, fid, dream, place, style, people, choices, phase, redraws, cached_plan):
+        """Sync local out/<fid>/state.json with Gate 3 redraws or Phase 2 resume without losing cost_ledger offsets."""
+        out = os.path.join(self.work, fid)
+        os.makedirs(os.path.join(out, "stills"), exist_ok=True)
+        sp = os.path.join(out, "state.json")
+        st = None
+        if os.path.isfile(sp):
+            with open(sp, encoding="utf-8") as f:
+                st = json.load(f)
+        if phase == "stills" and st and int(st.get("redraws") or 0) < redraws:
+            prev_r = int(st.get("redraws") or 0)
+            for i in range(1, pipeline.N_STILLS + 1):
+                src = os.path.join(out, "stills", "still%d.jpg" % i)
+                if os.path.isfile(src):
+                    os.replace(src, os.path.join(out, "stills", "redraw%d-still%d.jpg" % (prev_r, i)))
+                for suffix in ("-web.jpg", "-1920.jpg"):
+                    stale = os.path.join(out, "stills", "still%d%s" % (i, suffix))
+                    if os.path.isfile(stale):
+                        os.remove(stale)
+            for k in ("plan", "stills_done", "stills_no_ref", "stills_critic_done", "storyboard_reviews",
+                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices"):
+                st.pop(k, None)
+            st["redraws"] = redraws
+            with open(sp, "w", encoding="utf-8") as f:
+                json.dump(st, f, indent=1, ensure_ascii=False)
+        elif phase == "clips":
+            if not st:
+                st = {"dream": dream, "name": fid, "place": place or None, "redraws": redraws, "spent": []}
+            if "plan" not in st and isinstance(cached_plan, dict) and cached_plan.get("stills"):
+                st["plan"] = cached_plan
+                st["style"] = pipeline.pick_option("styles", style)
+                st["people"] = pipeline.pick_option("people", people)
+                st["choices"] = pipeline.pick_choices(choices) or None
+            done = st.setdefault("stills_done", {})
+            for i in range(1, pipeline.N_STILLS + 1):
+                sid = "still%d" % i
+                dest = os.path.join(out, "stills", sid + ".jpg")
+                if not os.path.isfile(dest):
+                    self.sb.download("%s/%s.jpg" % (fid, sid), dest)
+                if os.path.isfile(dest):
+                    done[sid] = os.path.relpath(dest, out)
+            st["stills_critic_done"] = True
+            with open(sp, "w", encoding="utf-8") as f:
+                json.dump(st, f, indent=1, ensure_ascii=False)
+
+    def _upload_stills(self, fid, out):
+        for i in range(1, pipeline.N_STILLS + 1):
+            src = os.path.join(out, "stills", "still%d.jpg" % i)
+            if not os.path.isfile(src):
+                continue
+            web_jpg = os.path.join(out, "stills", "still%d-web.jpg" % i)
+            fresh = os.path.isfile(web_jpg) and os.path.getmtime(web_jpg) >= os.path.getmtime(src)
+            up = web_jpg if (fresh or pipeline.to_jpeg(src, web_jpg, 1280)) else src
+            try:
+                self.sb.upload("%s/still%d.jpg" % (fid, i), up, "image/jpeg", cache="no-cache")
+            except Exception as e:  # noqa: BLE001
+                log("  still%d upload skipped: %s" % (i, e))
+
     def make_film(self, job):
         fid, dream = job["film_id"], job["dream_text"]
         place = ", ".join(x for x in (job.get("city"), job.get("country")) if x)
         style, people = job.get("style") or "auto", job.get("people") or "auto"
         choices = job.get("choices") if isinstance(job.get("choices"), dict) else {}
+        phase = job.get("phase") or "full"
+        redraws = int(job.get("redraws") or 0)
+        note = job.get("note") or None
+        job_cap = round(self.max_cny + redraws * 1.8, 2)
         out = os.path.join(self.work, fid)
-        log("film %s: try %s, %d chars, dreamer in %s, style %s, people %s, choices %s" % (
-            fid, job.get("tries"), len(dream), place or "?", style, people, ",".join(sorted(choices)) or "none"))
+        log("film %s: phase %s (redraw %d), try %s, %d chars, dreamer in %s, style %s, people %s, choices %s" % (
+            fid, phase, redraws, job.get("tries"), len(dream), place or "?", style, people, ",".join(sorted(choices)) or "none"))
         state = {}
         try:
-            for step in STEPS:
+            self._prepare_phase_disk(fid, dream, place, style, people, choices, phase, redraws, job.get("plan"))
+            run_steps = ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
+            for step in run_steps:
                 self.set_film(fid, {"step": step})
                 self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": now_iso(3600)})
                 try:
-                    state = pipeline.run(dream, fid, self.work, self.max_cny, log=lambda m: log("  " + m),
+                    state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
-                                         style=style, people=people, choices=choices)
+                                         style=style, people=people, choices=choices, note=note)
                 finally:
                     self.record_costs(fid, out)
                 if step == "stills":
-                    for i in range(1, pipeline.N_STILLS + 1):
-                        src = os.path.join(out, "stills", "still%d.jpg" % i)
-                        if not os.path.isfile(src):
-                            continue
-                        web_jpg = os.path.join(out, "stills", "still%d-web.jpg" % i)
-                        up = web_jpg if (os.path.isfile(web_jpg) or pipeline.to_jpeg(src, web_jpg, 1280)) else src
-                        try:
-                            self.sb.upload("%s/still%d.jpg" % (fid, i), up, "image/jpeg")
-                        except Exception as e:  # noqa: BLE001
-                            log("  still%d upload skipped: %s" % (i, e))
+                    self._upload_stills(fid, out)
+
+            sp = os.path.join(out, "state.json")
+            if os.path.isfile(sp):
+                state["redraws"] = redraws
+                with open(sp, "w", encoding="utf-8") as f:
+                    json.dump(state, f, indent=1, ensure_ascii=False)
+
+            plan = state.get("plan") or {}
+            if phase == "stills":
+                summary = pipeline.storyboard_summary(plan, state)
+                summary["redraws_used"] = redraws
+                summary["redraws_left"] = max(0, 2 - redraws)
+                self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": None, "plan": plan})
+                self.set_film(fid, {
+                    "status": "review",
+                    "step": "review",
+                    "title": (plan.get("title") or "")[:120] or None,
+                    "tone": plan.get("tone") if plan.get("tone") in pipeline.TONES else None,
+                    "storyboard": summary,
+                })
+                log("film %s: 3 key stills ready for Gate 3 confirmation, %.2f CNY" % (fid, state.get("total_cny") or 0))
+                return
+
             film = state.get("film")
             if not film or not os.path.isfile(film):
                 raise pipeline.PipelineError("the clips were not joined (is ffmpeg installed?)")
             self.set_film(fid, {"step": "upload"})
             poster = os.path.join(out, "poster.jpg")
             still = os.path.join(out, "stills", "still1.jpg")
-            if not os.path.isfile(poster) and not pipeline.to_jpeg(still, poster, 1280):
+            if os.path.isfile(still):
+                pipeline.to_jpeg(still, poster, 1280)
+            if not os.path.isfile(poster):
                 poster = None
             self.sb.upload(fid + "/film.mp4", film, "video/mp4")
             if poster:
                 self.sb.upload(fid + "/poster.jpg", poster, "image/jpeg")
-            plan = state.get("plan") or {}
             self.set_film(fid, {"status": "done", "step": None, "title": (plan.get("title") or "")[:120] or None,
                                 "tone": plan.get("tone") if plan.get("tone") in pipeline.TONES else None,
                                 "seconds": plan.get("seconds"), "video_path": fid + "/film.mp4",
                                 "poster_path": fid + "/poster.jpg" if poster else None, "finished_at": now_iso()})
             self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": None})
-            log("film %s: done, %.2f CNY" % (fid, state.get("total_cny") or 0))
+            log("film %s: done (%s s, %.2f CNY)" % (fid, plan.get("seconds") or 20, state.get("total_cny") or 0))
         except Gone:
             log("film %s: its dream was deleted, stopped" % fid)
         except Exception as e:  # noqa: BLE001  (any failure: mark it, keep the worker running)
@@ -368,10 +472,10 @@ class Worker:
 def status(sb):
     w = Worker(sb, "", 0, 0, "status")
     s = w.settings()
-    q, r = w.queue()
+    q, r, rev = w.queue()
     print("films_open: %s   daily_limit: %s   per_user_daily_limit: %s" % (s.get("films_open"), s.get("daily_limit"), s.get("per_user_daily_limit")))
     print("worker last seen: %s (%s)" % (s.get("worker_seen_at"), s.get("worker_note")))
-    print("films in line: %d   being made: %d   costs in the last 24 h: %.2f CNY" % (q, r, w.spent_24h()))
+    print("films in line: %d   being made: %d   awaiting review: %d   costs in the last 24 h: %.2f CNY" % (q, r, rev, w.spent_24h()))
     print("Nothing was called. Start the worker with --live --daily-cap-cny N (paid) or test it with --fake --once.")
 
 
@@ -395,7 +499,7 @@ def main(argv):
         sys.exit("ffmpeg is missing. On the Mac: brew install ffmpeg")
     work = os.path.abspath(os.path.expanduser(arg(argv, "--work", os.path.join(HERE, "out"))))
     os.makedirs(work, exist_ok=True)
-    max_cny = float(arg(argv, "--max-cny", "7.8"))
+    max_cny = float(arg(argv, "--max-cny", "9.5"))
     daily_cap = float(arg(argv, "--daily-cap-cny", "40"))
     name = arg(argv, "--name", socket.gethostname().split(".")[0] + "-film-worker")
     if fake:

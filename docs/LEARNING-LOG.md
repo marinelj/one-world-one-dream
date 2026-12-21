@@ -330,3 +330,34 @@ Vercel, GitHub.
   7. **Polish the zero-cost last mile with a graceful fallback:** deterministic `ffmpeg` transitions (`xfade` + `acrossfade`), audio/format normalization, and `faststart` dramatically elevate perceived quality for $0, guarded by automatic `concat` fallback.
   8. **Harden parsers, caches, and deploys:** parse LLM JSON with `JSONDecoder.raw_decode`, version overwritten static assets (`?v=N`) to beat CDN/browser caches, and verify the live URL after every merge.
 - **Proof:** `dreamclip/auto/pipeline.py`, `dreamclip/worker/worker.py` (live `still1/2/3.jpg` upload), `web/app/api/films/[id]/stills/route.ts`, `js/app.js` (`#filmStills`).
+
+#### 2026-12-21: Prompt competition ruined an online beach-party film — fixed with a 3-gate quality architecture
+- **What happened:** the first online dream-to-video run (`"The Party That Never Was"`, `7.63 CNY`) finished end-to-end,
+  but its plot and visuals were badly hijacked by 5 competing prompt rules: (1) `HANDS_LINE` + auto-filled `job=tech`
+  pinned disembodied grey-hoodie hands wrapped in earphone wires to the bottom of every frame; (2) `candlelit_magic`
+  dressed beachgoers in wool cloaks with daytime floating candles; (3) `place=southeast_asia` downgraded explicit
+  `"beachfront mansions"` into wooden shacks; (4) the `"recurring"` toggle injected déjà-vu ghost double images (leaving
+  overturned chairs inside the `"astonishingly clean"` living-room twist) and locked `clip3.last_still = still1`,
+  freezing motion for 6+ seconds; (5) 9 hard constraints drowned out the 7-beat dream story.
+- **Lesson:** because Qwen4-Max (`~0.16 CNY`, 2%) and 3 Nano Banana 3 stills (`~1.47 CNY`, 19%) cost only ~21% of a film
+  while HappyWan video (`6.00 CNY`, 79%) is the irreversible spend, quality must be enforced through **three upstream
+  gates** before a single video clip is submitted:
+  1. **Gate 1 — Explicit Storyboard Quality Standards + up-to-5-round iterative Qwen4-Max audit & critique (`~0.04 CNY`
+     per round):** retire `"recurring"` and `HANDS_LINE`, rewrite style/region prompts to pure cinematography & subtle
+     atmosphere, run a `$0` deterministic check (`audit_storyboard`: 3-act timing, entity coverage present in assigned
+     stills, word-boundary anti-hijack regexes `\bcloaks?\b` so `"cloakroom"` never false-positives, `last_still=null`
+     across scene jumps) plus a 6-dimension semantic critic (`critique_storyboard`, every score `>= 4/5`), revising up to
+     `MAX_DIRECTOR_ROUNDS = 5` and aborting before image spend if quality still fails.
+  2. **Gate 2 — Multimodal visual inspection + selective per-still redraw (`~0.01 CNY` check):** inspect all 3 rendered
+     stills together with Gemini 2.5 Flash Vision (`critique_stills`); if one frame has zombie hands, costume/building
+     hijack, leftover clutter in a clean-room twist, or cross-scene bleed, redraw *only* the failing still (up to 2
+     rounds) with `ref_path` detached (`stills_no_ref`) and a targeted `Visual quality fix` instruction.
+  3. **Gate 3 — Two-step website preview & confirmation before HappyWan (`6.00 CNY`):** Phase 1 stops at
+     `dream_films.status = 'review'` with the 3 key stills and public-safe 3-act summaries (`dream_films.storyboard`).
+     The dreamer either clicks **Confirm & make 20 s video** (`confirm_dream_film`, 0 extra credits) or uses up to 2
+     free redraws with a plain-text correction note (`redraw_dream_film`) before Phase 2 animates the video.
+- **Proof:** `dreamclip/auto/pipeline.py` (`STORYBOARD_STANDARDS`, `audit_storyboard`, `critique_storyboard`,
+  `critique_stills`, `storyboard_summary`), `supabase/migrations/20261217180000_film_review_gate.sql`,
+  `dreamclip/worker/worker.py`, `web/lib/site-bridge.ts`, `js/app.js`, `dreamclip/auto/test_pipeline.py` (41 tests),
+  `web/tests/films.test.mjs` & `web/tests/e2e-films.cjs`.
+
