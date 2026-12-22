@@ -47,8 +47,8 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
 2. **Keys never go in git, chat, logs, notes or commit messages.** This repo is **public**. Scripts read keys from files:
    | Key | File | Machine |
    |---|---|---|
-   | Model Studio (Beijing), by hand | `~/.config/dashscope/key` | Mac Studio. Checked 2026-12-22: still a Token Plan key (`sk-sp-`). Token Plan rules forbid scripts and app backends, so ask for a normal `sk-` key before a paid run. |
-   | Model Studio for the film worker | `~/.config/onedream/dashscope-key` | Mac Studio. **Not saved yet** (checked 2026-12-22). Normal `sk-` key; the worker refuses `sk-sp-`. |
+   | Model Studio (Beijing), by hand | `~/.config/dashscope/key` | Mac Studio. A Token Plan key (`sk-sp-`), unchanged since 13 Dec: every film since then used it. It reaches Qwen4-Max and HappyWan and pays with plan Credits. Read `dreamclip/worker/README.md`, "Keys", before using it: Alibaba may use what it sends and makes to improve its models. |
+   | Model Studio for the film worker | `~/.config/onedream/dashscope-key` | Mac Studio. Not saved. Not needed for a film made with the key above: `DASHSCOPE_KEY_FILE=~/.config/dashscope/key` and `--allow-token-plan --only-dreamer <account id>`. |
    | Supabase for the film worker | `~/.config/onedream/worker.env` | Air and Mac Studio |
    | Gemini API | `~/.config/gemini/key` | Mac Studio (billing on) |
    | fal | `~/.config/fal/key` | **Not saved yet.** T1, T3 and T6 wait for it. |
@@ -115,8 +115,8 @@ Tag `interactive-3d-v1` (commit 10b4e32) = the saved interactive game from befor
 - **Database:** Supabase project `onedream` in Tokyo (`ap-northeast-1`), Free plan, 1,000 sample dreams. Free projects
   pause after about 7 days without visits. Built-in email sends only about 2 mails an hour (part E: Resend).
 - **Films:** open (`film_settings.films_open = true`), but **the film worker is not running**: last seen 17 Dec, 16:14 UTC.
-  A film asked for today spends the dreamer's credit and waits in line. No film is waiting (22 Dec). The worker cannot
-  start yet: it needs a normal Model Studio key (section 8, step 1).
+  A film asked for today spends the dreamer's credit and waits in line. No film is waiting (22 Dec). The worker
+  waits for the user's answer about the Token Plan key (section 8, step 1).
 - **Stripe:** **test mode** is live and was tested (step 41, 15 Dec). Test buying closes by itself while films are
   open. Real payments need steps 42-43 and the site on Cloudflare first.
 - **Sign-in:** email works. Google and Apple buttons stay hidden until the user switches them on in Supabase, so the site
@@ -179,7 +179,7 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 | Work | State | Waiting for |
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
-| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: a normal Model Studio key, then a yes to running the worker (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
+| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: whose dreams to film with the Token Plan key, then a yes for each film (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
 | "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
 | Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
@@ -192,13 +192,14 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 
 ## 8. Next steps, in order
 
-1. **Film worker on (the user's key, then their yes).** The user saves a normal pay-as-you-go `sk-` key in
-   `~/.config/onedream/dashscope-key` on the Mac Studio, and says yes to the running cost: about 7.7 CNY a film, at most
-   40 CNY a day. Then `install-mac.sh --daily-cap-cny 40` and `/setup` should say it is running. Until then this is
-   [blocked on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#137-blocked-on-x-vs-hit-a-wall--hit-a-snag) the key.
+1. **Film worker on (the user's yes for each film).** On 22 Dec the user chose to keep using the Token Plan key. With it
+   the worker films one account's dreams only (`dreamclip/worker/README.md`, "Keys"). A film costs about 1.4 CNY of
+   Google pictures (at most 3.5, plus 1.8 for each redraw) and plan Credits for the rest. Whose dreams and how often it
+   runs [comes down to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#264-come-down-to) the user's answer. Filming other people's dreams with this key first needs
+   a new line in the consent box and on `/privacy`.
 2. **Finish the Cloudflare move (steps 50-51):** the user changes Supabase's `Site URL` by hand (one field, no token
    needed), then deletes Vercel a week later.
-3. **Redo `clip2` of `beach-party-v2` (1.80 CNY, only after a yes, and only with a normal key):** in its `state.json`,
+3. **Redo `clip2` of `beach-party-v2` (6 s of video: 1.80 CNY at list price, plan Credits with the present key; only after a yes):** in its `state.json`,
    drop `clip2` from `clip_tasks` and `clip_results` and rewrite its prompt as one continuous shot in the living room,
    then `make_dream.py --name beach-party-v2 --only clips,join --yes --max-cny 9.6` (7.70 spent before + 1.80).
 4. **Before inviting friends:** the privacy page, Google sign-in (part H) and email (part E).

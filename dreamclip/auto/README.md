@@ -44,6 +44,7 @@ shoulder at the pursuer) and 3b (what the dreamer only *felt* stays a blur at th
   is created. Running the same command again continues and never pays for a step twice.
 - **Keys:** `~/.config/dashscope/key` (Qwen4-Max and HappyWan) and `~/.config/gemini/key` (Nano Banana 3). They are
   read from the files only, never printed, and never put on a command line.
-  A Token Plan key (`sk-sp-...`) is for interactive coding tools only (its rules forbid automated scripts and app
-  backends), so use a normal pay-as-you-go `sk-` key here.
+  A normal `sk-` key pays in money. A Token Plan key (`sk-sp-...`) goes to the Token Plan address and pays with the
+  plan's Credits, so the CNY amounts of the director and the clips are then list prices. Its rules and what it does with
+  your dreams: [`../worker/README.md`](../worker/README.md), "Keys".
 - `out/` is gitignored. Use `git add -f` for results the user should see.

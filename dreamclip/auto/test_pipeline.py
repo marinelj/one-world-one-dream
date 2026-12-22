@@ -69,6 +69,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     qwen_replies = []
     critic_replies = []
     vision_replies = []
+    refusals = []  # (code, body) answers for the next Alibaba POSTs, before any normal answer
 
     def log_message(self, *a):
         pass
@@ -83,6 +84,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if Fake.refusals and self.path.endswith(("/chat/completions", "/video-synthesis")):
+            code, answer = Fake.refusals.pop(0)
+            Fake.log.append(("refused", code))
+            return self._send(code, answer)
         if self.path.endswith("/chat/completions"):
             assert self.headers["Authorization"] == "Bearer sk-fake-ms"
             sys_msg = ((body.get("messages") or [{}])[0].get("content") or "")
@@ -768,6 +773,81 @@ class Run(unittest.TestCase):
         self.assertIn(note, q_user)
         self.assertIn(note, c_user)
         self.assertEqual(st["note"], note)
+
+
+BUSY = (429, {"code": "Throttling", "message": "Requests rate limit exceeded"})
+USED_UP = (429, {"code": "insufficient_quota", "message": "Your token-plan quota has been exhausted."})
+
+
+class AlibabaRefusals(unittest.TestCase):
+    """Too many requests: wait and ask again. Credits used up or key refused: stop at once, the film is not to blame."""
+
+    def setUp(self):
+        Fake.log, Fake.refusals = [], []
+        self.out = tempfile.mkdtemp(dir=TMP)
+        self.waits, self.sleep = [], pipeline.time.sleep
+        pipeline.time.sleep = self.waits.append
+
+    def tearDown(self):
+        pipeline.time.sleep = self.sleep
+        Fake.refusals = []
+
+    def director(self):
+        return pipeline.run_director(DREAM, self.out, pipeline.Ledger({}, 9.5), log=lambda m: None)
+
+    def clips(self, state):
+        plan = pipeline.normalize(json.loads(json.dumps(GOOD_PLAN)))
+        os.makedirs(os.path.join(self.out, "stills"), exist_ok=True)
+        for s in plan["stills"]:
+            pipeline.write_bytes(os.path.join(self.out, "stills", s["id"] + ".jpg"), b"jpg")
+        pipeline.run_clips(plan, self.out, pipeline.Ledger(state, 9.5), state, lambda: None, log=lambda m: None, interval=0)
+
+    def test_busy_waits_and_asks_again(self):
+        Fake.refusals = [BUSY, BUSY]
+        self.assertEqual(self.director()["title"], GOOD_PLAN["title"])
+        self.assertEqual(self.waits, list(pipeline.BUSY_WAITS[:2]))
+
+    def test_busy_forever_is_a_normal_failure(self):
+        Fake.refusals = [BUSY] * (len(pipeline.BUSY_WAITS) + 1)
+        with self.assertRaises(pipeline.PipelineError) as e:
+            self.director()
+        self.assertNotIsInstance(e.exception, pipeline.AccountError)
+
+    def test_credits_used_up_or_bad_key_stops_at_once(self):
+        for refusal in (USED_UP, (401, {"code": "InvalidApiKey", "message": "Invalid API-key provided."}), (400, {"code": "Arrearage"})):
+            Fake.log, Fake.refusals = [], [refusal]
+            with self.assertRaises(pipeline.AccountError):
+                self.director()
+            self.assertEqual([k for k, _ in Fake.log], ["refused"], refusal)
+        self.assertEqual(self.waits, [])
+
+    def test_clips_already_made_are_kept_when_credits_run_out(self):
+        state = {}
+        Fake.refusals = [USED_UP]
+        with self.assertRaises(pipeline.AccountError):
+            self.clips(state)
+        self.assertEqual(state["clip_tasks"], {})
+        Fake.refusals = [BUSY]
+        self.clips(state)
+        self.assertEqual(len([1 for k, _ in Fake.log if k == "clip"]), 3)
+        self.assertEqual({r["status"] for r in state["clip_results"].values()}, {"SUCCEEDED"})
+
+    def test_token_plan_key_goes_only_to_the_token_plan_address(self):
+        key = os.path.join(TMP, "tp")
+        with open(key, "w") as f:
+            f.write("sk-sp-fake")
+        env = {k: os.environ.pop(k) for k in ("QWEN_BASE_URL", "DASHSCOPE_BASE_URL")}
+        old_key, os.environ["DASHSCOPE_KEY_FILE"] = os.environ["DASHSCOPE_KEY_FILE"], key
+        urls, real = [], pipeline.curl
+        pipeline.curl = lambda method, url, *a, **kw: (urls.append(url), (401, "InvalidApiKey"))[1]
+        try:
+            for step in (self.director, lambda: self.clips({})):
+                with self.assertRaises(pipeline.AccountError):
+                    step()
+        finally:
+            pipeline.curl = real
+            os.environ.update(env, DASHSCOPE_KEY_FILE=old_key)
+        self.assertEqual(urls, [pipeline.TOKEN_PLAN_URL + "/compatible-mode/v1/chat/completions", pipeline.TOKEN_PLAN_URL + pipeline.SYNTH])
 
 
 if __name__ == "__main__":

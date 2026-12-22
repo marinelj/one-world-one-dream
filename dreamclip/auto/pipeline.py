@@ -201,6 +201,10 @@ class CapError(PipelineError):
     pass
 
 
+class AccountError(PipelineError):
+    """Alibaba stopped the account (Credits used up, key refused). Not this film's fault, and trying again can't help."""
+
+
 # ---------- small helpers ----------
 def read_key(env_name, default_path):
     path = os.path.expanduser(os.environ.get(env_name, default_path))
@@ -236,6 +240,33 @@ def curl(method, url, headers=None, body=None, out_file=None, timeout=300):
         return 0, "curl error %s: %s" % (r.returncode, r.stderr.strip()[:300])
     text, _, code = r.stdout.rpartition("\n")
     return int(code or 0), text
+
+
+TOKEN_PLAN_URL = "https://token-plan.cn-beijing.maas.aliyuncs.com"
+
+
+def is_token_plan(key):
+    """A Token Plan key (sk-sp-...) works only on the Token Plan address and is paid from the plan's Credits."""
+    return key.startswith("sk-sp-")
+
+
+ACCOUNT_STOP = re.compile(r"insufficient_quota|quota has been exhausted|InvalidApiKey|invalid_api_key|Arrearage|AccessDenied", re.I)
+BUSY_WAITS = (20, 40, 60, 120, 180)
+
+
+def post_model_studio(url, headers, body, timeout, label, log=print):
+    """POST to Alibaba. A "too many requests" answer creates nothing, so it waits and asks again. When the account
+    itself is stopped (Credits used up, key refused) it raises AccountError, because trying again can't help."""
+    waits = list(BUSY_WAITS)
+    while True:
+        code, text = curl("POST", url, headers, body, timeout=timeout)
+        if code >= 400 and ACCOUNT_STOP.search(text or ""):
+            raise AccountError("%s: Alibaba refused the key or its Credits are used up, HTTP %s: %s" % (label, code, text[:300]))
+        if code != 429 or not waits:
+            return code, text
+        wait = waits.pop(0)
+        log("%s: Alibaba is busy (HTTP 429), trying again in %d s" % (label, wait))
+        time.sleep(wait)
 
 
 def read_bytes(path):
@@ -610,18 +641,18 @@ def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix,
     fallbacks = [lambda b: b.pop("response_format", None),
                  lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
     t0 = time.time()
-    code, text = curl("POST", qwen_url, headers, body, timeout=300)
+    code, text = post_model_studio(qwen_url, headers, body, 300, log_prefix, log)
     while code == 400 and fallbacks:
         log("%s: HTTP 400 (%s), changing one setting and trying again" % (log_prefix, text[:200]))
         fallbacks.pop(0)(body)
-        code, text = curl("POST", qwen_url, headers, body, timeout=300)
+        code, text = post_model_studio(qwen_url, headers, body, 300, log_prefix, log)
     if code in (0, 502, 503, 504):
         log("%s: transient HTTP %s (%s), retrying with SSE stream" % (log_prefix, code, text[:160]))
         sbody = dict(body, stream=True, stream_options={"include_usage": True})
-        code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
+        code, text = post_model_studio(qwen_url, headers, sbody, 300, log_prefix, log)
         if code == 400 and "stream_options" in sbody:
             sbody.pop("stream_options", None)
-            code, text = curl("POST", qwen_url, headers, sbody, timeout=300)
+            code, text = post_model_studio(qwen_url, headers, sbody, 300, log_prefix, log)
     try:
         resp = json.loads(text)
     except ValueError:
@@ -685,8 +716,8 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
                  max_rounds=None, note=None, reviews_out=None):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     qwen_url = QWEN_URL
-    if key.startswith("sk-sp-") and "QWEN_BASE_URL" not in os.environ:
-        qwen_url = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions"
+    if is_token_plan(key) and "QWEN_BASE_URL" not in os.environ:
+        qwen_url = TOKEN_PLAN_URL + "/compatible-mode/v1/chat/completions"
     rounds = max(1, int(MAX_DIRECTOR_ROUNDS if max_rounds is None else max_rounds))
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
     base_user = director_message(dream, place, style, people, choices, note=note)
@@ -1120,8 +1151,8 @@ def clip_text(plan, c, header=None):
 def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60, retry_failed=False):
     key = read_key("DASHSCOPE_KEY_FILE", "~/.config/dashscope/key")
     base = os.environ.get("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com").rstrip("/")
-    if key.startswith("sk-sp-") and "DASHSCOPE_BASE_URL" not in os.environ:
-        base = "https://token-plan.cn-beijing.maas.aliyuncs.com"
+    if is_token_plan(key) and "DASHSCOPE_BASE_URL" not in os.environ:
+        base = TOKEN_PLAN_URL
     auth = {"Authorization": "Bearer " + key}
     os.makedirs(os.path.join(out, "clips"), exist_ok=True)
     tasks = state.setdefault("clip_tasks", {})
@@ -1154,7 +1185,8 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
         body = {"model": VIDEO_MODEL, "input": {"prompt": clip_text(plan, c, header), "media": media},
                 "parameters": {"reference_task_type": "auto", "resolution": VIDEO_RES, "ratio": "adaptive",
                                "duration": c["duration"], "audio": True, "watermark": False}}
-        code, text = curl("POST", base + SYNTH, dict(auth, **{"Content-Type": "application/json", "X-DashScope-Async": "enable"}), body, timeout=120)
+        code, text = post_model_studio(base + SYNTH, dict(auth, **{"Content-Type": "application/json", "X-DashScope-Async": "enable"}),
+                                       body, 120, "clip " + c["id"], log)
         try:
             d = json.loads(text)
         except ValueError:

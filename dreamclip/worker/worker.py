@@ -18,12 +18,12 @@ Safety
 
 Config (never in git)
   ~/.config/onedream/worker.env     SUPABASE_URL=https://xxxx.supabase.co and SUPABASE_SECRET_KEY=sb_secret_...
-  ~/.config/onedream/dashscope-key  a normal Model Studio key (sk-..., pay-as-you-go, Beijing). A Token Plan key
-                                    (sk-sp-...) is refused: its rules don't allow it in an app's backend.
+  ~/.config/onedream/dashscope-key  a Model Studio key (Beijing). A normal key (sk-...) is pay-as-you-go. A Token Plan
+                                    key (sk-sp-...) needs --allow-token-plan --only-dreamer <account id>: see README.md.
   ~/.config/gemini/key              Gemini API key (Nano Banana 3), already used by the pipeline.
 Python 3.9+ and ffmpeg. Standard library only.
 """
-import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time
+import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "auto"))
@@ -213,8 +213,9 @@ def install_fakes():
 
 # ---------- the worker ----------
 class Worker:
-    def __init__(self, sb, work, max_cny, daily_cap, name, fake=False):
+    def __init__(self, sb, work, max_cny, daily_cap, name, fake=False, only_dreamer=None):
         self.sb, self.work, self.max_cny, self.daily_cap, self.name, self.fake = sb, work, max_cny, daily_cap, name, fake
+        self.only_dreamer = only_dreamer  # an account id: other people's dreams are never sent to an AI
         self.last_sweep = 0.0
         self.last_seen, self.last_note = 0.0, None
 
@@ -250,6 +251,22 @@ class Worker:
     def claim(self):
         rows = self.sb.rpc("claim_dream_film", {"p_worker": self.name, "p_lock_minutes": 60})
         return rows[0] if rows else None
+
+    def put_back(self, job, why):
+        """Back in line as if it was never taken: no try is lost, and finished steps stay on disk."""
+        fid = job["film_id"]
+        try:
+            self.sb.patch("dream_films", "id=eq." + fid, {"status": "queued", "step": None, "tries": max(0, (job.get("tries") or 1) - 1)})
+            self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": why[:1000] if why else None})
+        except Exception as e:  # noqa: BLE001  (its lock runs out by itself, and then it is in line again)
+            log("could not put the film back in line now: %s" % e)
+
+    def may_film(self, job):
+        """With only_dreamer set, a film is made only if the dream belongs to that account."""
+        if not self.only_dreamer:
+            return True
+        rows = self.sb.get("dreams", "select=user_id&id=eq." + urllib.parse.quote(str(job["dream_id"]), safe=""))
+        return bool(rows) and rows[0].get("user_id") == self.only_dreamer
 
     def set_film(self, fid, values):
         rows = self.sb.patch("dream_films", "id=eq." + fid, values)
@@ -408,6 +425,10 @@ class Worker:
             log("film %s: done (%s s, %.2f CNY)" % (fid, plan.get("seconds") or 20, state.get("total_cny") or 0))
         except Gone:
             log("film %s: its dream was deleted, stopped" % fid)
+        except pipeline.AccountError as e:
+            log("film %s: back in line. %s" % (fid, e))
+            self.put_back(job, str(e))
+            return "account"
         except Exception as e:  # noqa: BLE001  (any failure: mark it, keep the worker running)
             msg = "%s: %s" % (type(e).__name__, e)
             log("film %s: FAILED %s" % (fid, msg))
@@ -476,9 +497,20 @@ class Worker:
                 log("sweep skipped: %s" % e)
             job = self.claim()
             if job:
-                self.make_film(job)
+                if not self.may_film(job):
+                    self.put_back(job, None)
+                    log("the next film in line is another dreamer's, and this worker films only %s: nothing was sent" % self.only_dreamer)
+                    stop = "waiting: the next film in line is another dreamer's"
+                elif self.make_film(job) == "account":
+                    stop = "stopped: Alibaba refused the key or its Credits are used up"
+                else:
+                    stop = None
+                if stop:
+                    self.seen(stop)
                 if once:
                     return
+                if stop:
+                    time.sleep(1800)
                 continue
             if once:
                 log("no film in line")
@@ -518,6 +550,9 @@ def main(argv):
     os.makedirs(work, exist_ok=True)
     max_cny = float(arg(argv, "--max-cny", "9.5"))
     daily_cap = float(arg(argv, "--daily-cap-cny", "40"))
+    only_dreamer = arg(argv, "--only-dreamer")
+    if only_dreamer and not FILM_ID.match(only_dreamer):
+        sys.exit("--only-dreamer needs an account id (a UUID).")
     name = arg(argv, "--name", socket.gethostname().split(".")[0] + "-film-worker")
     if fake:
         if not (url.startswith("http://127.0.0.1") or url.startswith("http://localhost")) and "--allow-remote" not in argv:
@@ -526,17 +561,22 @@ def main(argv):
     else:
         ms = os.path.expanduser(os.environ.get("DASHSCOPE_KEY_FILE", DEFAULT_MS_KEY))
         if not os.path.isfile(ms):
-            sys.exit("No Model Studio key at %s. Save a normal pay-as-you-go key (sk-...) there, chmod 600." % ms)
+            sys.exit("No Model Studio key at %s. Save it there, chmod 600 (README.md, Keys)." % ms)
         with open(ms) as f:
-            if f.read().strip().startswith("sk-sp-") and not ("--once" in argv and "--allow-token-plan-once" in argv):
-                sys.exit("%s holds a Token Plan key (sk-sp-). Its rules don't allow app backends: use a normal key." % ms)
+            token_plan = pipeline.is_token_plan(f.read().strip())
+        if token_plan and not ("--allow-token-plan" in argv and only_dreamer):
+            sys.exit("%s holds a Token Plan key (sk-sp-). Alibaba may use what this plan sends and makes to improve its models, "
+                     "so it films one account's dreams only: add --allow-token-plan --only-dreamer <account id> (README.md, Keys)." % ms)
         os.environ["DASHSCOPE_KEY_FILE"] = ms
         if not os.path.isfile(os.path.expanduser(os.environ.get("GEMINI_KEY_FILE", "~/.config/gemini/key"))):
             sys.exit("No Gemini key at ~/.config/gemini/key.")
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     log("film worker %s: %s, cap %.2f CNY per film, %.2f CNY per 24 h, work folder %s"
         % (name, "FAKE (no AI calls)" if fake else "LIVE (paid AI calls)", max_cny, daily_cap, work))
-    Worker(sb, work, max_cny, daily_cap, name, fake=fake).loop(once="--once" in argv, poll=float(arg(argv, "--poll", "20")))
+    if live and token_plan:
+        log("Token Plan key: the director and the video use the plan's Credits. The CNY amounts for them are list prices, "
+            "kept as a safety limit; only the pictures (Google) are billed in money.")
+    Worker(sb, work, max_cny, daily_cap, name, fake=fake, only_dreamer=only_dreamer).loop(once="--once" in argv, poll=float(arg(argv, "--poll", "20")))
     return 0
 
 

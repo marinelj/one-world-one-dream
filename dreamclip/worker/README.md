@@ -59,11 +59,30 @@ Keys stay in files on the worker's computer, never in git, chat or logs.
 | File | What | How to make it |
 |---|---|---|
 | `~/.config/onedream/worker.env` | `SUPABASE_URL=https://xxxx.supabase.co` and `SUPABASE_SECRET_KEY=sb_secret_...` | Supabase > Settings > API Keys |
-| `~/.config/onedream/dashscope-key` | A **normal** Model Studio key (`sk-...`, Beijing, pay-as-you-go) for Qwen4-Max and HappyWan | Model Studio console > API Key > Create |
+| `~/.config/onedream/dashscope-key` | A Model Studio key (Beijing) for Qwen4-Max and HappyWan: normal (`sk-...`) or Token Plan (`sk-sp-...`), see below. `DASHSCOPE_KEY_FILE` points to another file | Model Studio console > API Key > Create |
 | `~/.config/gemini/key` | Gemini API key for Nano Banana 3 (already saved on the Mac Studio) | |
 
-A Token Plan key (`sk-sp-...`) is refused on purpose: the Token Plan personal edition may only be used in interactive
-coding tools, not in an app's backend or automated scripts.
+The two kinds of key (checked 22 Dec 2026 on Alibaba's own pages):
+
+| | Normal key `sk-...` | Token Plan personal key `sk-sp-...` |
+|---|---|---|
+| Qwen4-Max and HappyWan | Yes | Yes, both, on the Token Plan address (the pipeline picks it by the key) |
+| Paid with | Money: about 6.4 CNY of a film's 7.7 | The plan's monthly Credits. When they run out, calls stop; nothing is billed on top |
+| Price of a video | 0.30 CNY a second (480P) | [Not published](https://help.aliyun.com/zh/model-studio/token-plan-video-generation): the console's usage page shows it after each task |
+| Rules | Apps and scripts are fine | [Interactive use in coding and agent tools only](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage), and only by the subscriber. Other use can suspend the plan or block the key |
+| The dreams you send | [Never used to train models](https://help.aliyun.com/zh/model-studio/privacy-notice) | [Used to improve Alibaba's models](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage), the films too |
+
+Because of the last row, the worker takes a Token Plan key only together with one account's id, and never sends another
+dreamer's words with it: a film of someone else's goes back in line untouched.
+
+```bash
+python3 worker.py --live --once --allow-token-plan --only-dreamer <account id>                      # one step of one film
+bash install-mac.sh --daily-cap-cny 40 --allow-token-plan --only-dreamer <account id>               # always on
+```
+
+With a Token Plan key, the CNY amounts of the director and the clips in `cost_ledger` are list prices, not money. The caps
+still count them, so they also limit how fast the Credits go. If the Credits run out or the key is refused, the film goes
+back in line without losing a try, and the worker looks again after 30 minutes.
 
 Save them from the clipboard, so they never appear on screen (copy the value first, then run the line):
 
@@ -77,6 +96,7 @@ chmod 600 ~/.config/onedream/*
 
 ## Tests
 
-`web/tests/films.test.mjs` (in `npm run test:db`) and `web/tests/e2e-films.cjs` run the worker with `--fake` against a
+`python3 -m unittest test_worker` (in this folder) checks the key rules, whose dreams are filmed and what happens when
+Credits run out, with no network. `web/tests/films.test.mjs` (in `npm run test:db`) and `web/tests/e2e-films.cjs` run the worker with `--fake` against a
 local Supabase in Docker (`web/tests/local-supabase/start.sh`): the queue, credits, limits, retries, the daily cap,
 private storage and signed links, and the browser flow. They never call an AI service.

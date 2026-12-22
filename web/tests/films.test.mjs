@@ -274,6 +274,14 @@ test('the daily cost cap stops new films before they start', async () => {
   users.b.film = r.data.id;
 });
 
+test('a worker for one dreamer never takes another dreamer\'s film', async () => {
+  const out = await runWorker('--daily-cap-cny', '1000', '--only-dreamer', users.a.id);
+  assert.match(out, /another dreamer's/);
+  const { data: f } = await admin.from('dream_films').select('status,step,tries').eq('id', users.b.film).single();
+  assert.deepEqual(f, { status: 'queued', step: null, tries: 0 }, 'back in line, no try used');
+  assert.equal(existsSync(path.join(work, users.b.film)), false, 'nothing was started');
+});
+
 test('a failed film can be tried again for free, up to 3 tries', async () => {
   await admin.from('dream_films').update({ status: 'failed', tries: 1 }).eq('id', users.b.film);
   const { data: before } = await users.b.client.rpc('my_dream_credits');

@@ -394,3 +394,21 @@ Vercel, GitHub.
      films, so "not in the database" would have deleted paid films. Each work folder now carries a mark.
 - **Proof:** `web/lib/delete-account.ts`, `web/tests/e2e-account.cjs`, `Worker.sweep` in `dreamclip/worker/worker.py`,
   `web/tests/films.test.mjs`.
+
+#### 2026-12-22: Before asking for a new key, ask the old one what it can do
+- **What happened:** the notes said a Token Plan key (`sk-sp-`) could not make films, so the plan was blocked on a new key.
+  Two free read-only checks said otherwise: the plan's own model list has `qwen4-max` and `happywan`, and the key file had
+  not changed since 13 Dec, so the films of 16, 17 and 21 Dec were already made with it (the three clips of
+  `beach-party-v2` answer `SUCCEEDED` on the Token Plan address). The real limits were in the terms, not in the API.
+- **Lesson:**
+  1. **`GET /compatible-mode/v1/models` and `GET /api/v1/tasks/<id>` are free** and settle "can this key do it" without a
+     test task. A wrong key as a control shows that the answer means something.
+  2. **"CNY" in our ledger is a list price.** With a plan key the money goes elsewhere (Credits), so say what is really
+     billed: here only Google's pictures, 1.31 of 7.70 CNY.
+  3. **Read the data-use line, not only the price.** The personal plan lets Alibaba use what is sent and made to improve
+     its models. The owner can decide that for their own dreams; anyone else has to agree first, so the worker checks
+     whose dream it is before anything is sent.
+  4. **An account problem is not the film's fault.** Credits used up or a refused key puts the film back in line and
+     stops the worker, instead of burning the dreamer's three tries.
+- **Proof:** `dreamclip/worker/README.md` ("Keys"), `dreamclip/worker/test_worker.py`, `AlibabaRefusals` in
+  `dreamclip/auto/test_pipeline.py`, `web/tests/films.test.mjs`.

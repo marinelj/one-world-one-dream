@@ -11,8 +11,9 @@ Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac S
 
 1. **Reset the Token Plan key you pasted in chat** (it starts with `sk-sp-`). Model Studio console
    (bailian.console.aliyun.com) > Token Plan (订阅) > My subscription (我的订阅) > reset the key.
-   Keep Token Plan only for coding tools: its rules forbid automated scripts and app backends, so the website can't use it.
-2. **Make a normal Model Studio key for the website.** Same console, Beijing region > API Key > Create API Key.
+   Its rules say: interactive use in coding and agent tools only. Alibaba may also use what it sends and makes to improve
+   its models. So the film maker uses it for your own dreams only (22 Dec).
+2. **Only when other people's dreams become films: make a normal Model Studio key.** Same console, Beijing region > API Key > Create API Key.
    It starts with `sk-` (not `sk-sp-`) and bills pay-as-you-go. Also set a spending alert in Billing (费用预警),
    for example 300 CNY a month.
 3. **Save it on the Mac Studio.** Copy the new key, then in Terminal:
@@ -92,8 +93,9 @@ filing is needed, because Vercel's servers are outside mainland China.
 
 ## F. Turn on dream films (this is where money starts)
 
-15. On the Mac Studio. **First the key** (22 Dec: still missing; the key in `~/.config/dashscope/key` is a Token Plan key,
-    which may not be used by a website): Model Studio console (Beijing) > **API Key** > **Create**, a normal pay-as-you-go
+15. **With the Token Plan key you have (your choice, 22 Dec) there is nothing to do here:** you say yes to a film, and
+    Claude starts it on the Mac Studio, for your own dreams only.
+    The rest of this step is for later, when other people's dreams become films. On the Mac Studio: Model Studio console (Beijing) > **API Key** > **Create**, a normal pay-as-you-go
     key that starts with `sk-` and not `sk-sp-`. Copy it, then in Terminal:
     ```bash
     (umask 077; pbpaste > ~/.config/onedream/dashscope-key)
@@ -109,7 +111,7 @@ filing is needed, because Vercel's servers are outside mainland China.
     Each film costs you about 7.7 CNY at list price (Qwen4-Max ~0.1, Nano Banana 3 stills ~1.5, HappyWan 6.0).
     The worker stops a film at 9.5 CNY, plus 1.8 for each free redraw the dreamer asks for (at most 2, so 13.1 CNY), and
     starts no new film once 24 hours could pass 40 CNY. Set `films_open` back to `false` to stop.
-    (22 Dec: `films_open` is already `true`, but step 15 is not done, so films wait in line.)
+    (22 Dec: `films_open` is already `true`, but the film maker is not running, so films wait in line.)
 18. Open one of your dreams and press **Make my dream film** (your free credit). It's ready in about 10 minutes.
 
 ## G. Decisions only you can make

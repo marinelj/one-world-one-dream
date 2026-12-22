@@ -3,6 +3,7 @@
 #
 #   bash dreamclip/worker/install-mac.sh --daily-cap-cny 40   install and start it. LIVE: it makes paid AI calls
 #                                                             (about 7.7 CNY per film) whenever films are open.
+#       with a Token Plan key (sk-sp-) add             --allow-token-plan --only-dreamer <account id>
 #   bash dreamclip/worker/install-mac.sh stop                 stop it and remove it from launchd
 #   tail -f ~/Library/Logs/onedream-film-worker.log           watch what it does
 #
@@ -21,10 +22,12 @@ if [ "${1:-}" = "stop" ]; then
   exit 0
 fi
 
-CAP=""
+CAP=""; TOKEN_PLAN=""; DREAMER=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --daily-cap-cny) CAP="$2"; shift 2 ;;
+    --allow-token-plan) TOKEN_PLAN=1; shift ;;
+    --only-dreamer) DREAMER="$2"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -37,9 +40,15 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is missing: brew install ffmpeg";
 [ -f "$HOME/.config/onedream/worker.env" ] || { echo "Missing ~/.config/onedream/worker.env (README.md, Keys)."; exit 1; }
 [ -f "$HOME/.config/onedream/dashscope-key" ] || { echo "Missing ~/.config/onedream/dashscope-key (README.md, Keys)."; exit 1; }
 [ -f "$HOME/.config/gemini/key" ] || { echo "Missing ~/.config/gemini/key (Nano Banana 3)."; exit 1; }
-if grep -q '^sk-sp-' "$HOME/.config/onedream/dashscope-key"; then
-  echo "~/.config/onedream/dashscope-key is a Token Plan key (sk-sp-). Its rules don't allow app backends: save a normal key."; exit 1
+if grep -q '^sk-sp-' "$HOME/.config/onedream/dashscope-key" && { [ -z "$TOKEN_PLAN" ] || [ -z "$DREAMER" ]; }; then
+  echo "~/.config/onedream/dashscope-key is a Token Plan key (sk-sp-): add --allow-token-plan --only-dreamer <account id> (README.md, Keys)."; exit 1
 fi
+if [ -n "$DREAMER" ] && ! [[ "$DREAMER" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then
+  echo "--only-dreamer needs an account id (a UUID)."; exit 1
+fi
+EXTRA=""
+if [ -n "$TOKEN_PLAN" ]; then EXTRA="$EXTRA<string>--allow-token-plan</string>"; fi
+if [ -n "$DREAMER" ]; then EXTRA="$EXTRA<string>--only-dreamer</string><string>$DREAMER</string>"; fi
 chmod 600 "$HOME/.config/onedream/worker.env" "$HOME/.config/onedream/dashscope-key"
 
 echo "Checking the connection to Supabase (no AI calls):"
@@ -58,7 +67,7 @@ cat > "$PLIST" <<PLIST
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array>
     <string>$PY</string><string>$HERE/worker.py</string><string>--live</string>
-    <string>--daily-cap-cny</string><string>$CAP</string><string>--work</string><string>$WORK</string>
+    <string>--daily-cap-cny</string><string>$CAP</string><string>--work</string><string>$WORK</string>$EXTRA
   </array>
   <key>EnvironmentVariables</key><dict>$ENVXML</dict>
   <key>RunAtLoad</key><true/>
