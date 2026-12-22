@@ -115,7 +115,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path.endswith("/chat/completions"):
-            assert self.headers["Authorization"] == "Bearer sk-fake-ms"
+            assert self.headers["Authorization"] in ("Bearer sk-fake-ms", "Bearer sk-sp-fake")
             sys_msg = ((body.get("messages") or [{}])[0].get("content") or "")
             is_critic = "[STORYBOARD_QUALITY_CRITIC]" in sys_msg
             if Fake.qwen_reject_json_mode and "response_format" in body and not is_critic:
@@ -592,6 +592,23 @@ class Run(unittest.TestCase):
     def test_director_rules_cover_hybrid_spaces_and_visible_staging(self):
         self.assertIn("4a. Surreal and hybrid spaces:", pipeline.DIRECTOR_SYSTEM)
         self.assertIn("11a. Stage what matters inside the still:", pipeline.DIRECTOR_SYSTEM)
+
+    def test_storyboard_on_plan_credits_never_takes_money_from_the_pictures(self):
+        key = os.path.join(TMP, "plan")
+        with open(key, "w") as f:
+            f.write("sk-sp-fake")
+        old, os.environ["DASHSCOPE_KEY_FILE"] = os.environ["DASHSCOPE_KEY_FILE"], key
+        try:
+            Fake.log.clear()
+            reject = {"pass": False, "scores": {"plot_and_twist": 3}, "issues": ["no dad"], "rewrite_instructions": "add him"}
+            Fake.qwen_replies, Fake.critic_replies = [], [reject, reject]
+            state = pipeline.run("I run home.", "plan-credits", tempfile.mkdtemp(), 0.01, steps=("director",), log=quiet)
+        finally:
+            os.environ["DASHSCOPE_KEY_FILE"] = old
+        self.assertEqual(sum(1 for k, _ in Fake.log if k == "qwen"), 3)
+        ledger = pipeline.Ledger(state, 0.01)
+        self.assertEqual(ledger.counted, 0)
+        self.assertGreater(ledger.total, 0.2)  # still written down
 
     def test_only_director_respects_low_cap(self):
         st = pipeline.run(DREAM, "dironly", self.root, 0.40, log=quiet, steps=("director",))

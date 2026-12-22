@@ -43,7 +43,8 @@ shoulder at the pursuer) and 3b (what the dreamer only *felt* stays a blur at th
 - **Cost (list price, checked 2026-12-22):** director and its critic ~0.3 CNY a round (usually 1-2 rounds), stills ~2.5 CNY
   (5 x ~$0.068), clips 6.00 CNY (20 s x 0.30). About 9 CNY. A film made before 22 Dec 2026 has 3 stills and cost about 7.7.
 - **Cap:** before each paid step, spent + this step's worst case + the planned cost of the later steps must stay under
-  `--max-cny`, or the run stops before that step.
+  `--max-cny`, or the run stops before that step. With a Token Plan key (`sk-sp-`) the storyboard is
+  paid with plan credits. It is written down, but it does not count toward `--max-cny` (the owner's decision, 22 Dec 2026).
 - **Resume:** `out/<name>/state.json` records every finished step, every cost and each HappyWan task id the moment it
   is created. Running the same command again continues and never pays for a step twice.
 - **Keys:** `~/.config/dashscope/key` (Qwen4-Max and HappyWan) and `~/.config/gemini/key` (Nano Banana 3). They are

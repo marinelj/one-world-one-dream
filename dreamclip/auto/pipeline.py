@@ -531,14 +531,25 @@ class Ledger:
     def total(self):
         return r2(sum(x["cny"] for x in self.state["spent"]))
 
-    def add(self, step, cny, detail):
-        self.state["spent"].append({"step": step, "cny": r2(cny), "detail": detail})
+    @property
+    def counted(self):
+        """What counts toward the cap: everything except storyboard calls paid with Token Plan credits. The owner decided
+        on 2026-12-22 that the storyboard stage needs no cost limit there, so it can't take money from the pictures."""
+        return r2(sum(x["cny"] for x in self.state["spent"] if not x.get("plan")))
+
+    def add(self, step, cny, detail, plan=False):
+        self.state["spent"].append(dict({"step": step, "cny": r2(cny), "detail": detail}, **({"plan": True} if plan else {})))
 
     def check(self, step, worst_now, planned_after):
-        need = r2(self.total + worst_now + planned_after)
+        need = r2(self.counted + worst_now + planned_after)
         if need > self.cap + 1e-9:
             raise CapError("Stopped before %s: spent %.2f + this step up to %.2f + later steps %.2f = %.2f CNY, above the cap %.2f CNY."
-                           % (step, self.total, worst_now, planned_after, need, self.cap))
+                           % (step, self.counted, worst_now, planned_after, need, self.cap))
+
+
+def on_token_plan(headers):
+    """True when Qwen is paid with the credits of an Alibaba Token Plan (sk-sp- key), not per call."""
+    return headers.get("Authorization", "").startswith("Bearer sk-sp-")
 
 
 def planned(steps_left):
@@ -834,7 +845,7 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
     user_msg += "\nDraft storyboard JSON to audit:\n" + json.dumps(critic_plan, ensure_ascii=False)
     in_guess = (len(STORYBOARD_CRITIC_SYSTEM) + len(user_msg)) // 3
     worst = r2((in_guess * QWEN_IN_CNY_PER_M + QWEN_CRITIC_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
-    if ledger.total + worst + planned(later) > ledger.cap + 1e-9:
+    if not on_token_plan(headers) and ledger.counted + worst + planned(later) > ledger.cap + 1e-9:
         log("director critic: skipped on round %d (tight cap %.2f CNY)" % (round_i, ledger.cap))
         return {"pass": True, "skipped": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
     content, u, secs = _qwen_chat(
@@ -843,7 +854,7 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
         QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log,
     )
     cny = (u.get("prompt_tokens", in_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", 250) * QWEN_OUT_CNY_PER_M) / 1e6
-    ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs})
+    ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs}, plan=on_token_plan(headers))
     try:
         raw = parse_json(content)
     except PipelineError:
@@ -898,9 +909,11 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
         in_tokens_guess = sum(len(m["content"]) for m in messages) // 3
         # Initial check uses non-thinking token ceiling; round > 1 stops gracefully if tight cap only fits round 1.
         worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + QWEN_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
-        if attempt == 1:
+        if on_token_plan(headers):
+            pass  # plan credits: no cost limit for the storyboard
+        elif attempt == 1:
             ledger.check("director (round 1)", worst, planned(later))
-        elif ledger.total + worst + planned(later) > ledger.cap + 1e-9:
+        elif ledger.counted + worst + planned(later) > ledger.cap + 1e-9:
             log("director: stopping revisions before round %d/%d (tight cap %.2f CNY)" % (attempt, rounds, ledger.cap))
             break
 
@@ -908,7 +921,7 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
                                       "director", log)
         cny = (u.get("prompt_tokens", in_tokens_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", QWEN_MAX_TOKENS) * QWEN_OUT_CNY_PER_M) / 1e6
         ledger.add("director" if attempt == 1 else ("director round %d" % attempt), cny,
-                   {"usage": u, "seconds": secs, "round": attempt})
+                   {"usage": u, "seconds": secs, "round": attempt}, plan=on_token_plan(headers))
         with open(os.path.join(out, "director-raw-%d.txt" % attempt), "w", encoding="utf-8") as f:
             f.write(content)
 
@@ -1084,7 +1097,7 @@ def banana_cost_usd(usage):
 def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=print):
     """Gate 2: inspect all rendered stills with Gemini multimodal vision (~0.02 CNY) before video generation."""
     worst_cny = 0.10
-    if ledger.total + worst_cny + planned(later) > ledger.cap + 1e-9:
+    if ledger.counted + worst_cny + planned(later) > ledger.cap + 1e-9:
         log("stills critic: skipped on round %d (tight cap %.2f CNY)" % (round_num, ledger.cap))
         return {"pass": True, "skipped": True, "stills": []}
 
@@ -1271,7 +1284,7 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
                 follow.append(s["id"])
 
         redraw_cost = (len(failed) + len(follow)) * BANANA_WORST_USD * FX_CNY_PER_USD + planned(later)
-        if ledger.total + redraw_cost > ledger.cap + 1e-9:
+        if ledger.counted + redraw_cost > ledger.cap + 1e-9:
             log("stills critic: %s flagged (%s), but cap %.2f CNY leaves no budget to redraw" % (
                 ",".join(x["id"] for x in failed), bad_desc[:160], ledger.cap))
             state["stills_critic_done"] = True
@@ -1628,6 +1641,6 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
             state["film"] = run_join(plan, out, name, log)
     finally:
         save()
-    log("total spent: %.2f CNY (cap %.2f)" % (ledger.total, cap))
+    log("total spent: %.2f CNY (of which %.2f count toward the cap of %.2f)" % (ledger.total, ledger.counted, cap))
     return state
 
