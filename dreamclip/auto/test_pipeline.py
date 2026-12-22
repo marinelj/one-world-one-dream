@@ -650,14 +650,22 @@ class Run(unittest.TestCase):
         cloak_plan["stills"][2]["prompt"] = "First-person POV on a crowded railway station platform where a friend carries a wooden boat, no text."
         self.assertEqual(pipeline.audit_storyboard(cloak_plan, cloakroom_dream), [])
 
-        # S4 & S5: orphan 'ends on last frame' when last_still is null + 'Dreamer adds' meta-commentary in shots
+        # S4 & S5: orphan 'ends on last frame', mid-clip 'Hard cut to', and 'Dreamer adds' meta-commentary in shots
         bad_s45 = json.loads(json.dumps(clean_plan))
         bad_s45["clips"][1]["last_still"] = None
-        bad_s45["clips"][1]["prompt"] = "The video starts on this exact frame and it ends exactly on the last frame: 0-7 s: flying."
+        bad_s45["clips"][1]["prompt"] = (
+            "The video starts on this exact frame and it ends exactly on the last frame: "
+            "0-3 s: shouting inside the party, 3-6 s: Hard cut to walking on the dark beach."
+        )
         bad_s45["shots"][0]["from_dream"] = "Note: Dreamer adds that they woke up thirsty."
         iss_s45 = pipeline.audit_storyboard(bad_s45, DREAM)
         self.assertTrue(any("S4: clip2 has last_still=null" in x for x in iss_s45), iss_s45)
+        self.assertTrue(any("S4: clip2 prompt contains a mid-clip scene cut" in x for x in iss_s45), iss_s45)
         self.assertTrue(any("S5: shot 1 copies meta-commentary" in x for x in iss_s45), iss_s45)
+
+        ok_cuts_through = json.loads(json.dumps(clean_plan))
+        ok_cuts_through["clips"][1]["prompt"] = "The video starts on this exact frame: 0-6 s: his angry voice cuts through the silence."
+        self.assertEqual(pipeline.audit_storyboard(ok_cuts_through, DREAM), [])
 
     def test_director_revises_up_to_5_rounds_until_storyboard_passes(self):
         # Round 1: fails deterministic S3 audit (floating candles + cloaks) -> no critic call wasted.
