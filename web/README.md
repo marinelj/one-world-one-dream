@@ -17,6 +17,7 @@ versions on the website until the paid phase.
 | `/` | The dream globe, with accounts and the shared database |
 | `/login` | Sign in, create an account, or get a sign-in link by email |
 | `/setup` | Checklist for whoever runs the site; loads the 1,000 sample dreams |
+| `/privacy` | What we keep, who sees it, which companies get it (`lib/privacy.ts` holds the contact address and minimum age) |
 | `/account/delete` | "Delete my account": removes the account, its dreams, films, comments and messages |
 | `/walk` | Dream walk (storyboard v2) |
 | `/cliff`, `/street` | The two sample dream games (cliff, masked street) |

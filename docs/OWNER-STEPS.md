@@ -124,8 +124,8 @@ filing is needed, because Vercel's servers are outside mainland China.
   in `web/lib/packs.ts`, so changing them is quick.
 - **Minimum age:** under China's PIPL, data of children under 14 needs a parent's consent. Pick 14 (simplest) or plan
   for parent consent.
-- **Privacy policy:** making a film sends the dream text to Alibaba Cloud (Qwen4-Max, HappyWan) and Google (Gemini).
-  Claude can draft the policy; you approve it.
+- **Privacy page:** written (22 Dec), at `/privacy` once you approve it. Yours: read the text, pick the email address it
+  shows for questions, and confirm the minimum age (the draft says 14).
 - **Paid plans at launch:** Vercel Hobby is for non-commercial use only, so the site moves to Cloudflare Workers Free
   (part K, $0). If its 10 ms of CPU per request is too tight, Workers Paid is $5 a month (your yes first).
   Free Supabase projects pause after a week without use; Supabase Pro is $25 a month.

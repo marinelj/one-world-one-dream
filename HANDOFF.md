@@ -109,6 +109,8 @@ Tag `interactive-3d-v1` (commit 10b4e32) = the saved interactive game from befor
 
 - **Site:** https://onedream.topsecret-jia.workers.dev (Cloudflare Workers Free, Worker `onedream`, root `web`). Workers
   Builds deploys every merge to `main`; GitHub shows it as the check "Workers Builds: onedream" on the commit.
+  Known problem: the same check **fails on branches** (seen on PRs #32, #38, #40) while `main` passes with the same code.
+  A fresh copy builds fine by hand, so it is probably the preview upload step; the log is only in the Cloudflare dashboard.
 - **Old site:** https://onedream-delta.vercel.app (Vercel Hobby, team `marine-team`, functions in Tokyo) runs the same code.
 - **Database:** Supabase project `onedream` in Tokyo (`ap-northeast-1`), Free plan, 1,000 sample dreams. Free projects
   pause after about 7 days without visits. Built-in email sends only about 2 mails an hour (part E: Resend).
@@ -178,8 +180,8 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
 | Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: a normal Model Studio key, then a yes to running the worker (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
-| "Delete my account" (`/account/delete`, link on the Me tab) | Built 22 Dec: deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
-| Privacy page | Being drafted | **The user**: approve the text, a contact address, the minimum age |
+| "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
+| Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
 | Apple sign-in | Built, hidden | The user's later yes (99 USD a year), steps 26-33 |
 | Stripe real payments | Test mode done on Cloudflare | **The user**: steps 42 (business) and 43 (yes) |
