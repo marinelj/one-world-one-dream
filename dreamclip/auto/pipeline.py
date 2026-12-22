@@ -189,14 +189,14 @@ Storyboard rules
 Film craft rules (for every dream; when a rule fights the dream's own words, the dream wins)
 F1. One turning point: find the moment after which the dream is not the same any more (someone comes, something appears, a place is suddenly different). Write it in "turn": what changes, the still that shows the world before it ("before") and the later still that shows it changed ("after"). Every other still leads to that moment or comes out of it. If nothing turns, "after" is the dream's strongest image and "before" is what leads to it.
 F2. One shot, one job: "job" says in a few words the ONE new fact or feeling a still gives. No two stills have the same job.
-F3. Set up, then pay off: a change only surprises when the viewer clearly saw the state before it. The "before" still shows the thing that will change large and clear. When "before" and "after" are the same place, "after" is seen from the same spot and the same angle, so that only the change is different.
+F3. Set up, then pay off: a change only surprises when the viewer clearly saw the state before it. The "before" still shows the thing that will change large and clear. When "before" and "after" are the same place, "after" is seen from the same spot and the same angle, so that only the change is different. An important thing that the dream leaves behind, loses or comes back for is clearly seen in the "before" still, where it was left. It is still there in the "after" still, unless the dream itself says that it is gone.
 F4. Distance is emotion: "size" is "wide" (a place, loneliness, a crowd), "medium" (people and what they do) or "close" (a feeling, a threat, one important object). The camera is the dreamer's eyes, so "close" means that the person or thing is really near. Use at least two sizes in the film, and write the size into the still prompt.
 F5. One fixed list: "fixed" names every person, outfit and object that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names the ones that are in that picture. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt.
 F6. Light follows the feeling: rule 9d. Keep the light while the mood stays; change it when the mood changes.
 F7. Cut on movement or on a matching shape, where it comes naturally: the last beat of a clip ends on a movement or a shape that the next still takes up (something rolls to the right, and the next picture also moves to the right; a round lamp, then the moon). Mark that next shot's transition "match cut". Never add an object only for this. A plain "cut" is the normal transition; use "dissolve" only when time passes or one thing melts into another, and a fade only for falling asleep or waking.
 F8. Sound carries the mood: each clip has its own "sound": only what is heard in that clip, and in its last second, if it helps, the first soft sound of the next scene. For an empty or eerie moment write near silence and one small sound.
 F9. Dreams stay a little wrong: keep every strange detail exactly as the dream tells it (a house that does not exist, a wrong size, a thing in the wrong place), show it as if it were normal, and never explain it. Add no strange things of your own.
-F10. Rhythm: shorter clips while the tension grows; the longest clip for the "after" of the turn, with a slow camera, so that the viewer has time to see what changed.
+F10. Rhythm: shorter clips while the tension grows; the longest clip, longer than the others, for the "after" of the turn, with a slow camera, so that the viewer has time to see what changed.
 
 Still rules (exactly %(n)d stills, in dream order)
 10. Each still depicts ONE clear, coherent dramatic moment and place — the start frame of its clip. Pick the %(n)d moments that carry the dream from its beginning to its end, and never cram 2-3 contradictory events into one picture. Show the cause before the effect: something the dreamer goes to fetch is seen being fetched; someone who arrives later is NOT in the picture before they arrive; something left behind is missed before it is looked for. If the dream has fewer moments than stills, show a moment again from a new view that adds a fact or a feeling (wide, close, what the dreamer turns to), never an invented event. If a later beat reverses an earlier state (for example a trashed party house becoming astonishingly spotless and clean), show that new state cleanly with ZERO leftover mess or ghost artefacts.
@@ -429,10 +429,11 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
             durs.append(0)
     if sum(durs) <= 0 or 0 in durs:
         durs = [seconds // n] * n
-    # make the durations add up to exactly `seconds`, at least MIN_CLIP_S each
+    # make the durations add up to exactly `seconds`, at least MIN_CLIP_S each; the clip of the "after" stays the longest
+    longest = ids.index(after) if after else -1
     while sum(durs) != seconds:
         if sum(durs) > seconds:
-            i = max(range(n), key=lambda k: durs[k])
+            i = max(range(n), key=lambda k: durs[k] - (k == longest))
             if durs[i] <= MIN_CLIP_S:
                 raise PipelineError("clip durations can't fit %d s" % seconds)
             durs[i] -= 1
@@ -585,7 +586,7 @@ STORYBOARD_STANDARDS = (
     "S5_PURE_SCREENPLAY: no 'Dreamer adds' meta-notes in shots, and no readable text/subtitles/logos on screen.",
     "S6_NARRATIVE_AND_TWIST_FIDELITY (Critic >=4/5): faithful chronological arc (setup -> conflict -> twist/ending), explicit dream settings preserved, one coherent moment per still (spotless state reversals have zero leftover debris).",
     "S7_PLACE_AND_LIGHT: every still names its place and its own light, a place that comes back is drawn from its earlier picture, and the light is not the same in every still.",
-    "S8_FILM_CRAFT: one turning point with a 'before' and an 'after' still, every still has its own job, and the film uses at least two shot sizes.",
+    "S8_FILM_CRAFT: one turning point with a 'before' and an 'after' still, every still has its own job, the film uses at least two shot sizes, and the clip of the 'after' is the longest.",
 )
 
 # A film that only breaks these after the last round is still made: it is less good, but it is not wrong.
@@ -711,6 +712,10 @@ def audit_storyboard(plan, dream, style=None, choices=None):
     turn = plan.get("turn") or {}
     if not turn.get("what") or not turn.get("after"):
         issues.append("S8: 'turn' is incomplete; say what changes, and name the 'before' still and the later 'after' still.")
+    durs = {c.get("first_still"): c.get("duration") or 0 for c in clips}
+    if turn.get("after") in durs and (durs[turn["after"]] < max(durs.values()) or len(set(durs.values())) == 1):
+        issues.append("S8: the clip of %s (the 'after' of the turn) lasts %d s; make it the longest clip, and give it time to look around slowly." % (
+            turn["after"], durs[turn["after"]]))
 
     scan_blocks = [("look", plan.get("look", "")), ("world", plan.get("world", ""))]
     scan_blocks += [("fixed", "%s: %s" % (f["name"], f["look"])) for f in plan.get("fixed") or []]
@@ -741,14 +746,14 @@ You are the chief storyboard quality critic for OneDream. Before any image or vi
 The dreamer's choices for this film (where it is set, how the people look, the spoken language, the film style, the light) are part of the request, just like the dream itself. A storyboard that follows them is right: never call them invented or a stereotype, and never ask to remove them. The film style changes only light, colour and medium, never plot, buildings or clothes.
 
 Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
-1. plot_and_twist: Do the 5 stills and 5 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot or dropping the emotional climax/reversal? Is the cause seen before the effect (nobody is in the picture before they arrive)?
+1. plot_and_twist: Do the 5 stills and 5 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot (for example, an object that is gone although the dream never says so) or dropping the emotional climax/reversal? Is the cause seen before the effect (nobody is in the picture before they arrive)?
 2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks or castles, or by regional stereotypes that the dreamer did not choose? Are the dream's strange details kept as told, without an explanation?
 3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
 4. pov_and_wardrobe: Clean first-person eye-level POV (ZERO disembodied hands pinned to the bottom edge unless actively gripping/pushing an object in that exact beat) and authentic everyday clothes matching the dream scene (ZERO unrequested robes/cloaks/uniforms)?
 5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; it must never cut to a place that has its own still.
 6. style_harmony: Does the visual look/style enhance lens and rendering texture WITHOUT hijacking the dream's plot, architecture, or clothing?
 7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
-8. turn_and_shots: Does "turn" name the moment that really changes the dream? Does the "before" still show the thing that will change large and clear, so that the "after" still surprises? Does every still give one new fact or feeling, at a distance that fits it (wide for a place or loneliness, close for a feeling or a threat)?
+8. turn_and_shots: Does "turn" name the moment that really changes the dream? Does the "before" still show the thing that will change large and clear, so that the "after" still surprises? Is an object that the dream leaves behind or comes back for visible where it was left? Does every still give one new fact or feeling, at a distance that fits it (wide for a place or loneliness, close for a feeling or a threat)?
 
 Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues" (at most 5, one sentence each), and write exact surgical fixes in "rewrite_instructions" (at most 150 words). The fixes must fit 5 stills, 5 clips and at most one cut inside a clip.
 

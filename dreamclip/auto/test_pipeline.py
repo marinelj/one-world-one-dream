@@ -213,7 +213,7 @@ def quiet(*a):
 class Normalize(unittest.TestCase):
     def test_repairs_durations_ids_and_last_frames(self):
         p = pipeline.normalize(json.loads(json.dumps(GOOD_PLAN)))
-        self.assertEqual([c["duration"] for c in p["clips"]], [4, 4, 4, 4, 4])
+        self.assertEqual([c["duration"] for c in p["clips"]], [3, 4, 4, 5, 4])  # the turn keeps the longest clip
         self.assertEqual(sum(c["duration"] for c in p["clips"]), 20)
         self.assertEqual([s["id"] for s in p["stills"]], ["still1", "still2", "still3", "still4", "still5"])
         self.assertEqual(p["clips"][0]["last_still"], "still2")
@@ -974,7 +974,7 @@ class Run(unittest.TestCase):
             _, issues = audit(bad)
             self.assertEqual(len(issues), 1, issues)
             self.assertIn(words, issues[0])
-        self.assertEqual(audit("0-3 s: running. At 3 s, hard cut to: a road, 3-6 s: on.", duration=6)[1], [])
+        self.assertNotIn("S4", " ".join(audit("0-3 s: running. At 3 s, hard cut to: a road, 3-6 s: on.", duration=6)[1]))
 
     def test_audit_asks_for_place_light_job_size_and_turn(self):
         def audit(change):
@@ -991,6 +991,8 @@ class Run(unittest.TestCase):
         self.assertIn("S8: 'turn' is incomplete", audit(lambda p: p.pop("turn")))
         self.assertIn("S3: fixed injects unrequested cloak/robe costume", audit(lambda p: p["fixed"][0].update(look="a man in a black robe")))
         self.assertIn("S8: 'turn' is incomplete", audit(lambda p: p["turn"].update(after="still1")))
+        self.assertIn("S8: the clip of still4", audit(lambda p: [c.update(duration=4) for c in p["clips"]]))
+        self.assertIn("S8: the clip of still4", audit(lambda p: p["clips"][3].update(duration=3)))
 
     def test_same_place_comes_from_the_turn_then_the_director_then_the_name(self):
         def same(change):

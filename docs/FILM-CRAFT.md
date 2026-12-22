@@ -13,14 +13,14 @@ dream's own words win.
 |---|---|---|---|
 | F1 | **One turning point.** Find the moment after which the dream is not the same, and build towards it | A 20-second film has room for one change | The storyboard must fill in `turn`: what changes, the picture before it and the picture after it. Without it, the free check sends the storyboard back |
 | F2 | **One shot, one job.** Each picture gives one new fact or feeling | A shot that repeats the last one is lost time | Each picture has a `job`. Two pictures with the same job are sent back |
-| F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture |
+| F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture. A thing that is left behind must be visible where it was left |
 | F4 | **Distance is emotion.** Wide for a place, a crowd or loneliness; close for a feeling or a threat | Shot size sets how near we feel to a person ([source](https://studiobinder.com/blog/ultimate-guide-to-camera-shots/)), and very close can feel like an invasion ([source](https://faculty.salisbury.edu/~axsharma/mywebs/efp/gramtv.html)) | Each picture has a `size`, and a film needs at least two sizes |
 | F5 | **One fixed list.** Describe each face, outfit and object once, then repeat the same words | The models remember nothing between two shots | `fixed` holds the list. The code, not the director, copies the exact words into each picture and clip that shows them |
 | F6 | **Light follows the feeling.** Change it when the mood changes, never at random | Colour and light are how a film dream often tells us that something is off ([study](https://link.springer.com/article/10.1023/A%3A1022138301774)) | Each picture has its own `light`. It wins over the light in the film style, but stays inside a light the dreamer chose |
 | F7 | **Cut on movement or a matching shape** | The eye follows the movement and does not notice the join ([source](https://www.studiobinder.com/blog/match-cuts-types-of-cuts/)) | The last beat of a clip is written to lead into the next picture. A plain cut is the normal join |
 | F8 | **Sound carries the mood.** Near silence for eerie moments | What we hear tells us how to feel about what we see | Each clip has its own `sound`, so party noise no longer plays in the empty house |
 | F9 | **Dreams stay a little wrong.** Keep the strange details, never explain them | It is what makes it a dream and not a story | The director may not explain or add strangeness, and both checkers are told that it is not a mistake |
-| F10 | **Rhythm.** Shorter shots while the tension grows, the longest one for the change | The viewer needs time to see what is different | Clips last 3 seconds or more, and the longest is for the "after" |
+| F10 | **Rhythm.** Shorter shots while the tension grows, the longest one for the change | The viewer needs time to see what is different | Clips last 3 seconds or more. The free check sends the storyboard back when the "after" is not the longest clip |
 
 ## Where normal film rules do not fit these AI models
 
@@ -45,5 +45,6 @@ dream's own words win.
 4. **The dreamer**, who sees the 5 pictures before the video is made.
 
 What we know so far: in the first real try (22 December 2026) the director followed the rules in its first storyboard. It had
-one turning point, the same room before and after, and cold light for the empty house. Not proven yet: how well the pictures
+one turning point, the same room before and after, and cold light for the empty house. It did not follow the rhythm rule: all
+five clips had the same length, so that rule is now a check too. Not proven yet: how well the pictures
 and the video follow them.
