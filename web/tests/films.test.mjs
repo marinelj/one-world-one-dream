@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -290,9 +290,18 @@ test('deleting a dream deletes its film, and the worker removes the stored files
   await users.a.client.from('dreams').delete().eq('id', users.a.dream);
   const row = await admin.from('dream_films').select('id').eq('id', users.a.film);
   assert.deepEqual(row.data, []);
+  // The dream's words also sit in the worker's own folder. A folder made for another database is not ours to delete.
+  assert.ok(existsSync(path.join(work, users.a.film, 'state.json')));
+  const other = path.join(work, '11111111-2222-4333-8444-555555555555');
+  mkdirSync(other);
+  writeFileSync(path.join(other, 'state.json'), '{}');
+  writeFileSync(path.join(other, 'database.txt'), 'https://another.supabase.co\n');
   await settings({ films_open: true });
   const out = await runWorker('--daily-cap-cny', '1000');
   assert.match(out, /removed 1 film/);
   const files = await admin.storage.from('films').list(users.a.film);
   assert.deepEqual(files.data, []);
+  assert.match(out, /removed 1 work folder/);
+  assert.equal(existsSync(path.join(work, users.a.film)), false);
+  assert.ok(existsSync(path.join(other, 'state.json')));
 });

@@ -39,9 +39,12 @@ computer too: a film with a choice the worker doesn't know fails before any paid
 | One credit per film; a failed film is tried again free, at most 3 tries | `request_dream_film`, `claim_dream_film` | |
 | Films one person can start in 24 h | `film_settings.per_user_daily_limit` | 2 |
 | Films the whole site can start in 24 h | `film_settings.daily_limit` | 10 |
-| Most one film can cost (stops before the step that would pass it) | `--max-cny` | 7.8 CNY |
+| Most one film can cost (stops before the step that would pass it) | `--max-cny` | 9.5 CNY, plus 1.8 for each redraw (at most 2) |
 | Most all films can cost in 24 h (no new film starts above it) | `--daily-cap-cny` | 40 CNY |
 | A finished step is never paid twice | the pipeline's `state.json` in the work folder | |
+
+When a dream or an account is deleted, the worker removes that film's stored files and its work folder on this computer
+(at most once an hour, while it runs). It only touches folders whose `database.txt` names the Supabase it works for.
 
 Every cost is written to the `cost_ledger` table (list price, CNY) as soon as a step ends. To see the last 30 days:
 Supabase > SQL Editor > `select date(created_at), sum(cny) from cost_ledger group by 1 order by 1 desc;`

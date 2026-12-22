@@ -57,6 +57,14 @@ http.createServer((req, res) => {
     }
     let m = url.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)$/);
     if (req.method === 'GET' && m) return sessions.has(m[1]) ? send(res, 200, sessions.get(m[1])) : notFound(res, m[1]);
+    m = url.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/);
+    if (req.method === 'POST' && m) {
+      const s = sessions.get(m[1]);
+      if (!s) return notFound(res, m[1]);
+      if (s.status !== 'open') return send(res, 400, { error: { type: 'invalid_request_error', message: 'Only open sessions can be expired.' } });
+      s.status = 'expired';
+      return send(res, 200, s);
+    }
 
     // The fake payment page.
     m = url.pathname.match(/^\/pay\/([^/]+)$/);

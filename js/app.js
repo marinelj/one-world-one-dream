@@ -807,7 +807,8 @@
       ${a ? `<div class="card"><div class="meta">Signed in as <b style="color:var(--ink)">${esc(a.email)}</b></div>
         <p style="margin:8px 0 2px">Dream videos left: <b class="score" style="font-size:16px">${esc(a.credits)}</b></p>
         <p class="note" style="margin:4px 0 10px">${(Store.state.filmSettings || {}).open ? 'Open one of your dreams and press "Make my dream film". ' : ''}Your first dream video is free. After that, <a href="/buy">get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>
-        <form method="post" action="/auth/signout"><button class="btn sm ghost" type="submit">Sign out</button></form></div>` : ''}
+        <form method="post" action="/auth/signout"><button class="btn sm ghost" type="submit">Sign out</button></form>
+        <p class="note" style="margin:10px 0 0"><a href="/account/delete">Delete my account</a></p></div>` : ''}
       ${myFilms.length ? `<h3 style="margin:16px 0 6px">Your dream films (${myFilms.length})</h3>${myFilms.map(([d, f]) => {
         const badge = f.status === 'done' ? '<span style="color:var(--teal)">▶ Watch 20 s film</span>'
           : f.status === 'review' ? '<span style="color:var(--gold)">✦ Confirm 3 key stills</span>'

@@ -17,6 +17,7 @@ versions on the website until the paid phase.
 | `/` | The dream globe, with accounts and the shared database |
 | `/login` | Sign in, create an account, or get a sign-in link by email |
 | `/setup` | Checklist for whoever runs the site; loads the 1,000 sample dreams |
+| `/account/delete` | "Delete my account": removes the account, its dreams, films, comments and messages |
 | `/walk` | Dream walk (storyboard v2) |
 | `/cliff`, `/street` | The two sample dream games (cliff, masked street) |
 
@@ -181,6 +182,7 @@ node tests/e2e.cjs                          # needs Playwright
 node tests/e2e-films.cjs                    # dream films in the browser, with the fake film worker
 node tests/e2e-social.cjs                   # "Continue with Google / Apple", round trip through a pretend provider
 node tests/e2e-packs.cjs                    # buy, pay, webhook, refund, against the fake Stripe
+node tests/e2e-account.cjs                  # "Delete my account" (same settings as e2e-packs)
 ```
 
 On a normal computer you can use the Supabase CLI instead (`npx supabase init`, then `npx supabase start`); it reads the

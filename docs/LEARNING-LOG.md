@@ -369,3 +369,28 @@ Vercel, GitHub.
   because HappyWan's `"auto"` router may jump straight to the second location and skip `first_still`; keep each clip as
   one continuous shot anchored on `still[i]` and put scene cuts between `clip1 -> clip2 -> clip3`.
 
+#### 2026-12-22: A handoff says what was built; only the live system says what is running
+- **What happened:** the handoff said dream films were "live end-to-end". The code was, but the live `/setup` page said the
+  film worker had last checked in 4.6 days earlier, and a read-only look at both Macs showed why it could not start: the
+  normal Model Studio key was never saved, and the only one there was a Token Plan key, whose rules forbid scripts and
+  app backends. With films open and no worker, a visitor's request would spend a credit and wait forever.
+- **Lesson:**
+  1. **After a handoff, check each "live" claim against the thing itself** (health page, process list, key file names)
+     before planning the next step. "Validated once by hand" and "running" are two different states.
+  2. **Look for the smallest step that needs the owner.** The sign-in switch was written as a script that needs two new
+     tokens; by hand it is one field in the Supabase dashboard.
+- **Proof:** `HANDOFF.md` sections 4, 7 and 8; `docs/OWNER-STEPS.md` steps 15 and 50.
+
+#### 2026-12-22: Deleting an account is more than deleting a row
+- **What happened:** built "Delete my account". The database part was free (every table already points at the account with
+  "on delete cascade"), but three things live outside it: an open Stripe payment page, the film files in storage, and the
+  film worker's own folder on the Mac, which holds the dream's words.
+- **Lesson:**
+  1. **Close open payment pages first.** Otherwise someone can pay for an account that is gone, and the webhook quietly
+     answers "not ours". If one was just paid, add the dreams and delete nothing yet.
+  2. **Delete the account before its files.** If the second step fails, the worker's clean-up finds the leftovers; the
+     other way round leaves a living account with broken films.
+  3. **A clean-up job must know which database it works for.** A test run with a local database does not know the real
+     films, so "not in the database" would have deleted paid films. Each work folder now carries a mark.
+- **Proof:** `web/lib/delete-account.ts`, `web/tests/e2e-account.cjs`, `Worker.sweep` in `dreamclip/worker/worker.py`,
+  `web/tests/films.test.mjs`.
