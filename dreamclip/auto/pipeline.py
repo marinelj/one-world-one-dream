@@ -30,7 +30,7 @@ FX_CNY_PER_USD = 7.3                      # a little above the market rate, so e
 QWEN_MODEL = "qwen4-max"
 QWEN_IN_CNY_PER_M, QWEN_OUT_CNY_PER_M = 10.0, 30.0
 QWEN_MAX_TOKENS = 9000                    # a 5-still storyboard is about 6,000 tokens (the model's limit is 131,072)
-QWEN_CRITIC_MAX_TOKENS = 1500
+QWEN_CRITIC_MAX_TOKENS = 2500
 QWEN_THINK_BUDGET = 2000                  # only used if the model refuses thinking off
 MAX_DIRECTOR_ROUNDS = int(os.environ.get("DIRECTOR_MAX_ROUNDS", "5"))
 BANANA_MODEL = "gemini-nano-banana-3"
@@ -290,6 +290,42 @@ def parse_json(text):
         except ValueError:
             pass
         pos = a + 1
+
+
+def parse_storyboard(text, base=None):
+    """The director's reply as a storyboard. Asked for corrections, the director sometimes sends back only the part it
+    changed (seen 2026-12-22: just the list of stills, four times in a row). With base, the storyboard it was asked to
+    correct, such a part is put into it, so the correction counts instead of being thrown away."""
+    raw = re.sub(r"^```(?:json)?|```$", "", str(text or "").strip(), flags=re.M).strip()
+    d = None
+    if raw.startswith("["):
+        try:
+            d = json.JSONDecoder().raw_decode(raw)[0]
+        except ValueError:
+            pass
+    if d is None:
+        d = parse_json(text)
+    inner = [v for v in d.values() if isinstance(v, dict) and ("stills" in v or "clips" in v)] if isinstance(d, dict) else []
+    if inner and "stills" not in d and "clips" not in d:
+        d = inner[0]  # {"storyboard": {...}}
+    parts = d if isinstance(d, list) else [d] if re.match(r"(still|clip)\d", str(d.get("id") or "")) else None
+    if parts is not None:
+        parts = [x for x in parts if isinstance(x, dict)]
+        d = {kind + "s": [x for x in parts if str(x.get("id") or "").startswith(kind)] for kind in ("still", "clip")}
+    if not base:
+        return d
+    merged = dict(base)
+    for k, v in d.items():
+        if k not in ("stills", "clips"):
+            if v not in (None, "", [], {}):
+                merged[k] = v
+            continue
+        new = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+        if len(new) < len(base[k]):
+            by_id = {x.get("id"): x for x in new}
+            new = [by_id.get(old["id"], {}) for old in base[k]]
+        merged[k] = [dict(old, **x) for old, x in zip(base[k], new)]
+    return merged
 
 
 def r2(x):
@@ -689,9 +725,11 @@ def audit_storyboard(plan, dream, style=None, choices=None):
 STORYBOARD_CRITIC_SYSTEM = """[STORYBOARD_QUALITY_CRITIC]
 You are the chief storyboard quality critic for OneDream. Before any image or video money is spent, you audit a draft 5-still / 5-clip storyboard JSON against the dreamer's original dream text. Reply with one JSON object only.
 
+The dreamer's choices for this film (where it is set, how the people look, the spoken language, the film style, the light) are part of the request, just like the dream itself. A storyboard that follows them is right: never call them invented or a stereotype, and never ask to remove them. The film style changes only light, colour and medium, never plot, buildings or clothes.
+
 Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
 1. plot_and_twist: Do the 5 stills and 5 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot or dropping the emotional climax/reversal? Is the cause seen before the effect (nobody is in the picture before they arrive)?
-2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks, castles, or regional stereotypes? Are the dream's strange details kept as told, without an explanation?
+2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks or castles, or by regional stereotypes that the dreamer did not choose? Are the dream's strange details kept as told, without an explanation?
 3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
 4. pov_and_wardrobe: Clean first-person eye-level POV (ZERO disembodied hands pinned to the bottom edge unless actively gripping/pushing an object in that exact beat) and authentic everyday clothes matching the dream scene (ZERO unrequested robes/cloaks/uniforms)?
 5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; it must never cut to a place that has its own still.
@@ -699,16 +737,16 @@ Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
 7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
 8. turn_and_shots: Does "turn" name the moment that really changes the dream? Does the "before" still show the thing that will change large and clear, so that the "after" still surprises? Does every still give one new fact or feeling, at a distance that fits it (wide for a place or loneliness, close for a feeling or a threat)?
 
-Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues", and write exact surgical fixes in "rewrite_instructions".
+Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues" (at most 5, one sentence each), and write exact surgical fixes in "rewrite_instructions" (at most 150 words). The fixes must fit 5 stills, 5 clips and at most one cut inside a clip.
 
 JSON shape:
 {"pass":true,"scores":{"plot_and_twist":5,"setting_fidelity":5,"one_moment_per_still":5,"pov_and_wardrobe":5,"frame1_staging":5,"style_harmony":5,"place_and_light":5,"turn_and_shots":5},"issues":[],"rewrite_instructions":""}"""
 
 
 # ---------- step 1: director ----------
-def director_message(dream, place=None, style=None, people=None, choices=None, note=None):
-    """The director's user message: where the dreamer lives (rule 1a), the film style (9a), how the people look (9b),
-    the dreamer's other choices (9c), optional dreamer revision note, the dream, and the length."""
+def choices_head(place=None, style=None, people=None, choices=None, note=None):
+    """What the dreamer chose, for the director and for its critic: where the dreamer lives (rule 1a), the film style
+    (9a), how the people look (9b), the dreamer's other choices (9c) and the revision note."""
     head = ""
     if place and place.strip():
         head += "The dreamer lives in %s.\n" % place.strip()
@@ -722,6 +760,12 @@ def director_message(dream, place=None, style=None, people=None, choices=None, n
         head += "The dreamer's choices (rule 9c), each must be visible or audible in the film:\n%s\n" % "\n".join(lines)
     if note and str(note).strip():
         head += "Dreamer's revision note (must honour while staying true to the dream):\n%s\n" % str(note).strip()[:400]
+    return head
+
+
+def director_message(dream, place=None, style=None, people=None, choices=None, note=None):
+    """The director's user message: the dreamer's choices, the dream, and the length."""
+    head = choices_head(place, style, people, choices, note)
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
 
 
@@ -779,14 +823,14 @@ def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix,
     return content, (resp.get("usage") or {}), round(time.time() - t0, 1)
 
 
-def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, style=None, note=None):
+def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, place=None, style=None, people=None,
+                        choices=None, note=None):
     """Semantic quality check of the storyboard via Qwen4-Max before spending money on stills or video."""
     critic_plan = {k: plan.get(k) for k in ("title", "tone", "look", "world", "turn", "fixed", "coverage", "shots", "stills", "clips")}
     user_msg = "Original dream:\n<<<\n%s\n>>>\n" % dream.strip()
-    if style:
-        user_msg += "Requested visual style (lighting/palette/medium only, never costume/plot hijack): %s\n" % style_text(style)
-    if note and str(note).strip():
-        user_msg += "Dreamer's revision note: %s\n" % str(note).strip()[:400]
+    head = choices_head(place, style, people, choices, note)
+    if head:
+        user_msg += "\nWhat the dreamer chose for this film:\n" + head
     user_msg += "\nDraft storyboard JSON to audit:\n" + json.dumps(critic_plan, ensure_ascii=False)
     in_guess = (len(STORYBOARD_CRITIC_SYSTEM) + len(user_msg)) // 3
     worst = r2((in_guess * QWEN_IN_CNY_PER_M + QWEN_CRITIC_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
@@ -843,6 +887,7 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
     messages = [{"role": "system", "content": system}, {"role": "user", "content": base_user}]
     reviews = reviews_out if isinstance(reviews_out, list) else []
     best = None  # (rank_tuple, plan, issues)
+    base = None  # the storyboard the director is asked to correct
     last_err = None
 
     def save_reviews():
@@ -868,22 +913,19 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
             f.write(content)
 
         try:
-            plan = normalize(parse_json(content))
+            plan = normalize(parse_storyboard(content, base))
             plan["style"], plan["people"] = style, people
         except (PipelineError, ValueError) as e:
             last_err = str(e)
             reviews.append({"round": attempt, "pass": False, "stage": "parse_normalize", "issues": [last_err]})
             save_reviews()
             log("director: round %d/%d unusable (%s)" % (attempt, rounds, last_err))
-            if attempt < rounds:
-                messages = [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": base_user},
-                    {"role": "assistant", "content": content[:12000]},
-                    {"role": "user", "content": "Your reply failed JSON/schema validation (%s). Return ONE valid JSON object matching the exact JSON shape, with %d stills and %d clips." % (last_err, N_STILLS, N_STILLS)},
-                ]
+            # The unusable reply is not shown again: the director would only repeat it.
+            again = "\n\nYour last reply could not be used (%s). Reply with ONE complete JSON object in the exact JSON shape, with %d stills and %d clips, not only the part you change." % (last_err, N_STILLS, N_STILLS)
+            messages = messages[:-1] + [dict(messages[-1], content=messages[-1]["content"].split("\n\nYour last reply could not be used (")[0] + again)]
             continue
 
+        base = plan
         det_issues = audit_storyboard(plan, dream, style=style, choices=choices)
         if det_issues:
             last_err = "; ".join(det_issues)
@@ -904,7 +946,8 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
                 ]
             continue
 
-        crit = critique_storyboard(dream, plan, qwen_url, headers, ledger, later, attempt, log=log, style=style, note=note)
+        crit = critique_storyboard(dream, plan, qwen_url, headers, ledger, later, attempt, log=log, place=place, style=style,
+                                   people=people, choices=choices, note=note)
         rev_entry = dict(crit, round=attempt, stage="critic")
         reviews.append(rev_entry)
         save_reviews()

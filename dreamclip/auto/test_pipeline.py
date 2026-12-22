@@ -813,6 +813,39 @@ class Run(unittest.TestCase):
         rev_file = os.path.join(self.root, "rev4", "director-review.json")
         self.assertTrue(os.path.isfile(rev_file))
 
+    def test_a_reply_with_only_the_changed_stills_is_put_into_the_storyboard(self):
+        reject = {"pass": False, "scores": {"setting_fidelity": 2}, "issues": ["wrong park"], "rewrite_instructions": "fix the park"}
+        # the director corrects the storyboard as it was sent to it, with its ids
+        stills = [dict(s, prompt=s["prompt"] + " A park with one old bench.") for s in pipeline.normalize(GOOD_PLAN)["stills"]]
+        for reply in (json.dumps(stills), json.dumps(stills[1]), json.dumps({"storyboard": {"stills": stills}})):
+            Fake.log.clear()
+            Fake.qwen_replies, Fake.critic_replies = [GOOD_PLAN, reply], [reject]
+            plan = pipeline.run_director("I run home.", tempfile.mkdtemp(), pipeline.Ledger({}, 99), log=quiet)
+            self.assertIn("one old bench", plan["stills"][1]["prompt"])
+            self.assertEqual([c["duration"] for c in plan["clips"]], [c["duration"] for c in pipeline.normalize(GOOD_PLAN)["clips"]])
+            self.assertEqual(plan["turn"], pipeline.normalize(GOOD_PLAN)["turn"])
+            self.assertEqual(sum(1 for k, _ in Fake.log if k == "qwen"), 2)
+
+    def test_an_unusable_reply_is_not_shown_again(self):
+        Fake.log.clear()
+        Fake.qwen_replies, Fake.critic_replies = ["sorry, no", "still no", GOOD_PLAN], []
+        pipeline.run_director("I run home.", tempfile.mkdtemp(), pipeline.Ledger({}, 99), log=quiet)
+        last = [b for k, b in Fake.log if k == "qwen"][-1]["messages"]
+        self.assertEqual([m["role"] for m in last], ["system", "user"])
+        self.assertNotIn("still no", last[-1]["content"])
+        self.assertEqual(last[-1]["content"].count("Your last reply could not be used"), 1)
+
+    def test_the_critic_knows_what_the_dreamer_chose(self):
+        Fake.log.clear()
+        Fake.qwen_replies, Fake.critic_replies = [], []
+        pipeline.run_director("I run home.", tempfile.mkdtemp(), pipeline.Ledger({}, 99), log=quiet, people="east_asia",
+                              choices={"place": "southeast_asia", "voice": "zh"})
+        director, critic = ([b for k, b in Fake.log if k == kind][0]["messages"][-1]["content"] for kind in ("qwen", "qwen-critic"))
+        head = pipeline.choices_head(people="east_asia", choices={"place": "southeast_asia", "voice": "zh"})
+        self.assertIn("Chinese", head)
+        self.assertIn(head, director)
+        self.assertIn(head, critic)
+
     def test_director_stops_after_5_failed_rounds_before_spending_on_stills_or_clips(self):
         bad = json.loads(json.dumps(GOOD_PLAN))
         bad["stills"][0]["prompt"] += " Floating candles and grey hoodie sleeves at the lower edge of the frame."

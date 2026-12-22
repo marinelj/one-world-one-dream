@@ -44,5 +44,6 @@ dream's own words win.
 3. **Picture check** (Gemini): is it really the same room as in the earlier picture, and is the light the one we asked for?
 4. **The dreamer**, who sees the 5 pictures before the video is made.
 
-Not proven yet: these rules are tested with stand-ins for the AI models, without a paid call. A first real film will show
-which of them the models follow well.
+What we know so far: in the first real try (22 December 2026) the director followed the rules in its first storyboard. It had
+one turning point, the same room before and after, and cold light for the empty house. Not proven yet: how well the pictures
+and the video follow them.

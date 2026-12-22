@@ -430,3 +430,20 @@ Vercel, GitHub.
 - **Proof:** `docs/FILM-CRAFT.md`, `DIRECTOR_SYSTEM`, `audit_storyboard`, `still_reference` and `clip_header` in
   `dreamclip/auto/pipeline.py`, 52 tests in `dreamclip/auto/test_pipeline.py`. No paid call was made, so what the real models
   do with it is still open.
+
+#### 2026-12-22: The first real storyboard with the new rules was good, and our own checker threw it away
+- **What happened:** the first paid try with the ten film rules stopped before any picture (0.79 CNY of plan credits, no real
+  money). The director's first storyboard passed every free check. The critic then called the dreamer's own choices
+  "invented", and the director answered four times with only the list of pictures, which the code could not use.
+- **Lesson:**
+  1. **A checker must know everything the maker was told.** The critic got the dream and the style, but not the place, the
+     faces and the language that the dreamer had chosen, so it asked to remove them. Both now get the same text
+     (`choices_head`).
+  2. **Half an answer is still an answer.** A model that is asked to correct something often sends only the changed part.
+     `parse_storyboard` puts that part into the storyboard it belongs to.
+  3. **Never show a model its own broken answer.** It copied it word for word, three more times. The next request now goes
+     back to the last good storyboard.
+  4. **Fake answers only test what we expect.** All 52 tests passed, because no fake director had ever sent half an answer.
+- **Proof:** `test_a_reply_with_only_the_changed_stills_is_put_into_the_storyboard`, `test_an_unusable_reply_is_not_shown_again`
+  and `test_the_critic_knows_what_the_dreamer_chose`. The real answers from that run, played back for free, now give a storyboard
+  that passes the free checks.
