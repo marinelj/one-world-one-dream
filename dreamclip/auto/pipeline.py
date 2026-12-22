@@ -613,6 +613,9 @@ _HIJACK_PATTERNS = (
 )
 
 
+_NOT_VISIBLE = re.compile(r"\b(?:aloud|voices?|wonder\w*|reali[sz]\w*|remember\w*|think\w*|thought\w*|feel\w*|dread|relief)\b", re.I)
+
+
 def audit_storyboard(plan, dream, style=None, choices=None):
     """Deterministic ($0) quality gate on a normalized storyboard plan. Returns a list of concrete defects (empty = pass)."""
     issues = []
@@ -683,8 +686,11 @@ def audit_storyboard(plan, dream, style=None, choices=None):
             if is_english_dream or item.isascii():
                 words = [w for w in re.findall(r"[a-z]{4,}", item.lower()) if w not in _STOPWORDS]
                 if words and (is_english_dream or any(w in " ".join(s.get("prompt", "").lower() for s in stills) for w in words)):
-                    sp_low = still_by_id[sid]["prompt"].lower()
-                    if not any(w in sp_low or w[:4] in sp_low for w in words):
+                    # A thought or a voice can't be seen, and what comes after a cut inside the clip is not in the still.
+                    after_cut = " ".join(CUT.split(c.get("prompt", ""), 1)[1] for c in clips
+                                         if c.get("first_still") == sid and CUT.search(c.get("prompt", "")))
+                    sp_low = (still_by_id[sid]["prompt"] + " " + after_cut).lower()
+                    if not _NOT_VISIBLE.search(item) and not any(w in sp_low or w[:4] in sp_low for w in words):
                         issues.append("S2: coverage assigns %r to %s, but %s prompt never mentions it (%s)." % (item, sid, sid, "/".join(words[:3])))
         if len(cov) >= len(stills) and len(used_stills) < len(stills):
             missing = sorted(set(still_by_id) - used_stills)

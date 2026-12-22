@@ -725,6 +725,12 @@ class Run(unittest.TestCase):
         ]
         iss_s2 = pipeline.audit_storyboard(bad_s2, beach_dream)
         self.assertTrue(any("S2: coverage assigns 'beachfront mansion living room' to still1" in x for x in iss_s2), iss_s2)
+        # a thought can't be seen, and what a clip cuts to is not in its still
+        bad_s2["coverage"][0]["item"] = "wondering aloud whether it happened"
+        bad_s2["coverage"][2]["item"] = "an elephant fountain"
+        bad_s2["clips"][1]["prompt"] = "0-2 s: walking. At 2 s, hard cut to: an elephant fountain, 2-4 s: it drips."
+        self.assertNotIn("S2: coverage assigns 'wondering", " ".join(pipeline.audit_storyboard(bad_s2, beach_dream)))
+        self.assertNotIn("elephant", " ".join(x for x in pipeline.audit_storyboard(bad_s2, beach_dream) if x.startswith("S2: coverage assigns")))
         self.assertTrue(any("S2: coverage leaves still5" in x for x in iss_s2), iss_s2)
 
         # S3: exact failure modes from the failed beach-party video (zombie hands, wires, cloaks, floating candles, shacks)
