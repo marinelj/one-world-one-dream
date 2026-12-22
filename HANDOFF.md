@@ -156,43 +156,42 @@ Only Claude can republish these. Don't edit them; change the code in git instead
 Kong / Singapore); a domain (works better in China than `*.vercel.app` / `*.workers.dev`); minimum age (14 suggested
 under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed.
 
-## 7. Where things stand (2026-12-16, 05:00 UTC)
+## 7. Where things stand (2026-12-22, 06:06 UTC)
+
+> **Key snapshot:** Main site is live on **Cloudflare Workers** (`https://onedream.topsecret-jia.workers.dev`, auto-deploys on merge to `main`, latest `8eefb45` PR #38). All 8 Supabase migrations (including `20261217180000_film_review_gate.sql`) are applied on Tokyo (`xhjqnqfkjwlcbcmoyrjq.supabase.co`). `film_settings.films_open = true` (owner explicitly removed auto-close timer). All 5 user-specified film style labels are verbatim: `梦境自动判断`, `harry potter`, `injection`, `宫崎骏`, `塞尔达`.
+
+### Key Metrics & Deliverables (2026-12-16 to 2026-12-22)
+
+| Metric / Deliverable | Value / Result | Proof / Reference |
+|---|---|---|
+| PRs merged to `main` (this cycle) | **12 PRs** (`#27`–`#38`, latest `8eefb45`), all green on Cloudflare Workers Builds | `git log --oneline -n 12` |
+| Online dream-to-video pipeline | **3-Gate Quality Architecture** live (Gate 1: `STORYBOARD_STANDARDS` S1–S6 + 5-round Qwen4-Max audit/critic; Gate 2: `gemini-3.5-flash-lite` visual critic + selective per-still redraw; Gate 3: 2-step website review/confirm/2 free redraws before HappyWan 6 CNY) | `dreamclip/auto/pipeline.py`, `supabase/migrations/20261217180000_film_review_gate.sql`, `dreamclip/worker/worker.py`, `web/lib/site-bridge.ts`, `js/app.js` |
+| End-to-end tests passed | **41** Python pipeline tests + **11** JS unit tests + **39** Docker local Supabase DB tests + Playwright `e2e-films.cjs` (`PASS films e2e`, `ERRORS none`) + `tsc --noEmit` + `next build` | `dreamclip/auto/test_pipeline.py`, `web/tests/films.test.mjs`, `web/tests/e2e-films.cjs` |
+| Real film validation (`beach-party-v2`) | **`7.70 CNY` total** (Phase 1: `1.70 CNY` = 2-round director/critic `0.39` + 3 Nano Banana 3 2K stills `1.30` + Gate 2 `gemini-3.5-flash-lite` 5/5/5 check `0.01`; Phase 2: 20.06 s HappyWan 480P w/ Chinese audio `6.00`) | Film ID `336d4af3-12b3-45d4-8d22-ca521c9f102b` (synced live in `dream_films` & `cost_ledger`), Mac Studio `dreamclip/auto/out/beach-party-v2/` |
+| Prior film runs (baseline) | `bus-virus` `7.81 CNY` -> `bus-virus-v3` `7.46 CNY` -> `beach-party v1` `7.63 CNY` (retired root causes) -> `beach-party-v2` **`7.70 CNY`** | `docs/LEARNING-LOG.md` |
+| UI polish completed | Removed all visible `Sunny/Dusk/Uncanny/Eerie` tone UI (PR #31), added live 1s elapsed timer `#filmTimer` (PR #32), fixed consent box visibility/highlight (PR #28), fixed `user_id` column in stills API (PR #29), open posted dream directly (PR #30), exact 5 styles (PR #34), retired `recurring` (PR #35), Gate 3 review card & Me-tab `Your dream films` shortcut (PR #36) | `ANTIGRAVITY.md` log |
+| Reliability fixes | `curl --keepalive-time 20` + SSE streaming fallback for `curl 52` (PR #33); Gate 2 vision model upgraded to `gemini-3.5-flash-lite` with 404 fallback (PR #37); S4 forbids mid-clip `"Hard cut to"` inside a single 6–7 s I2V clip (PR #38) | `dreamclip/auto/pipeline.py` |
 
 | Work | State | Waiting for |
 |---|---|---|
-| Live site (globe, sign-up, dreams, same dream, places, flags, film card, `/buy` test mode) | Live on Vercel | Nothing |
-| Quiet Discover filters, Google / Apple buttons, Cloudflare build files | On `main` with this handoff; deploys on Vercel by itself | Check the live site once (next step 1) |
-| Move to Cloudflare | Code and script ready (`setup_cloudflare.py`) | **The user**: OWNER-STEPS 45-47, then 48 from the Air, 49 test, 50 switch (their yes), 51 delete Vercel a week later |
+| Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live & verified (`HTTP 200`, `Workers Builds: completed/success`) | Optional final DNS/Site URL switch (`setup_cloudflare.py --make-main`, step 50) & delete Vercel a week later |
+| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | Optional 1-clip redo of `clip2` (`1.80 CNY`) under PR #38 S4 rule; otherwise ready for real users (note: `worker.py` runs manually on Mac Studio unless kept running as a daemon) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
 | Apple sign-in | Built, hidden | The user's later yes (99 USD a year), steps 26-33 |
-| Stripe real payments | Test mode done | **The user**: steps 42 (business) and 43 (yes), after Cloudflare |
-| Dream films | Built, tested with fakes only; all SQL applied | **The user**: steps 1-3 (keys), 6 (worker.env to the Mac Studio), 15-17; first real film = their yes (~7.7 CNY) |
-| Email for friends (Resend) and a domain | Not started | **The user**: steps 10-14 |
-| Painted restyle steps 3-4 (Wayfarer + Pip in 6 poses; painted filter for the walk pages) | Not started | The user's go |
+| Stripe real payments | Test mode done on Cloudflare | **The user**: steps 42 (business) and 43 (yes) |
+| Email for friends (Resend) and a custom domain | Not started | **The user**: steps 10-14 |
+| Painted restyle steps 3-4 (Wayfarer + Pip in 6 poses; painted filter for walk pages) | Not started (`pip.png` v2 already live) | The user's go |
 | Similar dream with embeddings (phase 2) | Not started | A key and the user's yes for the seed run |
 | T1 textures, T3 people, T6 nightly dream objects | Not started | [Blocked on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#137-blocked-on-x-vs-hit-a-wall--hit-a-snag) the fal key |
 
 ## 8. Next steps, in order
 
-1. **Check the deploy of this handoff merge:** open https://onedream-delta.vercel.app, `/login`, `/buy` and `/setup`;
-   the Discover tab should show one small "Filters" line. If anything broke, promote the previous Vercel deploy and tell
-   the user.
-2. **Cloudflare (part K):** help the user with steps 45-47. Then they run `python3 setup_cloudflare.py --check` and
-   `python3 setup_cloudflare.py` on the Air; the script will
-   [handle the heavy lifting](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#160-handle-the-heavy-lifting).
-   [Walk through the end-to-end flow](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2110-walk-through-the-end-to-end-flow)
-   on the Workers site (sign in, globe, a dream, `/buy` with card 4242), then
-   [switch over to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2103-switch-over-to) it
-   (`--make-main`) only after the user's yes.
-3. **Google sign-in** (part H) and **email** (part E) before inviting friends.
-4. **Dream films:** keys (part A), `worker.env` on the Mac Studio (step 6), then part F. Watch
-   `~/Library/Logs/onedream-film-worker.log` and the `cost_ledger` table during the first real film; report the cost.
-5. **Going live with Stripe** (steps 42-43), then
-   [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project)
-   with about 10 friends. Before the pilot: a delete-my-account button and a privacy policy draft (dream text goes to
-   Alibaba Cloud and Google when a film is made).
-6. **When the user says go:** restyle steps 3-4; phase 2 embeddings; T1 / T6 once the fal key is saved (cost notice
-   first, e.g. ~$3 for T1).
+1. **Optional `clip2` polish on `beach-party-v2` (only if owner says `yes`, `1.80 CNY`):** re-run `clip2` (6 s HappyWan 480P) as one continuous shot inside `still2` (trashed living room + furious dad) under PR #38's S4 rule.
+2. **Finish Cloudflare cutover (OWNER-STEPS 50–51):** test login/dream/film/`/buy` on `https://onedream.topsecret-jia.workers.dev`, then run `setup_cloudflare.py --make-main` (switch Supabase `Site URL` from Vercel to Cloudflare) and delete Vercel a week later. Remove temporary key copies in `~/.config/onedream/` on any scratch VM once done.
+3. **Keep Mac Studio film worker ready:** verify `~/.config/onedream/dashscope-key` uses a standard pay-as-you-go `sk-...` key before running `dreamclip/worker/worker.py --live --daily-cap-cny 40` continuously (default `--max-cny` is now `9.5` for 5-round director + Gate 2 redraw headroom).
+4. **Google sign-in** (part H) and **email** (part E) + **privacy policy / delete-my-account button** before inviting friends.
+5. **Going live with Stripe** (steps 42–43), then [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project) with about 10 friends.
+6. **When the user says go:** restyle steps 3–4; phase 2 embeddings; T1 / T6 once the fal key is saved (cost notice first, e.g. ~$3 for T1).
 
 ## 9. How to report back
 
