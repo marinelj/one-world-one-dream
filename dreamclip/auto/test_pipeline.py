@@ -13,27 +13,55 @@ GOOD_PLAN = {
     "dream_language": "Spanish",
     "tone": "eerie",
     "look": "photoreal",
-    "world": "a dark pine forest at night, wet slate rooftops, quiet bedroom at dawn",
+    "world": "a dark pine forest beside a small town with wet slate rooftops, and a quiet bedroom",
     "sound": "wind through pine needles and rapid breathing",
+    "turn": {"what": "the pursuer is gone and the forest lies empty", "before": "still1", "after": "still4"},
+    "fixed": [
+        {"name": "the pursuer", "look": "tall thin figure in a long grey raincoat, the face only a pale blur"},
+        {"name": "the split pine", "look": "one old pine with a trunk split by lightning, black inside, taller than the others"},
+    ],
     "coverage": [
         {"item": "faceless pursuer in dark pine forest", "still": "still1"},
-        {"item": "flying above wet town rooftops", "still": "still2"},
-        {"item": "waking in quiet bedroom at dawn", "still": "still3"},
+        {"item": "lifting off the forest floor", "still": "still2"},
+        {"item": "flying above wet town rooftops", "still": "still3"},
+        {"item": "empty pine forest", "still": "still4"},
+        {"item": "waking in quiet bedroom at dawn", "still": "still5"},
     ],
     "shots": [
-        {"start": 0, "end": 7, "from_dream": "Alguien sin cara me perseguía por un bosque.", "picture": "dark pine forest chase", "camera": "over shoulder POV", "sound": "wind", "transition": "opening"},
-        {"start": 7, "end": 13, "from_dream": "Luego, descubrí que podía volar.", "picture": "rising over town roofs", "camera": "gliding POV", "sound": "rushing air", "transition": "match cut"},
-        {"start": 13, "end": 20, "from_dream": "Me desperté.", "picture": "quiet bedroom ceiling at dawn", "camera": "steady POV", "sound": "quiet room", "transition": "cut"},
+        {"start": 0, "end": 4, "from_dream": "Alguien sin cara me perseguía por un bosque.", "picture": "dark pine forest chase", "camera": "over shoulder POV", "sound": "wind", "transition": "opening"},
+        {"start": 4, "end": 8, "from_dream": "Luego, descubrí que podía volar.", "picture": "lifting off the ground", "camera": "rising POV", "sound": "rushing air", "transition": "match cut"},
+        {"start": 8, "end": 12, "from_dream": "Luego, descubrí que podía volar.", "picture": "rising over town roofs", "camera": "gliding POV", "sound": "rushing air", "transition": "cut"},
+        {"start": 12, "end": 16, "from_dream": "Luego, descubrí que podía volar.", "picture": "the forest, empty now", "camera": "slow POV", "sound": "silence", "transition": "cut"},
+        {"start": 16, "end": 20, "from_dream": "Me desperté.", "picture": "quiet bedroom ceiling at dawn", "camera": "steady POV", "sound": "quiet room", "transition": "cut"},
     ],
     "stills": [
-        {"id": "a", "prompt": "First-person over-the-shoulder POV in a dark pine forest at night, blurred faceless pursuer silhouette among pine trunks behind, moonlight fog, photoreal, no hands in frame, no text, no logos."},
-        {"id": "b", "prompt": "First-person eye-level POV gliding high above wet town rooftops at night, pine forest edge below and distant streetlamps, photoreal, no hands or body parts in frame, no text, no logos."},
-        {"id": "c", "prompt": "First-person eye-level POV lying in a quiet everyday bedroom at pale blue dawn light, rumpled white cotton sheet edge and window curtain, photoreal, no floating hands, no text, no logos."},
+        {"id": "a", "job": "someone without a face is close behind", "place": "Dark pine forest", "same_place_as": None, "size": "medium",
+         "light": "cold blue moonlight through fog, deep black shadows, threat", "shows": ["the pursuer", "The split pine"],
+         "prompt": "First-person over-the-shoulder POV in a dark pine forest at night, blurred faceless pursuer silhouette among pine trunks behind, moonlight fog, photoreal, no hands in frame, no text, no logos."},
+        {"id": "b", "job": "the ground lets go", "place": "edge of the forest", "same_place_as": None, "size": "close",
+         "light": "cold blue moonlight through fog, deep black shadows, threat", "shows": [],
+         "prompt": "First-person eye-level POV lifting off the forest floor, pine needles and roots falling away below, photoreal, no hands or body parts in frame, no text, no logos."},
+        {"id": "c", "job": "flying is easy and wide", "place": "above the town", "same_place_as": None, "size": "wide",
+         "light": "silver moonlight on wet slate, a few warm street lamps far below, relief", "shows": [],
+         "prompt": "First-person eye-level POV gliding high above wet town rooftops at night, pine forest edge below and distant streetlamps, photoreal, no hands or body parts in frame, no text, no logos."},
+        {"id": "d", "job": "nobody was ever there", "place": "dark pine forest", "same_place_as": None, "size": "wide",
+         "light": "flat pale grey light before dawn, no shadows, too still", "shows": ["the split pine"],
+         "prompt": "First-person eye-level POV of the same pine forest clearing, empty and still, no person anywhere, pale mist on the ground, photoreal, no hands in frame, no text, no logos."},
+        {"id": "e", "job": "it was a dream", "place": "bedroom", "same_place_as": None, "size": "close",
+         "light": "soft pale blue dawn light from one window, calm", "shows": [],
+         "prompt": "First-person eye-level POV lying in a quiet everyday bedroom at pale blue dawn light, rumpled white cotton sheet edge and window curtain, photoreal, no floating hands, no text, no logos."},
     ],
     "clips": [
-        {"id": "1", "first_still": "a", "last_still": "b", "duration": 8, "covers_shots": [1], "prompt": "0-4 s: sprinting through dark pine trees looking back over shoulder, 4-6 s: lifting off the forest floor toward the town roofs."},
-        {"id": "2", "first_still": "b", "last_still": None, "duration": 8, "covers_shots": [2], "prompt": "0-4 s: soaring smoothly above wet slate rooftops in cool night wind, 4-7 s: banking gently toward a lit bedroom window."},
-        {"id": "3", "first_still": "c", "last_still": "b", "duration": 8, "covers_shots": [3], "prompt": "0-4 s: blinking awake in the quiet dawn bedroom as curtains stir, 4-7 s: breathing slows in calm morning stillness."},
+        {"id": "1", "first_still": "a", "last_still": "b", "duration": 5, "covers_shots": [1], "sound": "running steps on needles, fast breath",
+         "prompt": "0-2 s: sprinting through dark pine trees looking back over shoulder, 2-4 s: the view turns ahead and starts to rise."},
+        {"id": "2", "first_still": "b", "last_still": None, "duration": 5, "covers_shots": [2], "sound": "a deep rush of air",
+         "prompt": "0-2 s: roots and needles fall away below, 2-4 s: rising past the pine tops."},
+        {"id": "3", "first_still": "c", "last_still": None, "duration": 4, "covers_shots": [3], "sound": "cool wind",
+         "prompt": "0-2 s: soaring smoothly above wet slate rooftops, 2-4 s: banking gently back toward the forest."},
+        {"id": "4", "first_still": "d", "last_still": None, "duration": 5, "covers_shots": [4], "sound": "near silence, one drop of water",
+         "prompt": "0-4 s: moving slowly into the empty clearing, nothing moves but the mist."},
+        {"id": "5", "first_still": "e", "last_still": "b", "duration": 4, "covers_shots": [5], "sound": "a quiet room, a curtain stirs",
+         "prompt": "0-2 s: blinking awake in the quiet dawn bedroom as curtains stir, 2-4 s: breathing slows in calm morning stillness."},
     ],
 }
 
@@ -46,19 +74,22 @@ DEFAULT_CRITIC_PASS = {
         "pov_and_wardrobe": 5,
         "frame1_staging": 5,
         "style_harmony": 5,
+        "place_and_light": 5,
+        "turn_and_shots": 5,
     },
     "issues": [],
     "rewrite_instructions": "",
 }
 
-DEFAULT_VISION_PASS = {
-    "pass": True,
-    "stills": [
-        {"id": "still1", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
-        {"id": "still2", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
-        {"id": "still3", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
-    ],
-}
+
+def vision_reply(**bad):
+    """Gate 2's answer: every still is fine, except the ones given as still4={"score": 2, ...}."""
+    stills = [dict({"id": "still%d" % i, "pass": True, "score": 5, "same_place": True if i == 4 else None, "issues": [], "prompt_fix": ""},
+                   **bad.get("still%d" % i, {})) for i in range(1, 6)]
+    return {"pass": not bad, "stills": stills}
+
+
+DEFAULT_VISION_PASS = vision_reply()
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -182,16 +213,16 @@ def quiet(*a):
 class Normalize(unittest.TestCase):
     def test_repairs_durations_ids_and_last_frames(self):
         p = pipeline.normalize(json.loads(json.dumps(GOOD_PLAN)))
-        self.assertEqual([c["duration"] for c in p["clips"]], [6, 7, 7])
+        self.assertEqual([c["duration"] for c in p["clips"]], [4, 4, 4, 4, 4])
         self.assertEqual(sum(c["duration"] for c in p["clips"]), 20)
-        self.assertEqual([s["id"] for s in p["stills"]], ["still1", "still2", "still3"])
+        self.assertEqual([s["id"] for s in p["stills"]], ["still1", "still2", "still3", "still4", "still5"])
         self.assertEqual(p["clips"][0]["last_still"], "still2")
         self.assertIsNone(p["clips"][1]["last_still"])
-        self.assertIsNone(p["clips"][2]["last_still"])  # the last clip never gets a last frame
+        self.assertIsNone(p["clips"][4]["last_still"])  # the last clip never gets a last frame
         self.assertTrue(p["clips"][0]["prompt"].startswith("The video starts on this exact frame"))
 
     def test_rejects_missing_stills(self):
-        bad = dict(GOOD_PLAN, stills=GOOD_PLAN["stills"][:2])
+        bad = dict(GOOD_PLAN, stills=GOOD_PLAN["stills"][:4])
         with self.assertRaises(pipeline.PipelineError):
             pipeline.normalize(bad)
 
@@ -282,12 +313,12 @@ class Run(unittest.TestCase):
         return [k for k, _ in Fake.log]
 
     def test_full_run_then_rerun_pays_nothing_twice(self):
-        st = pipeline.run(DREAM, "t", self.root, 7.8, log=quiet)
+        st = pipeline.run(DREAM, "t", self.root, 9.5, log=quiet)
         self.assertEqual(self.kinds().count("qwen"), 1)
         self.assertEqual(self.kinds().count("qwen-critic"), 1)
-        self.assertEqual(self.kinds().count("banana"), 3)
+        self.assertEqual(self.kinds().count("banana"), 5)
         self.assertEqual(self.kinds().count("vision-critic"), 1)
-        self.assertEqual(self.kinds().count("clip"), 3)
+        self.assertEqual(self.kinds().count("clip"), 5)
         q = [b for k, b in Fake.log if k == "qwen"][0]
         self.assertEqual(q["model"], "qwen4-max")
         self.assertIs(q["enable_thinking"], False)
@@ -296,31 +327,31 @@ class Run(unittest.TestCase):
         self.assertEqual(bananas[1]["input"][1]["type"], "image")  # still 2: still 1 as style reference
         clips = [b for k, b in Fake.log if k == "clip"]
         self.assertEqual([[m["type"] for m in c["input"]["media"]] for c in clips],
-                         [["first_frame", "last_frame"], ["first_frame"], ["first_frame"]])
+                         [["first_frame", "last_frame"]] + [["first_frame"]] * 4)
         self.assertEqual(sum(c["parameters"]["duration"] for c in clips), 20)
         self.assertTrue(all(c["parameters"]["resolution"] == "480P" and c["model"] == "happywan" for c in clips))
         self.assertIn("Look: photoreal", clips[0]["input"]["prompt"])
-        self.assertAlmostEqual(st["total_cny"], 0.02 + 0.07 + 3 * 0.48 + 6.0, delta=0.15)
-        self.assertLessEqual(st["total_cny"], 7.8)
+        self.assertAlmostEqual(st["total_cny"], 0.02 + 0.07 + 5 * 0.48 + 6.0, delta=0.15)
+        self.assertLessEqual(st["total_cny"], 9.5)
         if Fake.clip_file:
             self.assertTrue(st.get("film") and os.path.isfile(st["film"]))
         n = len(Fake.log)
-        pipeline.run(DREAM, "t", self.root, 7.8, log=quiet)
+        pipeline.run(DREAM, "t", self.root, 9.5, log=quiet)
         self.assertEqual([k for k, _ in Fake.log[n:]], [])  # second run: no paid call at all
 
     def test_cap_too_low_stops_before_any_call(self):
         with self.assertRaises(pipeline.CapError):
-            pipeline.run(DREAM, "low", self.root, 7.0, log=quiet)
+            pipeline.run(DREAM, "low", self.root, 8.0, log=quiet)
         self.assertEqual(Fake.log, [])
 
     def test_json_mode_refused_falls_back(self):
         Fake.qwen_reject_json_mode = True
-        pipeline.run(DREAM, "fb", self.root, 7.8, log=quiet, steps=("director",))
+        pipeline.run(DREAM, "fb", self.root, 9.5, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen-400", "qwen", "qwen-critic"])
         self.assertNotIn("response_format", Fake.log[1][1])
 
     def test_director_gets_place_and_rules(self):
-        pipeline.run(DREAM, "place", self.root, 7.8, log=quiet, steps=("director",), place="Havana, Cuba")
+        pipeline.run(DREAM, "place", self.root, 9.5, log=quiet, steps=("director",), place="Havana, Cuba")
         q = [b for k, b in Fake.log if k == "qwen"][0]
         system, user = q["messages"][0]["content"], q["messages"][1]["content"]
         self.assertTrue(user.startswith("The dreamer lives in Havana, Cuba.\nDream:"))
@@ -332,20 +363,20 @@ class Run(unittest.TestCase):
     def test_failed_clip_is_made_again_only_when_asked(self):
         Fake.fail_tasks = {"t2"}
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run(DREAM, "retry", self.root, 7.8, log=quiet)
-        self.assertEqual(self.kinds().count("clip"), 3)
+            pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet)
+        self.assertEqual(self.kinds().count("clip"), 5)
         n = len(Fake.log)
         with self.assertRaises(pipeline.PipelineError):    # a plain re-run never makes a clip again
-            pipeline.run(DREAM, "retry", self.root, 7.8, log=quiet)
+            pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet)
         self.assertEqual([k for k, _ in Fake.log[n:]], [])
-        st = pipeline.run(DREAM, "retry", self.root, 7.8, log=quiet, retry_failed=True)
+        st = pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet, retry_failed=True)
         self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])  # only the failed clip, once
-        self.assertEqual(sorted(r["status"] for r in st["clip_results"].values()), ["SUCCEEDED"] * 3)
+        self.assertEqual(sorted(r["status"] for r in st["clip_results"].values()), ["SUCCEEDED"] * 5)
         self.assertEqual(len(st["clip_failures"]), 1)
-        self.assertLessEqual(st["total_cny"], 7.8)
+        self.assertLessEqual(st["total_cny"], 9.5)
 
     def test_director_gets_style_and_people(self):
-        st = pipeline.run(DREAM, "opts", self.root, 7.8, log=quiet, steps=("director",), place="Havana, Cuba",
+        st = pipeline.run(DREAM, "opts", self.root, 9.5, log=quiet, steps=("director",), place="Havana, Cuba",
                           style="painted_fantasy", people="east_asia")
         q = [b for k, b in Fake.log if k == "qwen"][0]
         system, user = q["messages"][0]["content"], q["messages"][1]["content"]
@@ -363,9 +394,9 @@ class Run(unittest.TestCase):
             self.assertTrue(msg.startswith("Dream:"), msg)
 
     def test_style_reaches_every_still_and_clip(self):
-        pipeline.run(DREAM, "magic", self.root, 7.8, log=quiet, style="candlelit_magic", people="mixed")
+        pipeline.run(DREAM, "magic", self.root, 9.5, log=quiet, style="candlelit_magic", people="mixed")
         stills = [b["input"][0]["text"] for k, b in Fake.log if k == "banana"]
-        self.assertEqual(len(stills), 3)
+        self.assertEqual(len(stills), 5)
         self.assertTrue(all("Art style of the whole picture: Warm atmospheric fantasy cinema look:" in t for t in stills))
         self.assertTrue(all("NEVER put people into wizard robes or cloaks" in t for t in stills))
         clips = [b["input"]["prompt"] for k, b in Fake.log if k == "clip"]
@@ -374,15 +405,15 @@ class Run(unittest.TestCase):
     def test_unknown_option_is_refused_before_any_call(self):
         for kw in ({"style": "a_famous_game"}, {"people": "martians"}):
             with self.assertRaises(pipeline.PipelineError):
-                pipeline.run(DREAM, "bad", self.root, 7.8, log=quiet, **kw)
+                pipeline.run(DREAM, "bad", self.root, 9.5, log=quiet, **kw)
         self.assertEqual(Fake.log, [])
 
     def test_a_film_keeps_its_choices(self):
-        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="watercolor_anime")
+        pipeline.run(DREAM, "keep", self.root, 9.5, log=quiet, steps=("director",), style="watercolor_anime")
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("stills",), style="mind_bending")
+            pipeline.run(DREAM, "keep", self.root, 9.5, log=quiet, steps=("stills",), style="mind_bending")
         n = len(Fake.log)
-        pipeline.run(DREAM, "keep", self.root, 7.8, log=quiet, steps=("director",), style="watercolor_anime")
+        pipeline.run(DREAM, "keep", self.root, 9.5, log=quiet, steps=("director",), style="watercolor_anime")
         self.assertEqual(Fake.log[n:], [])  # same choices: continues, nothing paid twice
 
     # The dreamer's other choices (rule 9c). Director receives all of them as context, while stills/clips only
@@ -397,17 +428,17 @@ class Run(unittest.TestCase):
         return q, stills, clips
 
     def test_every_choice_reaches_the_director_without_polluting_stills_or_clips(self):
-        pipeline.run(DREAM, "base", self.root, 7.8, log=quiet)
+        pipeline.run(DREAM, "base", self.root, 9.5, log=quiet)
         base_q, base_stills, base_clips = self.bodies()
         for key, cid in self.PICKS.items():
             Fake.log.clear()
-            st = pipeline.run(DREAM, "c-" + key, self.root, 7.8, log=quiet, choices={key: cid})
+            st = pipeline.run(DREAM, "c-" + key, self.root, 9.5, log=quiet, choices={key: cid})
             q, stills, clips = self.bodies()
             director = pipeline.choice_text(key, cid)
             still = pipeline.choice_text(key, cid, still=True)
             self.assertIn(director, q, key + ": the director is told")
             self.assertNotIn(director, base_q)
-            self.assertEqual(len(stills), 3)
+            self.assertEqual(len(stills), 5)
             for i, t in enumerate(stills):
                 if still:
                     self.assertIn(still, t, "%s: still %d" % (key, i + 1))
@@ -423,21 +454,21 @@ class Run(unittest.TestCase):
             self.assertEqual(st["plan"]["choices"], {key: cid})
 
     def test_tone_replaces_the_directors_tone(self):
-        st = pipeline.run(DREAM, "tone", self.root, 7.8, log=quiet, choices={"tone": "sunny"})  # the fake director says eerie
+        st = pipeline.run(DREAM, "tone", self.root, 9.5, log=quiet, choices={"tone": "sunny"})  # the fake director says eerie
         self.assertEqual(st["plan"]["tone"], "sunny")
         _, _, clips = self.bodies()
         self.assertTrue(all("Mood (sunny): Bright and warm" in c["input"]["prompt"] for c in clips))
 
     def test_recurring_is_retired_and_last_clip_never_loops(self):
-        st = pipeline.run(DREAM, "noloop", self.root, 7.8, log=quiet, choices={"recurring": "recurring"})
+        st = pipeline.run(DREAM, "noloop", self.root, 9.5, log=quiet, choices={"recurring": "recurring"})
         self.assertNotIn("recurring", st["choices"] or {})
         _, _, clips = self.bodies()
-        media = clips[2]["input"]["media"]
+        media = clips[4]["input"]["media"]
         self.assertEqual([m["type"] for m in media], ["first_frame"])
-        self.assertNotIn("ends exactly on the last frame", clips[2]["input"]["prompt"])
+        self.assertNotIn("ends exactly on the last frame", clips[4]["input"]["prompt"])
 
     def test_age_gender_job_and_place_never_force_hands_or_buildings_into_stills(self):
-        pipeline.run(DREAM, "nohands", self.root, 7.8, log=quiet, steps=("director", "stills"),
+        pipeline.run(DREAM, "nohands", self.root, 9.5, log=quiet, steps=("director", "stills"),
                      choices={"age": "35_44", "gender": "man", "job": "tech", "place": "southeast_asia"})
         _, stills, _ = self.bodies()
         for t in stills:
@@ -458,7 +489,7 @@ class Run(unittest.TestCase):
              "prompt": "The video starts on this exact frame, and it ends exactly on the last frame: shout."},
             {"id": "clip3", "first_still": "still3", "last_still": "still1", "duration": 7, "covers_shots": [3],
              "prompt": "The video starts on this exact frame: clean room."},
-        ]))
+        ]), n=3)
         self.assertIsNone(p["clips"][0]["last_still"])
         self.assertIsNone(p["clips"][1]["last_still"])
         self.assertIsNone(p["clips"][2]["last_still"])
@@ -466,46 +497,93 @@ class Run(unittest.TestCase):
         self.assertNotIn("ends exactly on the last frame", p["clips"][1]["prompt"])
 
     def test_people_now_reach_every_still_and_clip(self):
-        pipeline.run(DREAM, "ppl", self.root, 7.8, log=quiet, people="south_asia")
+        pipeline.run(DREAM, "ppl", self.root, 9.5, log=quiet, people="south_asia")
         _, stills, clips = self.bodies()
         self.assertTrue(all("People: everyone the dream does not describe otherwise looks like South Asian people" in t for t in stills))
         self.assertTrue(all("looks like South Asian people" in c["input"]["prompt"] for c in clips))
 
     def test_all_choices_together_and_auto(self):
-        st = pipeline.run(DREAM, "all", self.root, 7.8, log=quiet, choices=dict(self.PICKS, job="auto"))
+        st = pipeline.run(DREAM, "all", self.root, 9.5, log=quiet, choices=dict(self.PICKS, job="auto"))
         q, stills, clips = self.bodies()
         self.assertIn("The dreamer's choices (rule 9c)", q)
         self.assertNotIn("job", st["choices"])  # auto is dropped
-        self.assertLessEqual(st["total_cny"], 7.8)
+        self.assertLessEqual(st["total_cny"], 9.5)
         self.assertTrue(pipeline.director_message(DREAM, None, None, None, {}).startswith("Dream:"))
 
     def test_unknown_choice_is_refused_before_any_call(self):
         for ch in ({"colour": "red"}, {"tone": "happy"}, {"age": "100"}):
             with self.assertRaises(pipeline.PipelineError):
-                pipeline.run(DREAM, "badc", self.root, 7.8, log=quiet, choices=ch)
+                pipeline.run(DREAM, "badc", self.root, 9.5, log=quiet, choices=ch)
         self.assertEqual(Fake.log, [])
 
     def test_a_film_keeps_its_other_choices(self):
-        pipeline.run(DREAM, "keepc", self.root, 7.8, log=quiet, steps=("director",), choices={"tone": "dusk"})
+        pipeline.run(DREAM, "keepc", self.root, 9.5, log=quiet, steps=("director",), choices={"tone": "dusk"})
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run(DREAM, "keepc", self.root, 7.8, log=quiet, steps=("stills",), choices={"tone": "eerie"})
+            pipeline.run(DREAM, "keepc", self.root, 9.5, log=quiet, steps=("stills",), choices={"tone": "eerie"})
 
     def test_other_dream_in_same_folder_is_refused(self):
-        pipeline.run(DREAM, "same", self.root, 7.8, log=quiet, steps=("director",))
+        pipeline.run(DREAM, "same", self.root, 9.5, log=quiet, steps=("director",))
         with self.assertRaises(pipeline.PipelineError):
-            pipeline.run("another dream", "same", self.root, 7.8, log=quiet, steps=("director",))
+            pipeline.run("another dream", "same", self.root, 9.5, log=quiet, steps=("director",))
 
-    def test_reference_image_only_used_on_continuous_scenes(self):
-        pipeline.run(DREAM, "refcheck", self.root, 7.8, log=quiet, steps=("director", "stills"))
-        bananas = [b for k, b in Fake.log if k == "banana"]
-        # GOOD_PLAN: clip1.last_still == "still2" (continuous) -> still2 gets still1 ref;
-        # clip2.last_still is None (scene jump) -> still3 gets text only (no cross-scene character bleed).
-        self.assertEqual(len(bananas[0]["input"]), 1)
-        self.assertEqual(len(bananas[1]["input"]), 2)
-        self.assertEqual(len(bananas[2]["input"]), 1)
-        self.assertNotIn("and people as the reference image", bananas[1]["input"][0]["text"])
-        self.assertIn("Only keep a person or place from the reference image if this prompt explicitly describes them",
-                      bananas[1]["input"][0]["text"])
+    def test_a_place_that_comes_back_is_drawn_from_its_earlier_picture(self):
+        st = pipeline.run(DREAM, "refcheck", self.root, 9.5, log=quiet, steps=("director", "stills"))
+        bananas = [b["input"] for k, b in Fake.log if k == "banana"]
+        # still2 continues still1 (clip1.last_still); still4 is the forest of still1 again; the others are new places.
+        self.assertEqual([len(b) for b in bananas], [1, 2, 1, 2, 1])
+        self.assertIn("Only keep a person or place from the reference image if this prompt explicitly describes them", bananas[1][0]["text"])
+        self.assertEqual(st["plan"]["stills"][3]["same_place_as"], "still1")
+        with open(os.path.join(self.root, "refcheck", "stills", "still1.jpg"), "rb") as f:
+            self.assertEqual(base64.b64decode(bananas[3][1]["data"]), f.read())
+        self.assertIn("shows this same place earlier in the film", bananas[3][0]["text"])
+        self.assertIn("the people, the time of day and the light only from this prompt", bananas[3][0]["text"])
+        self.assertNotIn("same place earlier", bananas[2][0]["text"])
+        seen = [b for k, b in Fake.log if k == "vision-critic"][0]["contents"][0]["parts"][0]["text"]
+        self.assertIn("still4 shows the same place as still1: compare these two images.", seen)
+        self.assertIn("Intended light of still4: flat pale grey light", seen)
+
+    def test_every_scene_has_its_own_light_sound_and_fixed_words(self):
+        pipeline.run(DREAM, "light", self.root, 9.5, log=quiet, style="candlelit_magic")
+        _, stills, clips = self.bodies()
+        plan = pipeline.normalize(json.loads(json.dumps(GOOD_PLAN)))
+        for i, s in enumerate(plan["stills"]):
+            self.assertIn("it wins over any other light or colour named here): " + s["light"], stills[i])
+            self.assertLess(stills[i].index("rich golden-amber highlights"), stills[i].index(s["light"]))  # said last, so it wins
+            text = clips[i]["input"]["prompt"]
+            self.assertIn("named here): " + s["light"], text)
+            self.assertIn("Sound: " + plan["clips"][i]["sound"], text)
+            self.assertNotIn("Mood (", text)
+            self.assertNotIn(plan["sound"], text)  # the party's noise must not play in the empty house
+        pursuer, pine = ("- %s: %s" % (f["name"], f["look"]) for f in GOOD_PLAN["fixed"])
+        self.assertEqual([pursuer in t for t in stills], [True, False, False, False, False])
+        self.assertEqual([pine in t for t in stills], [True, False, False, True, False])  # same words both times
+        self.assertEqual([pine in c["input"]["prompt"] for c in clips], [True, False, False, True, False])
+
+    def test_the_dreamers_own_light_choice_stays_in_charge(self):
+        pipeline.run(DREAM, "tonelight", self.root, 9.5, log=quiet, choices={"tone": "sunny"})
+        _, stills, clips = self.bodies()
+        for t in stills + [c["input"]["prompt"] for c in clips]:
+            self.assertIn("Light and mood: Bright and warm", t)
+            self.assertIn("(inside the dreamer's chosen light and mood;", t)
+
+    def test_a_film_with_three_stills_from_before_can_still_be_finished(self):
+        old = pipeline.normalize(dict(GOOD_PLAN, stills=GOOD_PLAN["stills"][:3], clips=GOOD_PLAN["clips"][:3]), n=3)
+        for k in ("turn", "fixed"):
+            old.pop(k)
+        for s in old["stills"]:
+            for k in ("job", "place", "same_place_as", "size", "light", "shows"):
+                s.pop(k)
+        for c in old["clips"]:
+            c.pop("sound")
+        out = os.path.join(self.root, "old")
+        os.makedirs(out)
+        with open(os.path.join(out, "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"dream": DREAM, "name": "old", "plan": old, "spent": []}, f)
+        st = pipeline.run(DREAM, "old", self.root, 9.5, log=quiet)
+        self.assertEqual((self.kinds().count("banana"), self.kinds().count("clip")), (3, 3))
+        self.assertIn("Mood (eerie): ", [b for k, b in Fake.log if k == "clip"][0]["input"]["prompt"])
+        if Fake.clip_file:
+            self.assertTrue(st.get("film") and os.path.isfile(st["film"]))
 
     def test_parse_json_ignores_trailing_text_with_braces(self):
         obj = pipeline.parse_json('Here is the plan: {"title": "Test", "n": 1} (extra note {ignored})')
@@ -516,7 +594,7 @@ class Run(unittest.TestCase):
         self.assertIn("11a. Stage what matters inside the still:", pipeline.DIRECTOR_SYSTEM)
 
     def test_only_director_respects_low_cap(self):
-        st = pipeline.run(DREAM, "dironly", self.root, 0.30, log=quiet, steps=("director",))
+        st = pipeline.run(DREAM, "dironly", self.root, 0.40, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen", "qwen-critic"])
         self.assertLessEqual(st["total_cny"], 0.30)
 
@@ -525,15 +603,14 @@ class Run(unittest.TestCase):
         self.assertIn('"coverage":[', pipeline.DIRECTOR_SYSTEM)
         p = pipeline.normalize(dict(GOOD_PLAN, coverage=[{"item": "boyfriend in adjacent seat", "still": "still1"}]))
         self.assertEqual(p["coverage"], [{"item": "boyfriend in adjacent seat", "still": "still1"}])
-        for i in range(3):
-            txt = pipeline.still_text(p, i, with_ref=False)
+        for i in range(5):
+            txt = pipeline.still_text(p, i)
             self.assertIn("Consistent visual look across all scenes: photoreal", txt)
 
     def test_clip_prompts_are_motion_first_without_negative_body_words(self):
         p = pipeline.normalize(dict(GOOD_PLAN))
-        hdr = pipeline.clip_header(p)
-        self.assertNotIn("legs and feet", hdr)
-        ct = pipeline.clip_text(p, p["clips"][0], hdr)
+        self.assertNotIn("legs and feet", pipeline.clip_header(p))
+        ct = pipeline.clip_text(p, p["clips"][0])
         self.assertTrue(ct.startswith("The video starts on this exact frame:"), ct[:80])
         self.assertLess(ct.index("The video starts on this exact frame:"), ct.index("Look: photoreal"))
 
@@ -546,7 +623,7 @@ class Run(unittest.TestCase):
             {"id": "clip1", "first_still": "still1", "last_still": "still2", "duration": 7, "covers_shots": [1], "prompt": "a"},
             {"id": "clip2", "first_still": "still2", "last_still": None, "duration": 6, "covers_shots": [2], "prompt": "b"},
             {"id": "clip3", "first_still": "still3", "last_still": None, "duration": 7, "covers_shots": [3], "prompt": "c"},
-        ]))
+        ]), n=3)
         trs = pipeline.join_transitions(p)
         self.assertEqual(trs, [("cut", 0.0), ("dissolve", 0.35)])
         fg = pipeline.join_filter_graph([7.0, 6.0, 7.0], trs)
@@ -599,7 +676,7 @@ class Run(unittest.TestCase):
             return orig(method, url, headers, body, out_file, timeout)
         from unittest import mock
         with mock.patch.object(pipeline, "curl", side_effect=fake):
-            st = pipeline.run(DREAM, "sse", self.root, 0.30, log=quiet, steps=("director",))
+            st = pipeline.run(DREAM, "sse", self.root, 0.40, log=quiet, steps=("director",))
         self.assertEqual(seen, [False, True])
         self.assertEqual(st["plan"]["title"], GOOD_PLAN["title"])
 
@@ -619,17 +696,19 @@ class Run(unittest.TestCase):
         self.assertTrue(any("S1: still1 prompt is too short" in x for x in iss_s1), iss_s1)
         self.assertTrue(any("S1: clip1 prompt lacks timed motion beats" in x for x in iss_s1), iss_s1)
 
-        # S2: coverage item missing from assigned still prompt, plus still3 left uncovered
+        # S2: coverage item missing from assigned still prompt, plus still5 left uncovered
         bad_s2 = json.loads(json.dumps(clean_plan))
         bad_s2["dream_language"] = "English"
         bad_s2["coverage"] = [
             {"item": "beachfront mansion living room", "still": "still1"},
             {"item": "park benches at dusk", "still": "still2"},
             {"item": "spotless marble kitchen", "still": "still2"},
+            {"item": "crowds arriving", "still": "still3"},
+            {"item": "the empty room", "still": "still4"},
         ]
         iss_s2 = pipeline.audit_storyboard(bad_s2, beach_dream)
         self.assertTrue(any("S2: coverage assigns 'beachfront mansion living room' to still1" in x for x in iss_s2), iss_s2)
-        self.assertTrue(any("S2: coverage leaves still3" in x for x in iss_s2), iss_s2)
+        self.assertTrue(any("S2: coverage leaves still5" in x for x in iss_s2), iss_s2)
 
         # S3: exact failure modes from the failed beach-party video (zombie hands, wires, cloaks, floating candles, shacks)
         bad_s3 = json.loads(json.dumps(clean_plan))
@@ -671,17 +750,17 @@ class Run(unittest.TestCase):
         cloak_plan["stills"][2]["prompt"] = "First-person POV on a crowded railway station platform where a friend carries a wooden boat, no text."
         self.assertEqual(pipeline.audit_storyboard(cloak_plan, cloakroom_dream), [])
 
-        # S4 & S5: orphan 'ends on last frame', mid-clip 'Hard cut to', and 'Dreamer adds' meta-commentary in shots
+        # S4 & S5: orphan 'ends on last frame', two cuts in one clip, and 'Dreamer adds' meta-commentary in shots
         bad_s45 = json.loads(json.dumps(clean_plan))
         bad_s45["clips"][1]["last_still"] = None
         bad_s45["clips"][1]["prompt"] = (
             "The video starts on this exact frame and it ends exactly on the last frame: "
-            "0-3 s: shouting inside the party, 3-6 s: Hard cut to walking on the dark beach."
+            "0-1 s: shouting inside the party, 1-3 s: Hard cut to walking on the dark beach, 3-4 s: hard cut to the door."
         )
         bad_s45["shots"][0]["from_dream"] = "Note: Dreamer adds that they woke up thirsty."
         iss_s45 = pipeline.audit_storyboard(bad_s45, DREAM)
         self.assertTrue(any("S4: clip2 has last_still=null" in x for x in iss_s45), iss_s45)
-        self.assertTrue(any("S4: clip2 prompt contains a mid-clip scene cut" in x for x in iss_s45), iss_s45)
+        self.assertTrue(any("S4: clip2 has 2 cuts inside it" in x for x in iss_s45), iss_s45)
         self.assertTrue(any("S5: shot 1 copies meta-commentary" in x for x in iss_s45), iss_s45)
 
         ok_cuts_through = json.loads(json.dumps(clean_plan))
@@ -745,40 +824,130 @@ class Run(unittest.TestCase):
         self.assertEqual(self.kinds().count("banana"), 0)
         self.assertEqual(self.kinds().count("clip"), 0)
 
+    def test_craft_rules_ask_for_better_but_never_stop_a_film(self):
+        flat = json.loads(json.dumps(GOOD_PLAN))
+        for s in flat["stills"]:
+            s["light"] = "warm amber glow"
+        worse = json.loads(json.dumps(flat))
+        worse["clips"][0]["prompt"] = "running through the forest"  # one S1 defect as well
+        Fake.qwen_replies = [worse, flat, worse]
+        st = pipeline.run(DREAM, "flat", self.root, 9.5, log=quiet, steps=("director",), max_director_rounds=3)
+        self.assertEqual(self.kinds(), ["qwen"] * 3)
+        self.assertIn("0-2 s: sprinting", st["plan"]["clips"][0]["prompt"])  # the one without the real defect
+
     def test_gate2_visual_critic_selectively_redraws_only_failed_still_without_ref_bleed(self):
         Fake.vision_replies = [
-            {
-                "pass": False,
-                "stills": [
-                    {"id": "still1", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
-                    {"id": "still2", "pass": False, "score": 2,
-                     "issues": ["disembodied hoodie hands with earphone wire at bottom edge"],
-                     "prompt_fix": "Remove all hands, sleeves and wires; clean unobstructed eye-level gliding POV."},
-                    {"id": "still3", "pass": True, "score": 5, "issues": [], "prompt_fix": ""},
-                ],
-            },
+            vision_reply(still2={"pass": False, "score": 2,
+                                 "issues": ["disembodied hoodie hands with earphone wire at bottom edge"],
+                                 "prompt_fix": "Remove all hands, sleeves and wires; clean unobstructed eye-level gliding POV."}),
             DEFAULT_VISION_PASS,
         ]
         st = pipeline.run(DREAM, "gate2", self.root, 9.5, log=quiet, steps=("director", "stills"),
                           people="east_asia", choices={"age": "35_44", "gender": "man", "job": "tech"})
         bananas = [b for k, b in Fake.log if k == "banana"]
-        self.assertEqual(len(bananas), 4, "3 initial stills + 1 selective redraw of still2 only")
+        self.assertEqual(len(bananas), 6, "5 initial stills + 1 selective redraw of still2 only")
         self.assertEqual(self.kinds().count("vision-critic"), 2)
         # Initial still2 had still1 reference image (len == 2); redrawn still2 detached ref image (len == 1) and added fix!
         self.assertEqual(len(bananas[1]["input"]), 2)
-        self.assertEqual(len(bananas[3]["input"]), 1)
-        self.assertIn("Visual quality fix (must correct from previous draft): Remove all hands", bananas[3]["input"][0]["text"])
+        self.assertEqual(len(bananas[5]["input"]), 1)
+        self.assertIn("Visual quality fix (must correct from previous draft): Remove all hands", bananas[5]["input"][0]["text"])
         self.assertTrue(os.path.isfile(os.path.join(self.root, "gate2", "stills", "still2-try1.jpg")))
         self.assertEqual(st["stills_no_ref"], ["still2"])
 
         # Gate 3 public-safe storyboard summary check: includes scenes + quality scores, zero private profile fields
         summary = pipeline.storyboard_summary(st["plan"], st)
-        self.assertEqual(len(summary["scenes"]), 3)
+        self.assertEqual(len(summary["scenes"]), 5)
         self.assertEqual(summary["stills_redrawn"], 1)
         self.assertEqual(summary["visual_score"], 5.0)
         dumped = json.dumps(summary)
         for private_word in ("35_44", "east_asia", "tech", "gender"):
             self.assertNotIn(private_word, dumped)
+
+    def gate2(self, name, *replies):
+        """Run director + stills with these Gate 2 answers. Returns [(picture bytes of its guide or None, text)] per drawing."""
+        Fake.vision_replies = list(replies)
+        st = pipeline.run(DREAM, name, self.root, 13, log=quiet, steps=("director", "stills"))
+        return st, [(b["input"][1]["data"] if len(b["input"]) > 1 else None, b["input"][0]["text"]) for k, b in Fake.log if k == "banana"]
+
+    def test_gate2_keeps_the_guide_of_a_place_once_and_then_lets_it_go(self):
+        mess = {"still4": {"pass": False, "score": 2, "issues": ["old figure still in the clearing"], "prompt_fix": "Nobody is there."}}
+        st, drawn = self.gate2("mess", vision_reply(**mess), vision_reply(**mess), DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 7)  # 5 pictures, then still4 twice
+        self.assertEqual(drawn[5][0], drawn[3][0])  # first redraw: the same guide, plus the fix
+        self.assertIn("Nobody is there.", drawn[5][1])
+        self.assertIsNone(drawn[6][0])  # second redraw: the guide brought the figure along, so it goes
+        self.assertEqual(st["stills_no_ref"], ["still4"])
+
+    def test_gate2_sends_back_a_different_room_and_keeps_its_guide(self):
+        other = {"still4": {"same_place": False}}  # the critic forgot to list an issue
+        st, drawn = self.gate2("room", vision_reply(**other), vision_reply(**other), DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 7)
+        self.assertEqual({drawn[i][0] for i in (3, 5, 6)}, {drawn[3][0]})
+        self.assertIn("it is not the same place as in still1", drawn[5][1])
+        self.assertEqual(st["stills_no_ref"], [])
+
+    def test_gate2_draws_the_place_again_when_its_guide_changed(self):
+        st, drawn = self.gate2("follow", vision_reply(still1={"pass": False, "score": 2, "issues": ["no pursuer"], "prompt_fix": "Show it."}),
+                               DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 7)  # 5 pictures, then still1 and the forest that was drawn from it
+        self.assertIn("Show it.", drawn[5][1])
+        self.assertNotIn("Visual quality fix", drawn[6][1])
+        self.assertNotEqual(drawn[6][0], drawn[3][0])
+        with open(os.path.join(self.root, "follow", "stills", "still1.jpg"), "rb") as f:
+            self.assertEqual(base64.b64decode(drawn[6][0]), f.read())
+
+    def test_one_well_timed_cut_inside_a_clip_is_allowed(self):
+        def audit(prompt, duration=4):
+            p = json.loads(json.dumps(GOOD_PLAN))
+            p["clips"][0].update(prompt=prompt, last_still="b")
+            p = pipeline.normalize(p)
+            p["clips"][0]["duration"] = duration
+            return p["clips"][0], pipeline.audit_storyboard(p, DREAM)
+
+        for ok in ("0-2 s: running between the pines. At 2 s, hard cut to: a wet road under street lamps, 2-4 s: still running.",
+                   "0-2 s: running between the pines, 2-4 s: Hard cut to a wet road under street lamps, still running.",
+                   "0\u20132 s: running between the pines. Hard cut to a wet road, 2\u20134 s: still running."):
+            clip, issues = audit(ok)
+            self.assertEqual(issues, [])
+            self.assertIsNone(clip["last_still"])  # it can't also glide into the next picture
+            header = pipeline.clip_header(pipeline.normalize(json.loads(json.dumps(GOOD_PLAN))), clip)
+            self.assertIn("look, light and layout until the cut;", header)
+        for bad, words in (("0-4 s: running. At 3.5 s, hard cut to: a road.", "cuts at 3.5 s of 4 s"),
+                           ("0-1 s: running, 1-4 s: hard cut to a road.", "cuts at 1 s of 4 s"),
+                           ("Hard cut to a road, 0-4 s: running.", "without a time"),
+                           ("0-2 s: running, 2-3 s: hard cut to a road, 3-4 s: jump cut to a roof.", "has 2 cuts inside it")):
+            _, issues = audit(bad)
+            self.assertEqual(len(issues), 1, issues)
+            self.assertIn(words, issues[0])
+        self.assertEqual(audit("0-3 s: running. At 3 s, hard cut to: a road, 3-6 s: on.", duration=6)[1], [])
+
+    def test_audit_asks_for_place_light_job_size_and_turn(self):
+        def audit(change):
+            p = json.loads(json.dumps(GOOD_PLAN))
+            change(p)
+            return " | ".join(pipeline.audit_storyboard(pipeline.normalize(p), DREAM))
+        self.assertEqual(audit(lambda p: None), "")
+        self.assertIn("S7: still2, still3 has no 'place'", audit(lambda p: [p["stills"][i].pop("place") for i in (1, 2)]))
+        self.assertIn("S7: still5 has no 'light'", audit(lambda p: p["stills"][4].update(light=" ")))
+        self.assertIn("S7: every still has the same 'light'", audit(lambda p: [s.update(light="Warm amber glow.") for s in p["stills"]]))
+        self.assertIn("S8: still1 and still3 have the same 'job'", audit(lambda p: p["stills"][2].update(job="Someone without a face is close behind!")))
+        self.assertIn("S8: give every still a 'size'", audit(lambda p: [s.update(size="wide") for s in p["stills"]]))
+        self.assertIn("S8: give every still a 'size'", audit(lambda p: p["stills"][0].update(size="huge")))
+        self.assertIn("S8: 'turn' is incomplete", audit(lambda p: p.pop("turn")))
+        self.assertIn("S3: fixed injects unrequested cloak/robe costume", audit(lambda p: p["fixed"][0].update(look="a man in a black robe")))
+        self.assertIn("S8: 'turn' is incomplete", audit(lambda p: p["turn"].update(after="still1")))
+
+    def test_same_place_comes_from_the_turn_then_the_director_then_the_name(self):
+        def same(change):
+            p = json.loads(json.dumps(GOOD_PLAN))
+            change(p)
+            return [s["same_place_as"] for s in pipeline.normalize(p)["stills"]]
+        self.assertEqual(same(lambda p: None), [None, None, None, "still1", None])  # by name, whatever the capitals
+        self.assertEqual(same(lambda p: p["stills"][3].update(same_place_as="b", place="clearing"))[3], "still2")  # the director's own id
+        self.assertEqual(same(lambda p: p["stills"][1].update(place="dark pine forest", same_place_as="still4"))[1], "still1")  # never a later one
+        # The turn's "before" picture guides the "after" picture, even when a later still shows the place too.
+        self.assertEqual(same(lambda p: p["stills"][2].update(place="dark pine forest"))[3], "still1")
+        self.assertEqual(pipeline.normalize(dict(GOOD_PLAN, turn={"what": "x", "before": "nope", "after": "still4"}))["turn"]["before"], "still3")
 
     def test_dreamer_revision_note_reaches_director_and_critic(self):
         note = "Keep Act 3 living room 100% spotless and show a modern beachfront mansion."

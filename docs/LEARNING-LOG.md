@@ -412,3 +412,21 @@ Vercel, GitHub.
      Both clips cut exactly where they were told to, so the rule should be looked at again.
 - **Proof:** `join_filter_graph`, `freeze_seconds` and `run_join` in `dreamclip/auto/pipeline.py`,
   `test_join_keeps_every_clip_moving_and_plays_on_iphone` in `dreamclip/auto/test_pipeline.py`.
+
+#### 2026-12-22: Film craft became ten rules for every dream, with fields the code can check
+- **What happened:** the owner asked for the first four pieces of advice from the beach party review, and then for something
+  bigger: which general film-making knowledge can help every dream? Nine rules from film craft and one about rhythm now
+  live in the director's instructions. A film has 5 pictures and 5 shorter clips instead of 3.
+- **Lesson:**
+  1. **A rule in the prompt is a wish; a field in the answer is a promise.** "Change the light with the mood" is easy to
+     forget. A `light` for every picture can be checked for free, and the code puts it last in the prompt, where it wins.
+  2. **Let the code repeat, not the model.** The words for a face or a chair are written once and copied by the code, so
+     they can't drift.
+  3. **Give the picture, not only the words.** The clean house was another room because the image model never saw the
+     first one. It now gets the earlier picture of the same place, and the picture check is asked directly: same place?
+  4. **Film rules need translating for AI models.** A sound that starts early needs extra sound that these models don't
+     make, so it became a line in the clip before it.
+  5. **More pictures change the business numbers too.** About 9 CNY a film instead of 7.7 makes the 8-pack sell below cost.
+- **Proof:** `docs/FILM-CRAFT.md`, `DIRECTOR_SYSTEM`, `audit_storyboard`, `still_reference` and `clip_header` in
+  `dreamclip/auto/pipeline.py`, 52 tests in `dreamclip/auto/test_pipeline.py`. No paid call was made, so what the real models
+  do with it is still open.

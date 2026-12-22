@@ -2,7 +2,7 @@
 # Run the OneDream film worker on this Mac in the background (launchd): it starts at login and again after a crash.
 #
 #   bash dreamclip/worker/install-mac.sh --daily-cap-cny 40   install and start it. LIVE: it makes paid AI calls
-#                                                             (about 7.7 CNY per film) whenever films are open.
+#                                                             (about 9 CNY per film) whenever films are open.
 #   bash dreamclip/worker/install-mac.sh stop                 stop it and remove it from launchd
 #   tail -f ~/Library/Logs/onedream-film-worker.log           watch what it does
 #

@@ -106,8 +106,8 @@ filing is needed, because Vercel's servers are outside mainland China.
     ```
 16. Open `/setup` on your site. It should say **The film worker is running**.
 17. **Your yes to paid calls:** Supabase > Table Editor > `film_settings` > set `films_open` to `true`.
-    Each film costs you about 7.7 CNY at list price (Qwen4-Max ~0.1, Nano Banana 3 stills ~1.5, HappyWan 6.0).
-    The worker stops a film at 9.5 CNY, plus 1.8 for each free redraw the dreamer asks for (at most 2, so 13.1 CNY), and
+    Each film costs you about 9 CNY at list price (Qwen4-Max ~0.5, 5 Nano Banana 3 stills ~2.5, HappyWan 6.0).
+    The worker stops a film at 11.5 CNY, plus 3.2 for each free redraw the dreamer asks for (at most 2, so 17.9 CNY), and
     starts no new film once 24 hours could pass 40 CNY. Set `films_open` back to `false` to stop.
     (22 Dec: `films_open` is already `true`, but step 15 is not done, so films wait in line.)
 18. Open one of your dreams and press **Make my dream film** (your free credit). It's ready in about 10 minutes.
@@ -118,9 +118,9 @@ filing is needed, because Vercel's servers are outside mainland China.
   Still yours: **which business sells**. Stripe does not open accounts for businesses in mainland China, so real
   payments need a company (or a person with a bank account) in a Stripe country, for example a US company through
   Stripe Atlas or a Hong Kong / Singapore company. See part J, step 42.
-- **Prices vs. cost:** one film costs about 7.7 CNY (about $1.10) at list price, and Stripe keeps about 4.4% + $0.30 of
-  a payment from a card issued outside the US. So the 8-pack leaves about $0.04 a dream and the 5-pack about $0.16, before
-  the free dream (about $1.10 each new user) and Vercel Pro + Supabase Pro ($45 a month). The prices are one line each
+- **Prices vs. cost:** one film costs about 9 CNY (about $1.28) at list price since it has 5 pictures (it was 7.7 CNY with
+  3), and Stripe keeps about 4.4% + $0.30 of a payment from a card issued outside the US. So the 8-pack now **loses** about
+  $0.12 a dream and the 5-pack only just covers its cost, before the free dream (about $1.28 each new user) and Vercel Pro + Supabase Pro ($45 a month). The prices are one line each
   in `web/lib/packs.ts`, so changing them is quick.
 - **Minimum age:** under China's PIPL, data of children under 14 needs a parent's consent. Pick 14 (simplest) or plan
   for parent consent.

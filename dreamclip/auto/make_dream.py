@@ -2,7 +2,7 @@
 """Make a 20 s dream clip from dream text, every step by itself (see pipeline.py).
 
   python3 make_dream.py --dream-file dreams/m0597.txt                 dry run: plan and cost, calls nothing
-  python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 7.8
+  python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 11.5
                                                                        the paid run (stops before any step that
                                                                        could take the total over --max-cny)
   python3 make_dream.py --dream-file ... --only director               run only some steps (director,stills,clips,join)
