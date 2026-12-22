@@ -305,6 +305,8 @@ def parse_storyboard(text, base=None):
             pass
     if d is None:
         d = parse_json(text)
+    if isinstance(d, list) and any(isinstance(x, dict) and ("stills" in x or "clips" in x) for x in d):
+        d = {k: v for x in d if isinstance(x, dict) for k, v in x.items()}  # [{the whole storyboard}], also seen live
     inner = [v for v in d.values() if isinstance(v, dict) and ("stills" in v or "clips" in v)] if isinstance(d, dict) else []
     if inner and "stills" not in d and "clips" not in d:
         d = inner[0]  # {"storyboard": {...}}

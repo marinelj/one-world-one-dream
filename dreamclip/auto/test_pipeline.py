@@ -843,6 +843,11 @@ class Run(unittest.TestCase):
             self.assertEqual(plan["turn"], pipeline.normalize(GOOD_PLAN)["turn"])
             self.assertEqual(sum(1 for k, _ in Fake.log if k == "qwen"), 2)
 
+    def test_a_whole_storyboard_inside_a_list_is_used(self):
+        pieces = [{k: v} for k, v in GOOD_PLAN.items()]
+        for reply in ([GOOD_PLAN], pieces, {"storyboard": GOOD_PLAN}):
+            self.assertEqual(pipeline.normalize(pipeline.parse_storyboard(json.dumps(reply))), pipeline.normalize(GOOD_PLAN))
+
     def test_an_unusable_reply_is_not_shown_again(self):
         Fake.log.clear()
         Fake.qwen_replies, Fake.critic_replies = ["sorry, no", "still no", GOOD_PLAN], []

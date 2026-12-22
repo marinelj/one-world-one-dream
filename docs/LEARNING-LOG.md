@@ -444,6 +444,9 @@ Vercel, GitHub.
   3. **Never show a model its own broken answer.** It copied it word for word, three more times. The next request now goes
      back to the last good storyboard.
   4. **Fake answers only test what we expect.** All 52 tests passed, because no fake director had ever sent half an answer.
+  5. **A fix can break the case that worked.** The first repair read a list as "a list of pictures". The next real run sent
+     the whole storyboard inside a list, which the old code could read and the new code could not. Now all the shapes that
+     the real director has sent are tests.
 - **Proof:** `test_a_reply_with_only_the_changed_stills_is_put_into_the_storyboard`, `test_an_unusable_reply_is_not_shown_again`
   and `test_the_critic_knows_what_the_dreamer_chose`. The real answers from that run, played back for free, now give a storyboard
   that passes the free checks.
