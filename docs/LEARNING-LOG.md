@@ -360,4 +360,12 @@ Vercel, GitHub.
   `critique_stills`, `storyboard_summary`), `supabase/migrations/20261217180000_film_review_gate.sql`,
   `dreamclip/worker/worker.py`, `web/lib/site-bridge.ts`, `js/app.js`, `dreamclip/auto/test_pipeline.py` (41 tests),
   `web/tests/films.test.mjs` & `web/tests/e2e-films.cjs`.
+- **Live validation (`beach-party-v2`, `7.70 CNY` total: `1.70 CNY` Phase 1 + `6.00 CNY` Phase 2):** on the exact same
+  beach-party dream and high-conflict option set, Gate 1 caught Round 1's missing father in `still2` and an unrequested
+  `'robes'` word in `look` ($0 deterministic audit), converged on Round 2 (`4.0/5`), and Gate 2 (`gemini-3.5-flash-lite`,
+  `0.01 CNY`) scored all 3 Nano Banana 3 stills `5/5` (zero zombie hands, zero cloaks/candles, authentic mansion +
+  spotless Act 3 reversal). Frame-by-frame inspection of the 20 s HappyWan MP4 revealed one extra I2V rule now codified
+  in rule 14 & `audit_storyboard` `S4`: never write `"Hard cut to [another place]"` mid-clip inside a 6 s I2V prompt,
+  because HappyWan's `"auto"` router may jump straight to the second location and skip `first_still`; keep each clip as
+  one continuous shot anchored on `still[i]` and put scene cuts between `clip1 -> clip2 -> clip3`.
 
