@@ -1,15 +1,14 @@
-# OneDream handoff (2026-12-16)
+# OneDream handoff (2026-12-22)
 
-Written by Claude for Antigravity (agy) on the Mac Studio. Claude is away for a while, so you
-[take over](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#134-take-over-the-task-decoupled-agent--engineering-handoff)
-the whole project from here. This file replaces the 2026-12-12 handoff.
+First written by Claude for Antigravity (16 Dec), updated by Antigravity (22 Dec, 06:06 UTC), and checked and updated by
+Claude, who [took the project back over](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#134-take-over-the-task-decoupled-agent--engineering-handoff) the same day.
 
 **Everything is on `main`.** No other branch holds work that `main` lacks
-(`git branch -r --no-merged origin/main` prints nothing). The last 3 open pull requests (#11 Google / Apple sign-in,
-#18 quiet Discover filters, #19 Cloudflare) came in with the handoff merge. Start from `main`.
+(`git branch -r --no-merged origin/main` prints nothing). Start from `main`.
 
-**Big change since the last handoff: the website is live**, at https://onedream-delta.vercel.app, and
-**every merge into `main` deploys it** (Vercel builds production from `main`). Read rule 3 before you merge anything.
+**The website is live** at https://onedream.topsecret-jia.workers.dev (Cloudflare Workers), and **every merge into `main`
+deploys it**. The old address, https://onedream-delta.vercel.app, still deploys from `main` too, until the owner deletes
+it (section 8). Read rule 3 before you merge anything.
 
 ## 0. First steps on the Mac Studio
 
@@ -48,12 +47,12 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
 2. **Keys never go in git, chat, logs, notes or commit messages.** This repo is **public**. Scripts read keys from files:
    | Key | File | Machine |
    |---|---|---|
-   | Model Studio (Beijing), by hand | `~/.config/dashscope/key` | Mac Studio. On 2026-12-13 it held a Token Plan key (`sk-sp-`): Token Plan rules forbid scripts and app backends, so ask for a normal `sk-` key before a paid run. |
-   | Model Studio for the film worker | `~/.config/onedream/dashscope-key` | Mac Studio. Normal `sk-` key; the worker refuses `sk-sp-`. |
-   | Supabase for the film worker | `~/.config/onedream/worker.env` | Air now; copy to the Mac Studio is owner step 6 |
+   | Model Studio (Beijing), by hand | `~/.config/dashscope/key` | Mac Studio. Checked 2026-12-22: still a Token Plan key (`sk-sp-`). Token Plan rules forbid scripts and app backends, so ask for a normal `sk-` key before a paid run. |
+   | Model Studio for the film worker | `~/.config/onedream/dashscope-key` | Mac Studio. **Not saved yet** (checked 2026-12-22). Normal `sk-` key; the worker refuses `sk-sp-`. |
+   | Supabase for the film worker | `~/.config/onedream/worker.env` | Air and Mac Studio |
    | Gemini API | `~/.config/gemini/key` | Mac Studio (billing on) |
    | fal | `~/.config/fal/key` | **Not saved yet.** T1, T3 and T6 wait for it. |
-   | Site keys (Supabase, Vercel, Stripe test, webhook secret, Cloudflare later) | `~/.config/onedream/` | Air |
+   | Site keys (Supabase, Vercel, Stripe test, webhook secret) | `~/.config/onedream/` | Air. Checked 2026-12-22: Supabase answers 401 to `supabase-token`, and there is no `cloudflare-token` on either Mac, so the setup scripts need new tokens first. |
    If a key ever leaks, tell the user at once so they can
    [rotate a leaked key](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2104-rotate-a-leaked-key).
 3. **Merging is allowed, and a merge goes live.** The user said (2026-12-12): "you are authorized to merge whenever you
@@ -108,12 +107,14 @@ Tag `interactive-3d-v1` (commit 10b4e32) = the saved interactive game from befor
 
 ## 4. The live site
 
-- **Site:** https://onedream-delta.vercel.app (Vercel Hobby, team `marine-team`, project `onedream`, root `web`,
-  functions in Tokyo). Linked to GitHub: a push to any branch makes a preview (login-protected), a merge to `main`
-  deploys production. Previous good deploys can be promoted back in the Vercel dashboard.
+- **Site:** https://onedream.topsecret-jia.workers.dev (Cloudflare Workers Free, Worker `onedream`, root `web`). Workers
+  Builds deploys every merge to `main`; GitHub shows it as the check "Workers Builds: onedream" on the commit.
+- **Old site:** https://onedream-delta.vercel.app (Vercel Hobby, team `marine-team`, functions in Tokyo) runs the same code.
 - **Database:** Supabase project `onedream` in Tokyo (`ap-northeast-1`), Free plan, 1,000 sample dreams. Free projects
   pause after about 7 days without visits. Built-in email sends only about 2 mails an hour (part E: Resend).
-- **Films:** closed (`film_settings.films_open = false`). Opening them is the user's yes to paid calls (step 17).
+- **Films:** open (`film_settings.films_open = true`), but **the film worker is not running**: last seen 17 Dec, 16:14 UTC.
+  A film asked for today spends the dreamer's credit and waits in line. No film is waiting (22 Dec). The worker cannot
+  start yet: it needs a normal Model Studio key (section 8, step 1).
 - **Stripe:** **test mode** is live and was tested (step 41, 15 Dec). Test buying closes by itself while films are
   open. Real payments need steps 42-43 and the site on Cloudflare first.
 - **Sign-in:** email works. Google and Apple buttons stay hidden until the user switches them on in Supabase, so the site
@@ -141,7 +142,8 @@ Only Claude can republish these. Don't edit them; change the code in git instead
   Workers Paid ($5 a month), only with the user's yes.
 - **Film pipeline (2026-12-12/13):** Qwen4-Max is the director (not Claude); Nano Banana 3 stills; HappyWan 480P
   (720P is too expensive); ~7.7 CNY per 20 s film. Films run on the Mac Studio film worker from a Supabase queue
-  (no Inngest / Fly.io for the pilot). Caps: 7.8 CNY per film, 40 CNY a day, 10 films a day, 2 per person.
+  (no Inngest / Fly.io for the pilot). Caps: 9.5 CNY per film (it was 7.8 until 21 Dec), plus 1.8
+  for each of up to 2 redraws, so 13.1 at most; 40 CNY a day, 10 films a day, 2 per person.
 - **Film card choices:** style (plain genre words), faces and people, place, tone, voices, recurring, age, gender, work.
   Each goes word for word into every still and clip prompt. The card remembers each dreamer's picks.
 - **Same dream:** best match = 0.6 similarity + 0.25 item-item CF + 0.1 likes + 0.05 freshness, in SQL, free; 6 sorts.
@@ -156,7 +158,7 @@ Only Claude can republish these. Don't edit them; change the code in git instead
 Kong / Singapore); a domain (works better in China than `*.vercel.app` / `*.workers.dev`); minimum age (14 suggested
 under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed.
 
-## 7. Where things stand (2026-12-22, 06:06 UTC)
+## 7. Where things stand (2026-12-22)
 
 > **Key snapshot:** Main site is live on **Cloudflare Workers** (`https://onedream.topsecret-jia.workers.dev`, auto-deploys on merge to `main`, latest `8eefb45` PR #38). All 8 Supabase migrations (including `20261217180000_film_review_gate.sql`) are applied on Tokyo (`xhjqnqfkjwlcbcmoyrjq.supabase.co`). `film_settings.films_open = true` (owner explicitly removed auto-close timer). All 5 user-specified film style labels are verbatim: `梦境自动判断`, `harry potter`, `injection`, `宫崎骏`, `塞尔达`.
 
@@ -174,8 +176,10 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 
 | Work | State | Waiting for |
 |---|---|---|
-| Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live & verified (`HTTP 200`, `Workers Builds: completed/success`) | Optional final DNS/Site URL switch (`setup_cloudflare.py --make-main`, step 50) & delete Vercel a week later |
-| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | Optional 1-clip redo of `clip2` (`1.80 CNY`) under PR #38 S4 rule; otherwise ready for real users (note: `worker.py` runs manually on Mac Studio unless kept running as a daemon) |
+| Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
+| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: a normal Model Studio key, then a yes to running the worker (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
+| "Delete my account" (`/account/delete`, link on the Me tab) | Built 22 Dec: deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
+| Privacy page | Being drafted | **The user**: approve the text, a contact address, the minimum age |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
 | Apple sign-in | Built, hidden | The user's later yes (99 USD a year), steps 26-33 |
 | Stripe real payments | Test mode done on Cloudflare | **The user**: steps 42 (business) and 43 (yes) |
@@ -186,10 +190,16 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 
 ## 8. Next steps, in order
 
-1. **Optional `clip2` polish on `beach-party-v2` (only if owner says `yes`, `1.80 CNY`):** re-run `clip2` (6 s HappyWan 480P) as one continuous shot inside `still2` (trashed living room + furious dad) under PR #38's S4 rule.
-2. **Finish Cloudflare cutover (OWNER-STEPS 50–51):** test login/dream/film/`/buy` on `https://onedream.topsecret-jia.workers.dev`, then run `setup_cloudflare.py --make-main` (switch Supabase `Site URL` from Vercel to Cloudflare) and delete Vercel a week later. Remove temporary key copies in `~/.config/onedream/` on any scratch VM once done.
-3. **Keep Mac Studio film worker ready:** verify `~/.config/onedream/dashscope-key` uses a standard pay-as-you-go `sk-...` key before running `dreamclip/worker/worker.py --live --daily-cap-cny 40` continuously (default `--max-cny` is now `9.5` for 5-round director + Gate 2 redraw headroom).
-4. **Google sign-in** (part H) and **email** (part E) + **privacy policy / delete-my-account button** before inviting friends.
+1. **Film worker on (the user's key, then their yes).** The user saves a normal pay-as-you-go `sk-` key in
+   `~/.config/onedream/dashscope-key` on the Mac Studio, and says yes to the running cost: about 7.7 CNY a film, at most
+   40 CNY a day. Then `install-mac.sh --daily-cap-cny 40` and `/setup` should say it is running. Until then this is
+   [blocked on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#137-blocked-on-x-vs-hit-a-wall--hit-a-snag) the key.
+2. **Finish the Cloudflare move (steps 50-51):** the user changes Supabase's `Site URL` by hand (one field, no token
+   needed), then deletes Vercel a week later.
+3. **Redo `clip2` of `beach-party-v2` (1.80 CNY, only after a yes, and only with a normal key):** in its `state.json`,
+   drop `clip2` from `clip_tasks` and `clip_results` and rewrite its prompt as one continuous shot in the living room,
+   then `make_dream.py --name beach-party-v2 --only clips,join --yes --max-cny 9.6` (7.70 spent before + 1.80).
+4. **Before inviting friends:** the privacy page, Google sign-in (part H) and email (part E).
 5. **Going live with Stripe** (steps 42–43), then [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project) with about 10 friends.
 6. **When the user says go:** restyle steps 3–4; phase 2 embeddings; T1 / T6 once the fal key is saved (cost notice first, e.g. ~$3 for T1).
 

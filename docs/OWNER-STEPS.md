@@ -92,7 +92,13 @@ filing is needed, because Vercel's servers are outside mainland China.
 
 ## F. Turn on dream films (this is where money starts)
 
-15. On the Mac Studio, in Terminal (the Mac must stay on: System Settings > Energy > prevent automatic sleeping):
+15. On the Mac Studio. **First the key** (22 Dec: still missing; the key in `~/.config/dashscope/key` is a Token Plan key,
+    which may not be used by a website): Model Studio console (Beijing) > **API Key** > **Create**, a normal pay-as-you-go
+    key that starts with `sk-` and not `sk-sp-`. Copy it, then in Terminal:
+    ```bash
+    (umask 077; pbpaste > ~/.config/onedream/dashscope-key)
+    ```
+    Then start the worker (the Mac must stay on: System Settings > Energy > prevent automatic sleeping):
     ```bash
     brew install ffmpeg        # if it is not there yet
     cd ~/Projects/one-world-one-dream && git pull
@@ -101,7 +107,9 @@ filing is needed, because Vercel's servers are outside mainland China.
 16. Open `/setup` on your site. It should say **The film worker is running**.
 17. **Your yes to paid calls:** Supabase > Table Editor > `film_settings` > set `films_open` to `true`.
     Each film costs you about 7.7 CNY at list price (Qwen4-Max ~0.1, Nano Banana 3 stills ~1.5, HappyWan 6.0).
-    The worker never spends more than 7.8 CNY per film or 40 CNY per 24 hours. Set `films_open` back to `false` to stop.
+    The worker stops a film at 9.5 CNY, plus 1.8 for each free redraw the dreamer asks for (at most 2, so 13.1 CNY), and
+    starts no new film once 24 hours could pass 40 CNY. Set `films_open` back to `false` to stop.
+    (22 Dec: `films_open` is already `true`, but step 15 is not done, so films wait in line.)
 18. Open one of your dreams and press **Make my dream film** (your free credit). It's ready in about 10 minutes.
 
 ## G. Decisions only you can make
@@ -280,9 +288,9 @@ from GitHub on every merge to `main`, like Vercel does now. **Vercel stays live 
 Card numbers are typed only on Stripe's own payment page, never on our site (Cloudflare's free terms forbid collecting
 card numbers on a free site); keep it that way.
 
-45. **Make a Cloudflare account (free, no card).** https://dash.cloudflare.com/sign-up > email + password > click the
+45. ✅ Done: **Make a Cloudflare account (free, no card).** https://dash.cloudflare.com/sign-up > email + password > click the
     link in the email. If it offers a paid plan, skip it.
-46. **Connect GitHub and make the Worker.** In the dashboard: **Workers & Pages** > **Create application** > **GitHub**
+46. ✅ Done (the site is https://onedream.topsecret-jia.workers.dev): **Connect GitHub and make the Worker.** In the dashboard: **Workers & Pages** > **Create application** > **GitHub**
     (sign in to GitHub if asked) > install the Cloudflare app on `marinelj` with **Only select repositories** =
     `one-world-one-dream` > pick that repo. On the "Configure your project" page type (names can differ a little):
     - Project / Worker name: `onedream` (exactly this)
@@ -302,13 +310,16 @@ card numbers on a free site); keep it that way.
     ```
 
     Never paste it into a chat. Then tell Claude "cloudflare saved".
-48. Claude (from the Air): `python3 setup_cloudflare.py --check`, then `python3 setup_cloudflare.py`. It sets the 2
+48. ✅ Done (22 Dec: `/setup` on the Cloudflare site shows the keys and the webhook secret are set). Claude (from the Air): `python3 setup_cloudflare.py --check`, then `python3 setup_cloudflare.py`. It sets the 2
     public build values and the 3 secret keys on the Worker, makes a Stripe **test** webhook for the Cloudflare address,
     lets sign-in links come back to it, builds `main`, and checks the pages. Nothing paid.
-49. **Try the Cloudflare site:** sign in, open the globe and a dream, then `/buy` > Buy 5 dreams > card
+49. ✅ Done (reported by Antigravity, 22 Dec): **Try the Cloudflare site:** sign in, open the globe and a dream, then `/buy` > Buy 5 dreams > card
     `4242 4242 4242 4242`. Tell Claude; Claude checks the order, the webhook and the CPU time per request.
-50. **Switch (your yes):** Claude runs `setup_cloudflare.py --make-main` (sign-in emails then link to Cloudflare) and
-    deletes the Vercel Stripe webhook. If Google sign-in is on, add the Cloudflare address to the Google client's
+50. **Switch, 1 minute, by hand:** https://supabase.com/dashboard/project/xhjqnqfkjwlcbcmoyrjq/auth/url-configuration >
+    **Site URL** = `https://onedream.topsecret-jia.workers.dev` > **Save**. Under **Redirect URLs**, check that
+    `https://onedream.topsecret-jia.workers.dev/**` is in the list; if not, **Add URL**. Sign-in emails then link to
+    Cloudflare. (`setup_cloudflare.py --make-main` does the same, but needs new Supabase and Cloudflare tokens.) Then tell
+    Claude, who deletes the old Vercel Stripe webhook. If Google sign-in is on, add the Cloudflare address to the Google client's
     Authorized JavaScript origins (part H). Your own domain (part D) is then added in Cloudflare instead of Vercel:
     Worker `onedream` > Settings > **Domains & Routes** > Add > Custom domain.
 51. **After a week on Cloudflare:** delete the Vercel project (vercel.com > `onedream` > Settings > Advanced > Delete)

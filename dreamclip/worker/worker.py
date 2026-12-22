@@ -23,7 +23,7 @@ Config (never in git)
   ~/.config/gemini/key              Gemini API key (Nano Banana 3), already used by the pipeline.
 Python 3.9+ and ffmpeg. Standard library only.
 """
-import datetime, json, os, signal, socket, subprocess, sys, tempfile, time
+import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "auto"))
@@ -31,6 +31,8 @@ import pipeline  # noqa: E402
 
 BUCKET = "films"
 STEPS = ("director", "stills", "clips", "join")
+FILM_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+DB_MARK = "database.txt"  # in each work folder: the Supabase address its film belongs to
 DEFAULT_ENV = "~/.config/onedream/worker.env"
 DEFAULT_MS_KEY = "~/.config/onedream/dashscope-key"
 
@@ -348,6 +350,8 @@ class Worker:
         state = {}
         try:
             self._prepare_phase_disk(fid, dream, place, style, people, choices, phase, redraws, job.get("plan"))
+            with open(os.path.join(out, DB_MARK), "w", encoding="utf-8") as f:
+                f.write(self.sb.url + "\n")
             run_steps = ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
             for step in run_steps:
                 self.set_film(fid, {"step": step})
@@ -413,25 +417,38 @@ class Worker:
             except Exception as e2:  # noqa: BLE001
                 log("could not mark the film failed: %s" % e2)
 
+    def made_for_this_database(self, fid):
+        """A test database does not know the real films, so a folder is only ours to delete if it carries our mark."""
+        try:
+            with open(os.path.join(self.work, fid, DB_MARK), encoding="utf-8") as f:
+                return f.read().strip() == self.sb.url
+        except OSError:
+            return False
+
     def sweep(self):
-        """Delete stored films whose dream was deleted (at most once an hour)."""
+        """Delete the files of films whose dream or account was deleted, stored and on this computer (once an hour)."""
         if time.time() - self.last_sweep < 3600:
             return
         self.last_sweep = time.time()
-        folders = [x["name"] for x in self.sb.list_folders() if x.get("id") is None and x.get("name")]
-        if not folders:
-            return
+        stored = [x["name"] for x in self.sb.list_folders() if x.get("id") is None and x.get("name")]
+        local = [n for n in os.listdir(self.work) if FILM_ID.match(n) and self.made_for_this_database(n)]
+        ids = sorted(set(stored) | set(local))
         known = set()
-        for i in range(0, len(folders), 100):
-            rows = self.sb.get("dream_films", "select=id&id=in.(%s)" % ",".join(folders[i:i + 100])) or []
+        for i in range(0, len(ids), 100):
+            rows = self.sb.get("dream_films", "select=id&id=in.(%s)" % ",".join(ids[i:i + 100])) or []
             known.update(r["id"] for r in rows)
-        gone = [f for f in folders if f not in known]
+        gone = [f for f in stored if f not in known]
         if gone:
             paths = []
             for f in gone:
                 paths.extend([f + "/film.mp4", f + "/poster.jpg", f + "/still1.jpg", f + "/still2.jpg", f + "/still3.jpg"])
             self.sb.remove(paths)
             log("removed %d film(s) whose dream was deleted" % len(gone))
+        gone_local = [f for f in local if f not in known]
+        for f in gone_local:
+            shutil.rmtree(os.path.join(self.work, f))
+        if gone_local:
+            log("removed %d work folder(s) on this computer whose dream was deleted" % len(gone_local))
 
     def loop(self, once=False, poll=20):
         self.release_own_locks()
