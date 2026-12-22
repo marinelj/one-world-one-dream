@@ -93,8 +93,9 @@ filing is needed, because Vercel's servers are outside mainland China.
 
 ## F. Turn on dream films (this is where money starts)
 
-15. **With the Token Plan key you have (your choice, 22 Dec) there is nothing to do here:** you say yes to a film, and
-    Claude starts it on the Mac Studio, for your own dreams only.
+15. **With the Token Plan key you have (your choice, 22 Dec: only your own dreams, one film at a time) there is nothing
+    to do here:** name a dream in the chat. Claude tells you the cost, makes the 3 pictures after your yes, and asks once
+    more before the video. Visitors can't ask for films.
     The rest of this step is for later, when other people's dreams become films. On the Mac Studio: Model Studio console (Beijing) > **API Key** > **Create**, a normal pay-as-you-go
     key that starts with `sk-` and not `sk-sp-`. Copy it, then in Terminal:
     ```bash
@@ -111,7 +112,7 @@ filing is needed, because Vercel's servers are outside mainland China.
     Each film costs you about 7.7 CNY at list price (Qwen4-Max ~0.1, Nano Banana 3 stills ~1.5, HappyWan 6.0).
     The worker stops a film at 9.5 CNY, plus 1.8 for each free redraw the dreamer asks for (at most 2, so 13.1 CNY), and
     starts no new film once 24 hours could pass 40 CNY. Set `films_open` back to `false` to stop.
-    (22 Dec: `films_open` is already `true`, but the film maker is not running, so films wait in line.)
+    (22 Dec: `films_open` is `false`: closed for visitors, your choice.)
 18. Open one of your dreams and press **Make my dream film** (your free credit). It's ready in about 10 minutes.
 
 ## G. Decisions only you can make

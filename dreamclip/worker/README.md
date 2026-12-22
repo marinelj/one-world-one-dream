@@ -76,9 +76,17 @@ Because of the last row, the worker takes a Token Plan key only together with on
 dreamer's words with it: a film of someone else's goes back in line untouched.
 
 ```bash
-python3 worker.py --live --once --allow-token-plan --only-dreamer <account id>                      # one step of one film
-bash install-mac.sh --daily-cap-cny 40 --allow-token-plan --only-dreamer <account id>               # always on
+export DASHSCOPE_KEY_FILE=~/.config/dashscope/key                       # the key stays where it is
+ME="--live --once --allow-token-plan --only-dreamer <account id>"
+python3 worker.py $ME --dream <dream id>                                # paid: storyboard and 3 pictures, then it stops
+python3 worker.py $ME --dream <dream id> --redraw "what to change"      # paid: 3 new pictures (at most twice)
+python3 worker.py $ME --dream <dream id> --confirm                      # paid: the video
 ```
+
+`--dream` works while films are closed for visitors (`films_open` = false) and spends no dream credit. It follows the
+website's rules: pictures first, then the dreamer's yes. Each of these lines is a paid run, so say the cost and wait for
+the owner's yes before each one. For an always-on worker: `bash install-mac.sh --daily-cap-cny 40 --allow-token-plan
+--only-dreamer <account id>`.
 
 With a Token Plan key, the CNY amounts of the director and the clips in `cost_ledger` are list prices, not money. The caps
 still count them, so they also limit how fast the Credits go. If the Credits run out or the key is refused, the film goes

@@ -114,11 +114,11 @@ Tag `interactive-3d-v1` (commit 10b4e32) = the saved interactive game from befor
 - **Old site:** https://onedream-delta.vercel.app (Vercel Hobby, team `marine-team`, functions in Tokyo) runs the same code.
 - **Database:** Supabase project `onedream` in Tokyo (`ap-northeast-1`), Free plan, 1,000 sample dreams. Free projects
   pause after about 7 days without visits. Built-in email sends only about 2 mails an hour (part E: Resend).
-- **Films:** open (`film_settings.films_open = true`), but **the film worker is not running**: last seen 17 Dec, 16:14 UTC.
-  A film asked for today spends the dreamer's credit and waits in line. No film is waiting (22 Dec). The worker
-  waits for the user's answer about the Token Plan key (section 8, step 1).
+- **Films:** **closed for visitors** since 22 Dec (`film_settings.films_open = false`, the user's choice: "Only mine, one
+  film at a time"). No film was waiting. The user's own films are made by hand, one paid step at a time, with
+  `worker.py --dream` (section 8, step 1). No worker runs in the background.
 - **Stripe:** **test mode** is live and was tested (step 41, 15 Dec). Test buying closes by itself while films are
-  open. Real payments need steps 42-43 and the site on Cloudflare first.
+  open, so it is open again since 22 Dec. Real payments need steps 42-43 and the site on Cloudflare first.
 - **Sign-in:** email works. Google and Apple buttons stay hidden until the user switches them on in Supabase, so the site
   [degrades gracefully](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#157-degrade-gracefully).
 
@@ -179,7 +179,7 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 | Work | State | Waiting for |
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
-| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: whose dreams to film with the Token Plan key, then a yes for each film (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
+| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: names a dream, then a yes for each film (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
 | "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
 | Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
@@ -194,8 +194,9 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 
 1. **Film worker on (the user's yes for each film).** On 22 Dec the user chose to keep using the Token Plan key. With it
    the worker films one account's dreams only (`dreamclip/worker/README.md`, "Keys"). A film costs about 1.4 CNY of
-   Google pictures (at most 3.5, plus 1.8 for each redraw) and plan Credits for the rest. Whose dreams and how often it
-   runs [comes down to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#264-come-down-to) the user's answer. Filming other people's dreams with this key first needs
+   Google pictures (at most 3.5, plus 1.8 for each redraw) and plan Credits for the rest. The user chose
+   "Only mine, one film at a time" (22 Dec): they name a dream, you say the cost, and after their yes you run
+   `worker.py --dream` on the Mac Studio, show them the 3 pictures, and ask again before the video. Filming other people's dreams with this key first needs
    a new line in the consent box and on `/privacy`.
 2. **Finish the Cloudflare move (steps 50-51):** the user changes Supabase's `Site URL` by hand (one field, no token
    needed), then deletes Vercel a week later.

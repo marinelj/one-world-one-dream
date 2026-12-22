@@ -8,9 +8,13 @@ its poster to the private `films` bucket and marks the film done. The website sh
   python3 worker.py                               status only: settings, films in line, costs. Calls no AI.
   python3 worker.py --fake --once                 test: a fake film made with ffmpeg (local Supabase only, no AI)
   python3 worker.py --live --daily-cap-cny 40     the real worker (paid AI calls, about 7.7 CNY per film)
+  python3 worker.py --live --once --only-dreamer ACCOUNT --dream DREAM [--confirm | --redraw "note"]
+                                                  one step of one film of one's own, also while films are closed for
+                                                  visitors: first the 3 pictures, then --confirm makes the video
 
 Safety
-  * Paid calls happen only with --live, and only while film_settings.films_open is true in the database.
+  * Paid calls happen only with --live, and only while film_settings.films_open is true in the database (or for the
+    one dream named with --dream).
   * --max-cny (default 7.8): the pipeline stops before any step that could take one film over it.
   * --daily-cap-cny (default 40): no new film starts while the last 24 hours' costs + --max-cny would pass it.
   * Every cost is written to the cost_ledger table as soon as the step ends.
@@ -267,6 +271,51 @@ class Worker:
             return True
         rows = self.sb.get("dreams", "select=user_id&id=eq." + urllib.parse.quote(str(job["dream_id"]), safe=""))
         return bool(rows) and rows[0].get("user_id") == self.only_dreamer
+
+    def take_own_film(self, dream_id, confirm=False, redraw=None, style="auto", people="auto", choices=None):
+        """The film of one named dream of only_dreamer, taken like claim_dream_film does. It follows the website's rules
+        (3 pictures, the dreamer's yes, 2 redraws) but needs no open films and no dream credit."""
+        q = urllib.parse.quote(str(dream_id), safe="")
+        rows = self.sb.get("dreams", "select=id,user_id,text,lang,city,country,tone&id=eq." + q)
+        if not self.only_dreamer or not rows or rows[0].get("user_id") != self.only_dreamer:
+            sys.exit("Dream %s is not a dream of this account." % dream_id)
+        dream = rows[0]
+        films = self.sb.get("dream_films", "select=id,status,tries,style&dream_id=eq." + q)
+        if not films:
+            if confirm or redraw is not None:
+                sys.exit("This dream has no pictures yet: run it without --confirm or --redraw first.")
+            films = self.sb.ok("POST", "/rest/v1/dream_films", {"dream_id": dream["id"], "user_id": self.only_dreamer, "style": style},
+                               headers={"Prefer": "return=representation"})
+            self.sb.insert("film_jobs", {"film_id": films[0]["id"], "people": people, "choices": choices or {}, "phase": "stills"})
+        film, fid = films[0], films[0]["id"]
+        job = self.sb.get("film_jobs", "select=people,choices,phase,redraws,note,plan,locked_until&film_id=eq." + fid)[0]
+        tries, changes = film.get("tries") or 0, {}
+        # A film whose worker stopped may be taken again once its lock has run out (never while another run may be paying).
+        lock = job.pop("locked_until", None)
+        left_behind = film["status"] == "running" and (not lock or lock[:19] < now_iso()[:19])
+        if film["status"] == "review":
+            if confirm:
+                changes = {"phase": "clips"}
+            elif redraw is not None:
+                if (job.get("redraws") or 0) >= 2:
+                    sys.exit("Both redraws are used: add --confirm to make the video.")
+                changes = {"phase": "stills", "redraws": (job.get("redraws") or 0) + 1, "note": redraw.strip()[:400] or None, "plan": None}
+            else:
+                sys.exit("The 3 pictures are waiting for the dreamer: add --confirm or --redraw \"what to change\".")
+            tries = 0
+        elif confirm or redraw is not None or not (film["status"] in ("queued", "failed") or left_behind):
+            sys.exit("This film is %s: nothing to do." % film["status"])
+        job.update(changes)
+        self.sb.patch("film_jobs", "film_id=eq." + fid, dict(changes, worker=self.name[:80], locked_until=now_iso(3600), error=None))
+        self.set_film(fid, dict({"storyboard": None} if "plan" in changes else {}, status="running", step=None, tries=min(tries + 1, 10)))
+        return dict(job, film_id=fid, dream_id=dream["id"], tries=tries + 1, dream_text=dream["text"], style=film.get("style"),
+                    **{k: dream.get(k) for k in ("lang", "city", "country", "tone")})
+
+    def film_own(self, dream_id, **options):
+        spent = self.spent_24h()
+        if spent + self.max_cny > self.daily_cap:
+            sys.exit("Daily cap: %.2f CNY in the last 24 h + %.2f for a film > %.2f." % (spent, self.max_cny, self.daily_cap))
+        self.make_film(self.take_own_film(dream_id, **options))
 
     def set_film(self, fid, values):
         rows = self.sb.patch("dream_films", "id=eq." + fid, values)
@@ -553,6 +602,13 @@ def main(argv):
     only_dreamer = arg(argv, "--only-dreamer")
     if only_dreamer and not FILM_ID.match(only_dreamer):
         sys.exit("--only-dreamer needs an account id (a UUID).")
+    own_dream = arg(argv, "--dream")
+    if own_dream and not (only_dreamer and "--once" in argv):
+        sys.exit("--dream makes one step of one's own film: add --once --only-dreamer <account id>.")
+    if not own_dream and ("--confirm" in argv or "--redraw" in argv):
+        sys.exit("--confirm and --redraw need --dream <dream id>.")
+    if "--confirm" in argv and "--redraw" in argv:
+        sys.exit("Pick one: --confirm or --redraw.")
     name = arg(argv, "--name", socket.gethostname().split(".")[0] + "-film-worker")
     if fake:
         if not (url.startswith("http://127.0.0.1") or url.startswith("http://localhost")) and "--allow-remote" not in argv:
@@ -576,7 +632,17 @@ def main(argv):
     if live and token_plan:
         log("Token Plan key: the director and the video use the plan's Credits. The CNY amounts for them are list prices, "
             "kept as a safety limit; only the pictures (Google) are billed in money.")
-    Worker(sb, work, max_cny, daily_cap, name, fake=fake, only_dreamer=only_dreamer).loop(once="--once" in argv, poll=float(arg(argv, "--poll", "20")))
+    w = Worker(sb, work, max_cny, daily_cap, name, fake=fake, only_dreamer=only_dreamer)
+    if own_dream:
+        try:
+            style = pipeline.pick_option("styles", arg(argv, "--style")) or "auto"
+            people = pipeline.pick_option("people", arg(argv, "--people")) or "auto"
+            choices = pipeline.pick_choices(json.loads(arg(argv, "--choices", "{}")))
+        except (pipeline.PipelineError, ValueError) as e:
+            sys.exit("Film choices: %s" % e)
+        w.film_own(own_dream, confirm="--confirm" in argv, redraw=arg(argv, "--redraw"), style=style, people=people, choices=choices)
+        return 0
+    w.loop(once="--once" in argv, poll=float(arg(argv, "--poll", "20")))
     return 0
 
 
