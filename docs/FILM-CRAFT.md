@@ -41,10 +41,16 @@ dream's own words win.
 1. **Free check** (`audit_storyboard`, standards S1 to S8): is everything filled in, is the light not the same everywhere, are
    the cuts well timed?
 2. **Storyboard critic** (Qwen4-Max, 8 scores): does the turn really turn, does the light fit the feeling, is it the same place?
-3. **Picture check** (Gemini): is it really the same room as in the earlier picture, and is the light the one we asked for?
+3. **Picture check** (Gemini): is it really the same room as in the earlier picture, is the light the one we asked for,
+   and is nothing impossible or suddenly different?
 4. **The dreamer**, who sees the 5 pictures before the video is made.
 
-What we know so far: in the first real try (22 December 2026) the director followed the rules in its first storyboard. It had
-one turning point, the same room before and after, and cold light for the empty house. It did not follow the rhythm rule: all
-five clips had the same length, so that rule is now a check too. Not proven yet: how well the pictures
-and the video follow them.
+What we know so far, from the first real try (22 December 2026):
+
+- **The storyboard** had one turning point, the same room before and after, and cold light for the empty house. It did not
+  follow the rhythm rule: all five clips had the same length. So that rule is now a check too.
+- **The pictures** kept the room, the faces and the armchair the same. Giving the earlier picture as a guide works well.
+- **The picture check** gave all five pictures 5 out of 5, but a person saw two faults at once: an armchair without a back,
+  and a big mansion that became a small cottage in the next picture. The check now has to write down what it sees before it
+  judges, and it looks for these two faults.
+- **Not proven yet:** how well the video follows the rules.

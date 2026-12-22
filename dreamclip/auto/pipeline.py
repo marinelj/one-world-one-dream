@@ -191,7 +191,7 @@ F1. One turning point: find the moment after which the dream is not the same any
 F2. One shot, one job: "job" says in a few words the ONE new fact or feeling a still gives. No two stills have the same job.
 F3. Set up, then pay off: a change only surprises when the viewer clearly saw the state before it. The "before" still shows the thing that will change large and clear. When "before" and "after" are the same place, "after" is seen from the same spot and the same angle, so that only the change is different. An important thing that the dream leaves behind, loses or comes back for is clearly seen in the "before" still, where it was left. It is still there in the "after" still, unless the dream itself says that it is gone.
 F4. Distance is emotion: "size" is "wide" (a place, loneliness, a crowd), "medium" (people and what they do) or "close" (a feeling, a threat, one important object). The camera is the dreamer's eyes, so "close" means that the person or thing is really near. Use at least two sizes in the film, and write the size into the still prompt.
-F5. One fixed list: "fixed" names every person, outfit and object that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names the ones that are in that picture. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt.
+F5. One fixed list: "fixed" names every person, outfit, object and building (seen from outside) that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names the ones that are in that picture. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt.
 F6. Light follows the feeling: rule 9d. Keep the light while the mood stays; change it when the mood changes.
 F7. Cut on movement or on a matching shape, where it comes naturally: the last beat of a clip ends on a movement or a shape that the next still takes up (something rolls to the right, and the next picture also moves to the right; a round lamp, then the moon). Mark that next shot's transition "match cut". Never add an object only for this. A plain "cut" is the normal transition; use "dissolve" only when time passes or one thing melts into another, and a fade only for falling asleep or waking.
 F8. Sound carries the mood: each clip has its own "sound": only what is heard in that clip, and in its last second, if it helps, the first soft sound of the next scene. For an empty or eerie moment write near silence and one small sound.
@@ -202,7 +202,7 @@ Still rules (exactly %(n)d stills, in dream order)
 10. Each still depicts ONE clear, coherent dramatic moment and place — the start frame of its clip. Pick the %(n)d moments that carry the dream from its beginning to its end, and never cram 2-3 contradictory events into one picture. Show the cause before the effect: something the dreamer goes to fetch is seen being fetched; someone who arrives later is NOT in the picture before they arrive; something left behind is missed before it is looked for. If the dream has fewer moments than stills, show a moment again from a new view that adds a fact or a feeling (wide, close, what the dreamer turns to), never an invented event. If a later beat reverses an earlier state (for example a trashed party house becoming astonishingly spotless and clean), show that new state cleanly with ZERO leftover mess or ghost artefacts.
 10a. Same place, same picture: every still has "place", a short name for where it is. When a still shows a place that an earlier still already showed, give it exactly the same "place" name and set "same_place_as" to that earlier still's id (the one that shows the place best); otherwise "same_place_as" is null. The image model then gets that earlier picture as its guide. So describe the same walls, windows, doors, stairs, floor and big furniture in the same positions, seen from a similar spot, and say clearly what has changed: tidy instead of trashed, empty instead of crowded, another light.
 11. Each still "prompt" stands alone (the image model sees nothing else): a film still in the film's visual look, first-person view at eye height, 16:9, the exact place, light, palette, lens and every person or object in view, by its name in "fixed" or with its look and everyday clothes. Do NOT include floating hands at the bottom of the frame unless the dreamer is actively gripping or pushing an object in this exact beat; otherwise state cleanly that no hands or body parts are in frame. End with: no text, no captions, no logos, no watermark. Keep it to 90-150 words.
-11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, furniture piece, object and spatial clue for THAT clip's beat visibly inside its starting still (not an empty frame hoping the video model will invent people later).
+11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, furniture piece, object and spatial clue for THAT clip's beat visibly inside its starting still (not an empty frame hoping the video model will invent people later). Show each thing from the side that the dreamer really sees in that moment: someone who pushes an armchair stands behind it, so its tall back is towards the camera, the hands hold the top of the back, and the seat can't be seen.
 
 Clip rules (exactly %(n)d clips; clip i starts on still i)
 12. "duration" is a whole number of seconds, at least 3; the %(n)d durations add up to exactly %(seconds)d. Most clips last 3 to 5 seconds; the longest one is for the turn (rule F10). Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
@@ -1018,7 +1018,9 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
 VISUAL_CRITIC_SYSTEM = """[STILL_VISUAL_QUALITY_CRITIC]
 You are the visual continuity and fidelity inspector for OneDream films. You inspect the rendered start-frame images (still1, still2, ...) against the original dream text and intended storyboard prompts BEFORE expensive video generation starts. Reply with one JSON object only.
 
-Check every image strictly for these 7 visual defects:
+Look before you judge: for each still, first write in "seen" what the image really shows (people, objects and their visible parts, buildings, light), in 20-40 words, without copying the prompt. Then compare "seen" with the text and with the other images.
+
+Check every image strictly for these 9 visual defects:
 1. Plot or physical-state mismatch: missing key person/object/twist, or leftover mess/debris/chairs when the dream says the room is spotless and clean, or missing half of a hybrid space (e.g. bedroom + cloakroom). A strange detail that the dream itself tells is right, not a defect.
 2. Zombie hands / profile-prop pollution: disembodied floating hands, grey hoodie sleeves, tangled earphone/headphone wires, or laptops/cables pinned to the lower edge of the frame when the dreamer is NOT actively gripping or pushing something in that exact beat.
 3. Costume or building hijacking: people dressed in wizard cloaks/robes, floating candles added to ordinary scenes, or explicit dream architecture (like beachfront mansions) replaced by shacks/stalls.
@@ -1026,11 +1028,13 @@ Check every image strictly for these 7 visual defects:
 5. On-screen text, subtitles, watermarks, or severely broken anatomy.
 6. A different place: when the text says that a still shows the same place as an earlier still, compare the two images. The room shape, windows, doors, stairs, ceiling, floor and big furniture must be recognisably the same; only what the prompt changes may differ. Answer in "same_place": true or false, or null when the still has no earlier picture.
 7. Wrong light: the light and colours do not match the still's intended light (for example a warm golden glow where cold, pale light was asked).
+8. An impossible object or view: something has a missing, doubled or wrong part (an armchair without a back, a table with three legs), or it is seen from a side that the viewer could not see in that moment (someone who pushes an armchair away from himself sees its back, not its seat).
+9. A thing that changes: the same building, piece of furniture, vehicle or outfit looks clearly different from an earlier still, also when the two stills show different places (a big white mansion from the beach that has become a small wooden cottage from its deck).
 
 Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still, write a concrete "prompt_fix" sentence telling the image generator exactly what to remove/change on redraw.
 
 JSON shape, with one entry for every still:
-{"pass":true,"stills":[{"id":"still1","pass":true,"score":5,"same_place":null,"issues":[],"prompt_fix":""}]}"""
+{"pass":true,"stills":[{"id":"still1","seen":"","pass":true,"score":5,"same_place":null,"issues":[],"prompt_fix":""}]}"""
 
 
 def still_reference(plan, i, no_ref=()):
@@ -1135,7 +1139,7 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
     body = {
         "systemInstruction": {"parts": [{"text": VISUAL_CRITIC_SYSTEM}]},
         "contents": [{"role": "user", "parts": user_parts}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 3000, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4000, "responseMimeType": "application/json"},
     }
     t0 = time.time()
     models_to_try = [GEMINI_VISION_MODEL] + [m for m in ("gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash") if m != GEMINI_VISION_MODEL]

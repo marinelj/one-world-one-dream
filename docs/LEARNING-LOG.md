@@ -450,3 +450,18 @@ Vercel, GitHub.
 - **Proof:** `test_a_reply_with_only_the_changed_stills_is_put_into_the_storyboard`, `test_an_unusable_reply_is_not_shown_again`
   and `test_the_critic_knows_what_the_dreamer_chose`. The real answers from that run, played back for free, now give a storyboard
   that passes the free checks.
+
+#### 2026-12-22: The new film rules work in real pictures, and a checker that says 5 out of 5 has not always looked
+- **What happened:** the first five real pictures with the new rules cost 2.43 CNY. The clean house is really the same room
+  as the party house, and the friends keep their faces. But an armchair had no back, and a mansion became a cottage. The
+  picture check gave everything 5 out of 5.
+- **Lesson:**
+  1. **A picture is a better guide than words.** With the party picture as its guide, the image model kept the stairs, the
+     doors and the furniture. Without a guide, "white two-storey beach house" became another house.
+  2. **Ask a checker what it sees before you ask if it is good.** A checker that only reads the wish list finds the wish list.
+  3. **Say from which side a thing is seen.** "Hands grip the chair's arms" gave a view from the seat. Someone who pushes a
+     chair sees its back.
+  4. **Read the storyboard before you pay for pictures.** It costs nothing extra, and it showed that the director had
+     invented a missing armchair and forgotten the longest shot.
+- **Proof:** `VISUAL_CRITIC_SYSTEM`, rules 11a, F3 and F5 in `dreamclip/auto/pipeline.py`. Whether the stricter picture check
+  finds such faults is not tested yet, because each real check is a paid call.
