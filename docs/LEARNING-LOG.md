@@ -394,3 +394,21 @@ Vercel, GitHub.
      films, so "not in the database" would have deleted paid films. Each work folder now carries a mark.
 - **Proof:** `web/lib/delete-account.ts`, `web/tests/e2e-account.cjs`, `Worker.sweep` in `dreamclip/worker/worker.py`,
   `web/tests/films.test.mjs`.
+
+#### 2026-12-22: The paid clip was fine; the free join step froze it
+- **What happened:** the owner asked for a score of the finished beach party film (`beach-party-v2`). From 8.0 s to 13.9 s the
+  picture is one frozen frame of the night beach, so the party and the furious father never appear, although his voice is
+  heard. The earlier note blamed HappyWan for "jumping straight to the second location" and planned a 1.80 CNY redo of
+  `clip2`. But `clips/clip2.mp4` holds the party, the father and the walk, all moving. The join made each cut a 0.05 s
+  `xfade`, and ffmpeg 6.0 (the Mac Studio's version) then shows only the middle clip's last frame for its whole length.
+  ffmpeg 6.1 does not, so tests on another machine stayed green. `xfade` also turned every film into 4:4:4 video, which
+  Apple's decoder is reported not to play.
+- **Lesson:**
+  1. **Watch the finished film, not only its parts.** Three gates check the storyboard and the stills; none looked at the
+     joined film. `run_join` now compares it with the clips and falls back to a plain join if a freeze was added.
+  2. **Before paying to redo a clip, open that clip by itself.** The fault may be in a free step after it.
+  3. **Test with the version that runs in production.** The new join test fails on the old code with ffmpeg 6.0.
+  4. **A rule built on a wrong cause costs quality.** `S4` (no cut inside a clip) came from this same wrong reading.
+     Both clips cut exactly where they were told to, so the rule should be looked at again.
+- **Proof:** `join_filter_graph`, `freeze_seconds` and `run_join` in `dreamclip/auto/pipeline.py`,
+  `test_join_keeps_every_clip_moving_and_plays_on_iphone` in `dreamclip/auto/test_pipeline.py`.

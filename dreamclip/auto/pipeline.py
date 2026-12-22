@@ -1211,8 +1211,8 @@ def join_transitions(plan):
         "fade to black": ("fadeblack", 0.40),
         "fade to white": ("fadewhite", 0.40),
         "whip pan": ("smoothleft", 0.25),
-        "cut": ("fade", 0.05),
-        "match cut": ("fade", 0.05),
+        "cut": ("cut", 0.0),
+        "match cut": ("cut", 0.0),
     }
     out = []
     for b in range(len(clips) - 1):
@@ -1223,7 +1223,7 @@ def join_transitions(plan):
         if tr in mapping:
             out.append(mapping[tr])
         elif clips[b].get("last_still"):
-            out.append(("fade", 0.05))
+            out.append(("cut", 0.0))
         else:
             out.append(("dissolve", 0.35))
     return out
@@ -1245,34 +1245,59 @@ def probe_duration(path, fallback):
 
 
 def join_filter_graph(durations, transitions):
-    """Build an ffmpeg filter_complex graph with normalized 480p/24fps streams, xfade video transitions and acrossfade audio."""
+    """Build an ffmpeg filter_complex graph with normalized 480p/24fps streams. A cut is a plain concat, everything else
+    is an xfade with an acrossfade. (A cut used to be a 0.05 s xfade: ffmpeg 6.0 then shows only the last frame of the
+    middle clip, frozen, for that clip's whole length.) xfade works in 4:4:4, which Safari and iPhones can't play, so
+    the result goes back to yuv420p."""
     n = len(durations)
     parts = [
         "[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,"
         "fps=24,format=yuv420p,settb=AVTB,setsar=1[v%d]" % (i, i)
         for i in range(n)
     ] + [
-        "[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a%d]" % (i, i)
+        # Sound is made exactly as long as its picture, with a 20 ms fade at both ends so a cut never clicks.
+        "[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=0:%.3f,"
+        "afade=t=in:d=0.02,afade=t=out:st=%.3f:d=0.02[a%d]" % (i, durations[i], max(0.0, durations[i] - 0.02), i)
         for i in range(n)
     ]
     if n == 1:
-        parts.append("[v0]null[v]")
+        parts.append("[v0]format=yuv420p[v]")
         parts.append("[a0]anull[a]")
         return ";".join(parts)
     cur_dur = float(durations[0])
     for i in range(1, n):
         tr_name, tr_dur = transitions[i - 1]
         d_next = float(durations[i])
-        td = max(0.05, min(float(tr_dur), cur_dur * 0.4, d_next * 0.4))
-        offset = max(0.05, cur_dur - td)
         v_in = "[v0]" if i == 1 else "[vx%d]" % (i - 1)
-        v_out = "[v]" if i == n - 1 else "[vx%d]" % i
+        v_out = ",format=yuv420p[v]" if i == n - 1 else ",fps=24,settb=AVTB[vx%d]" % i
         a_in = "[a0]" if i == 1 else "[ax%d]" % (i - 1)
         a_out = "[a]" if i == n - 1 else "[ax%d]" % i
+        if tr_name == "cut":
+            parts.append("%s[v%d]concat=n=2:v=1:a=0%s" % (v_in, i, v_out))
+            parts.append("%s[a%d]concat=n=2:v=0:a=1%s" % (a_in, i, a_out))
+            cur_dur += d_next
+            continue
+        td = max(0.05, min(float(tr_dur), cur_dur * 0.4, d_next * 0.4))
+        offset = max(0.05, cur_dur - td)
         parts.append("%s[v%d]xfade=transition=%s:duration=%.3f:offset=%.3f%s" % (v_in, i, tr_name, td, offset, v_out))
         parts.append("%s[a%d]acrossfade=d=%.3f:c1=tri:c2=tri%s" % (a_in, i, td, a_out))
         cur_dur = offset + d_next
     return ";".join(parts)
+
+
+def freeze_seconds(path):
+    """Seconds of completely still picture (stretches of 1 s or more) in a video, from ffmpeg's freezedetect."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-vf", "freezedetect=n=0.0003:d=1",
+                        "-an", "-f", "null", "-"], capture_output=True, text=True)
+    total, start = 0.0, None
+    for kind, val in re.findall(r"freeze_(start|end): ([0-9.]+)", r.stderr):
+        if kind == "start":
+            start = float(val)
+        elif start is not None:
+            total, start = total + float(val) - start, None
+    if start is not None:  # still frozen when the video ends
+        total += max(0.0, probe_duration(path, start) - start)
+    return total
 
 
 def run_join(plan, out, name, log=print):
@@ -1288,8 +1313,14 @@ def run_join(plan, out, name, log=print):
     fg = join_filter_graph(durations, transitions)
     r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", fg, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", dest], capture_output=True, text=True)
-    if r.returncode != 0:
-        log("join: xfade failed (%s), falling back to plain concat" % r.stderr[-200:].strip())
+    problem = r.stderr[-200:].strip() or "ffmpeg error" if r.returncode != 0 else None
+    if not problem:
+        # Watch the joined film once: a join must never add a frozen picture that the paid clips don't have.
+        added = freeze_seconds(dest) - sum(freeze_seconds(f) for f in files)
+        if added >= 1.0:
+            problem = "the joined film has %.1f s of frozen picture that the clips don't have" % added
+    if problem:
+        log("join: transitions failed (%s), falling back to plain concat" % problem)
         norm = "".join("[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1[v%d];[%d:a]aresample=48000[a%d];" % (i, i, i, i) for i in range(n))
         cat = "".join("[v%d][a%d]" % (i, i) for i in range(n)) + "concat=n=%d:v=1:a=1[v][a]" % n
         r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", norm + cat, "-map", "[v]", "-map", "[a]",

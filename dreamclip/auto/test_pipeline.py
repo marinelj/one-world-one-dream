@@ -548,12 +548,33 @@ class Run(unittest.TestCase):
             {"id": "clip3", "first_still": "still3", "last_still": None, "duration": 7, "covers_shots": [3], "prompt": "c"},
         ]))
         trs = pipeline.join_transitions(p)
-        self.assertEqual(trs, [("fade", 0.05), ("dissolve", 0.35)])
+        self.assertEqual(trs, [("cut", 0.0), ("dissolve", 0.35)])
         fg = pipeline.join_filter_graph([7.0, 6.0, 7.0], trs)
-        self.assertIn("[v0][v1]xfade=transition=fade:duration=0.050:offset=6.950[vx1]", fg)
-        self.assertIn("[vx1][v2]xfade=transition=dissolve:duration=0.350:offset=12.600[v]", fg)
-        self.assertIn("[a0][a1]acrossfade=d=0.050:c1=tri:c2=tri[ax1]", fg)
+        # A cut is a concat, never a one-frame xfade (ffmpeg 6.0 froze the middle clip of beach-party-v2 that way).
+        self.assertIn("[v0][v1]concat=n=2:v=1:a=0,fps=24,settb=AVTB[vx1]", fg)
+        self.assertIn("[vx1][v2]xfade=transition=dissolve:duration=0.350:offset=12.650,format=yuv420p[v]", fg)
+        self.assertIn("[a0][a1]concat=n=2:v=0:a=1[ax1]", fg)
         self.assertIn("[ax1][a2]acrossfade=d=0.350:c1=tri:c2=tri[a]", fg)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_join_keeps_every_clip_moving_and_plays_on_iphone(self):
+        for transition in ("cut", "dissolve"):
+            with self.subTest(transition=transition), tempfile.TemporaryDirectory() as out:
+                os.makedirs(os.path.join(out, "clips"))
+                for i, src in enumerate(("testsrc2", "mandelbrot", "testsrc")):
+                    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "%s=s=854x480:r=24" % src,
+                                    "-f", "lavfi", "-i", "sine=frequency=%d" % (300 * (i + 1)), "-t", "3", "-pix_fmt", "yuv420p",
+                                    "-preset", "ultrafast", os.path.join(out, "clips", "clip%d.mp4" % (i + 1))], check=True)
+                plan = {"clips": [{"id": "clip%d" % (i + 1), "last_still": None, "duration": 3, "covers_shots": [i + 1]} for i in range(3)],
+                        "shots": [{"transition": "opening"}, {"transition": transition}, {"transition": transition}]}
+                logs = []
+                film = pipeline.run_join(plan, out, "film", log=logs.append)
+                self.assertFalse([x for x in logs if "falling back" in x], logs)
+                self.assertEqual(pipeline.freeze_seconds(film), 0.0)
+                self.assertAlmostEqual(pipeline.probe_duration(film, 0), 9.0 if transition == "cut" else 8.3, delta=0.1)
+                fmt = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt",
+                                      "-of", "csv=p=0", film], capture_output=True, text=True).stdout.strip()
+                self.assertEqual(fmt, "yuv420p")  # 4:4:4 video stays black in Safari and on iPhones
 
     def test_director_recovers_from_curl_52_via_sse_stream(self):
         raw = json.dumps(GOOD_PLAN)
