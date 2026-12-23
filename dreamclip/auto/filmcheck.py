@@ -32,8 +32,9 @@ CUT_NEAR_S = 1.0                          # a written cut comes at most this far
 
 LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
 LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
-ASK_CNY, ASK_WORST_CNY = 0.015, 0.03       # one small question: typical, and the most it can cost
-JUDGE_WORST_CNY = 0.09                    # the judge reads and writes more (about 0.03)
+ASK_CNY, JUDGE_CNY = 0.015, 0.04          # typical cost of one small question, and of the judge
+ASK_TOKENS, JUDGE_TOKENS = 900, 3000      # Gemini stops an answer here (thinking included), so a question has a highest price
+IMAGE_TOKENS = 1300                       # the most for one picture (1,100 measured)
 # With one of these the film is broken: nobody should get it like this. The others make a film less good, not wrong.
 BROKEN = ("unreadable", "length", "format", "frozen", "empty", "speckles", "missing_picture", "silent")
 
@@ -319,23 +320,31 @@ class Asker:
     def __init__(self, ledger, step="film check", log=print):
         self.ledger, self.step, self.log = ledger, step, log
         self.key = pipeline.read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
-        self.lock, self.open, self.refused, self.usd = threading.Lock(), 0, None, 0.0
+        self.lock, self.reserved, self.refused, self.usd = threading.Lock(), 0.0, None, 0.0
         self.tokens = {"promptTokenCount": 0, "candidatesTokenCount": 0, "questions": 0}
 
-    def ask(self, text, files=(), worst=ASK_WORST_CNY):
-        """files: [(label, path)] of jpg or wav."""
+    @staticmethod
+    def highest_price(text, files, most):
+        """The most this question can cost in CNY. A token is at least one byte of text; sound has 32 tokens a second."""
+        read = len(text.encode("utf-8")) + sum(len(label.encode("utf-8")) + (os.path.getsize(p) // 1000 + 100 if p.endswith(".wav") else IMAGE_TOKENS) for label, p in files)
+        usd_in, usd_out = LOOK_USD.get(LOOK_MODEL, (1.50, 7.50))
+        return (read * usd_in + most * usd_out) / 1e6 * pipeline.FX_CNY_PER_USD
+
+    def ask(self, text, files=(), most=ASK_TOKENS):
+        """files: [(label, path)] of jpg or wav. Not asked when the highest price does not fit below the cap."""
+        price = self.highest_price(text, files, most)
         with self.lock:
-            if self.ledger.counted + self.usd * pipeline.FX_CNY_PER_USD + worst + ASK_WORST_CNY * self.open > self.ledger.cap + 1e-9:
+            if self.ledger.counted + self.usd * pipeline.FX_CNY_PER_USD + self.reserved + price > self.ledger.cap - 0.005:  # the bill is rounded
                 self.refused = self.refused or "no budget left below the cap of %.2f CNY" % self.ledger.cap
                 return None
-            self.open += 1
+            self.reserved += price
         try:
             parts = [{"text": text}]
             for label, path in files:
                 mime = "audio/wav" if path.endswith(".wav") else "image/jpeg"
                 parts += [{"text": label}, {"inlineData": {"mimeType": mime, "data": base64.b64encode(pipeline.read_bytes(path)).decode()}}]
             body = {"contents": [{"role": "user", "parts": parts}],
-                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1200 if worst == ASK_WORST_CNY else 4000, "responseMimeType": "application/json"}}
+                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": most, "responseMimeType": "application/json"}}
             code, out = pipeline.curl("POST", pipeline.gemini_vision_url(LOOK_MODEL), {"x-goog-api-key": self.key, "Content-Type": "application/json"}, body, timeout=120)
             if code != 200:
                 self.refused = self.refused or "HTTP %s %s" % (code, out[:160])
@@ -356,7 +365,7 @@ class Asker:
             return None
         finally:
             with self.lock:
-                self.open -= 1
+                self.reserved -= price
 
     def ask_all(self, jobs):
         """jobs: [(text, files)]. Returns the answers in the same order."""
@@ -567,7 +576,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
         return {"skipped": str(e)}
     all_views = views(measured["timeline"], measured["cuts"], measured["seconds"])
     pairs = film_pairs(plan, all_views)
-    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_WORST_CNY > ledger.cap + 1e-9:
+    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY > ledger.cap + 1e-9:
         return {"skipped": "no budget left below the cap of %.2f CNY" % ledger.cap}
     with tempfile.TemporaryDirectory() as td:
         wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])})
@@ -586,7 +595,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
     heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
     seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
             for n, x in enumerate(told, 1) if x}
-    verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), worst=JUDGE_WORST_CNY) if len(seen) == len(all_views) else None
+    verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
     asker.pay()
     if not verdict:
         return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}

@@ -207,6 +207,23 @@ class Measure(unittest.TestCase):
         self.assertIn("another room, floor, light", filmcheck.compare_text("armchair"))
         self.assertNotIn("another room, floor, light", filmcheck.compare_text())
 
+    def test_the_cap_holds_for_the_highest_price_of_every_question(self):
+        pic = os.path.join(self.out, "stills", "still1.jpg")
+        files = [("Image 1:", pic), ("Image 2:", pic)]
+        text = filmcheck.compare_text("armchair")
+        price = filmcheck.Asker.highest_price(text, files, filmcheck.ASK_TOKENS)
+        self.assertGreater(price, (len(text) / 4 + 2 * 1100) * 0.30 * 7.3 / 1e6 + 900 * 2.50 * 7.3 / 1e6)
+        self.assertLess(price, 0.03)
+        g = Gemini()
+        with mock.patch.object(pipeline, "curl", g), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
+            asker = filmcheck.Asker(pipeline.Ledger({}, 0.10))
+            got = asker.ask_all([(text, files)] * 20)
+        self.assertLess(asker.usd * 7.3, 0.10)
+        self.assertEqual(len(g.asked), sum(1 for x in got if x))
+        self.assertLess(len(g.asked), 20)
+        self.assertEqual((round(asker.reserved, 9), "no budget" in asker.refused), (0, True))
+        self.assertTrue(all(x[0] == "COMPARE" for x in g.asked))
+
     def test_a_quote_may_be_shortened_but_not_made_up(self):
         words = "people: An older man in his 50s stands yelling and pointing forward, he seems to push it forward. [00:01] \u4eca\u665a \u529e \u6d3e\u5bf9\u3002"
         for q in ("an older man... stands yelling and pointing", "pushing it forward", "\u4eca\u665a\u529e\u6d3e\u5bf9\uff01", "Older man"):
@@ -215,7 +232,7 @@ class Measure(unittest.TestCase):
             self.assertFalse(filmcheck.is_quote(q, words), q)
 
     def test_a_look_never_stops_a_film(self):
-        for g, cap, reason in ((Gemini(code=503), 1.0, "HTTP 503"), (Gemini("sorry"), 1.0, "unusable"), (Gemini(), 0.2, "no budget")):
+        for g, cap, reason in ((Gemini(code=503), 1.0, "HTTP 503"), (Gemini("sorry"), 1.0, "unusable"), (Gemini(), 0.1, "no budget")):
             res, _, _, logs = self.look(g, cap=cap)
             self.assertTrue(res["pass"])
             self.assertIn(reason, res["look"]["skipped"])
