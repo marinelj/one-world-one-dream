@@ -371,12 +371,16 @@ class Run(unittest.TestCase):
             pipeline.run(DREAM, "low", self.root, 8.0, log=quiet)
         self.assertEqual(Fake.log, [])
 
-    def test_json_mode_refused_falls_back(self):
+    def test_thinking_off_refused_falls_back(self):
         Fake.qwen_needs_thinking = True
         pipeline.run(DREAM, "fb", self.root, 9.5, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen-400", "qwen", "qwen-critic"])
         self.assertEqual(Fake.log[1][1]["thinking_budget"], pipeline.QWEN_THINK_BUDGET)
-        self.assertFalse([b for _, b in Fake.log if b and "response_format" in b])  # JSON mode gave broken storyboards
+        self.assertNotIn("response_format", Fake.log[1][1])  # JSON mode gave broken storyboards
+
+    def test_words_that_nobody_can_draw_are_not_missed_in_a_picture(self):
+        plan = pipeline.normalize(dict(GOOD_PLAN, coverage=GOOD_PLAN["coverage"] + [{"item": "not being able to go in", "still": "still5"}]))
+        self.assertEqual([x for x in pipeline.audit_storyboard(plan, DREAM) if "being" in x], [])
 
     def test_director_gets_place_and_rules(self):
         pipeline.run(DREAM, "place", self.root, 9.5, log=quiet, steps=("director",), place="Havana, Cuba")

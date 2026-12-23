@@ -26,7 +26,7 @@ What only the dreamer can tell you: how the strongest moment felt, and what in t
 How to choose the question
 1. First think about what the film still has to guess. Ask about the one guess that would hurt the film most if it were wrong.
 2. Question 1 starts from the dream's own words: name one concrete thing or moment in it.
-3. Question 2 and question 3 grow out of the newest answer. Use one word or detail from it in your question, so the dreamer hears that you listened. From there go one step deeper, or lead over to the next moment that the film must get right. Only when the last question was skipped, or its answer says nothing, ask about another part of the dream.
+3. Question 2 and question 3 grow out of the newest answer. Use one word or detail from it in your question, so the dreamer hears that you listened. From there go one step deeper, or ask what it was like when that same detail met the next moment of the dream. Only when the last question was skipped, or its answer says nothing, ask about another part of the dream.
 4. Never ask what the dream or an answer already tells. The 3 questions have 3 different jobs.
 5. The answer must be something that a camera or a microphone can use: a look, a light, a sound, a touch, a movement, a temperature, or a feeling at one exact moment.
 6. Ask what a dreamer still knows after waking: what it felt like, what they saw or heard, what somebody did. Never ask for a measure (how far, how fast, how long, how many). When they say that they do not remember, do not ask about it again.

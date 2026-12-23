@@ -715,6 +715,7 @@ _STOPWORDS = {
     "very", "then", "when", "that", "this", "they", "them", "their", "there", "where", "what", "while", "after",
     "before", "about", "around", "through", "inside", "outside", "dream", "dreamer", "scene", "still", "first",
     "second", "third", "final", "other", "another", "holding", "carrying", "standing", "sitting", "walking",
+    "being", "able", "unable", "cannot", "could",
 }
 
 # (label, regex_pattern) forbidden in generated prompts UNLESS the same pattern appears in the original dream text.
@@ -954,12 +955,15 @@ def parse_sse_chat(text):
     return {"choices": [{"message": {"content": "".join(parts)}}], "usage": usage}
 
 
-def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix, log):
+def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix, log, json_mode=False):
     """Call Qwen4-Max, with an HTTP 400 setting fallback and SSE stream recovery on transient drops.
-    No JSON mode (response_format): with it, Qwen put its answer in a list and only 3 of 6 first storyboards were whole.
-    Without it, 6 of 6 were (23 Dec 2026). Every prompt asks for JSON, and parse_json takes it out of the text."""
+    The storyboard is written without JSON mode (response_format): with it, Qwen put its answer in a list and only 3 of 6
+    first storyboards were whole. Without it, 6 of 6 were (23 Dec 2026). The prompt asks for JSON, and parse_json takes it
+    out of the text. The critic keeps JSON mode: without it, it is much stricter, and nobody has tested if it is also better."""
     body = {"model": QWEN_MODEL, "messages": messages, "enable_thinking": False, "max_tokens": max_tokens, "temperature": temperature}
-    fallbacks = [lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    fallbacks = [lambda b: b.pop("response_format")] * json_mode + [lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
     t0 = time.time()
     code, text = post_model_studio(qwen_url, headers, body, 600, log_prefix, log)
     while code == 400 and fallbacks:
@@ -1002,7 +1006,7 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
     content, u, secs = _qwen_chat(
         qwen_url, headers,
         [{"role": "system", "content": STORYBOARD_CRITIC_SYSTEM}, {"role": "user", "content": user_msg}],
-        QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log,
+        QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log, json_mode=True,
     )
     cny = (u.get("prompt_tokens", in_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", 250) * QWEN_OUT_CNY_PER_M) / 1e6
     ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs}, plan=on_token_plan(headers))
