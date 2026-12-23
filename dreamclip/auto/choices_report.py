@@ -2,7 +2,7 @@
 """Shows, with no paid call, how the dreamer's film choices change what the AI models are sent.
 
 It takes a storyboard the director really wrote (default: out/m0597/director.json, from the first paid run) and builds
-the exact text of the director's message, the 3 Nano Banana 3 still prompts and the 3 HappyWan clip prompts, with the
+the exact text of the director's message, the Nano Banana 3 still prompts and the HappyWan clip prompts, with the
 same functions the pipeline uses to send them. It does this once with no choices and once per choice, and writes the
 differences as Markdown. On a real run the director also reads the choices and writes its own storyboard around them;
 this report shows only the fixed part that every prompt gets, whatever the director writes.
@@ -32,10 +32,9 @@ def prompts(plan, dream, place, people, choices):
     p = pipeline.apply_choices(copy.deepcopy(plan), None, people, choices)
     out = {"Director's message": pipeline.director_message(dream, place, None, people, choices)}
     for i in range(len(p["stills"])):
-        out["Still %d (Nano Banana 3)" % (i + 1)] = pipeline.still_text(p, i, i > 0)
-    header = pipeline.clip_header(p)
+        out["Still %d (Nano Banana 3)" % (i + 1)] = pipeline.still_text(p, i, pipeline.still_reference(p, i)[0])
     for c in p["clips"]:
-        out["Clip %s (HappyWan)" % c["id"][-1]] = pipeline.clip_text(p, c, header)
+        out["Clip %s (HappyWan)" % c["id"][-1]] = pipeline.clip_text(p, c)
     frames = ["clip %s: first frame %s, last frame %s" % (c["id"][-1], c["first_still"], c["last_still"] or "none") for c in p["clips"]]
     return out, p["tone"], frames
 
@@ -52,7 +51,8 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "..", "..", "docs", "film-choices-prompt-diffs.md"))
     a = ap.parse_args()
     with open(a.plan, encoding="utf-8") as f:
-        plan = pipeline.normalize(json.load(f))
+        plan = json.load(f)
+    plan = pipeline.normalize(plan, n=len(plan["stills"]))  # the stored storyboard has 3 stills, new ones have 5
     with open(a.dream, encoding="utf-8") as f:
         dream = f.read().strip()
     base, base_tone, base_frames = prompts(plan, dream, a.place or None, None, {})

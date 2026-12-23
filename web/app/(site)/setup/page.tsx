@@ -101,8 +101,8 @@ export default async function SetupPage() {
       );
       checks.push(
         fs.films_open
-          ? { state: 'yes', title: 'Dream films are open', detail: 'People can spend a dream credit to make a film. Each film costs you about 7.7 CNY in AI calls.' }
-          : { state: 'wait', title: 'Dream films are closed', detail: <>When the worker runs and you are ready to pay for AI calls (about 7.7 CNY per film), open Supabase, Table Editor, <code>film_settings</code>, and set <code>films_open</code> to true.</> }
+          ? { state: 'yes', title: 'Dream films are open', detail: 'People can spend a dream credit to make a film. Each film costs you about 9 CNY in AI calls.' }
+          : { state: 'wait', title: 'Dream films are closed', detail: <>When the worker runs and you are ready to pay for AI calls (about 9 CNY per film), open Supabase, Table Editor, <code>film_settings</code>, and set <code>films_open</code> to true.</> }
       );
     }
   }

@@ -39,7 +39,7 @@ computer too: a film with a choice the worker doesn't know fails before any paid
 | One credit per film; a failed film is tried again free, at most 3 tries | `request_dream_film`, `claim_dream_film` | |
 | Films one person can start in 24 h | `film_settings.per_user_daily_limit` | 2 |
 | Films the whole site can start in 24 h | `film_settings.daily_limit` | 10 |
-| Most one film can cost (stops before the step that would pass it) | `--max-cny` | 9.5 CNY, plus 1.8 for each redraw (at most 2) |
+| Most one film can cost (stops before the step that would pass it) | `--max-cny` | 11.5 CNY, plus 3.2 for each redraw (at most 2) |
 | Most all films can cost in 24 h (no new film starts above it) | `--daily-cap-cny` | 40 CNY |
 | A finished step is never paid twice | the pipeline's `state.json` in the work folder | |
 

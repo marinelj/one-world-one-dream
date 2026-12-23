@@ -3,7 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STILL_NAMES = ['still1.jpg', 'still2.jpg', 'still3.jpg'] as const;
+/** 5 key stills; a film made before 22 December 2026 has only the first 3. */
+const STILL_NAMES = ['still1.jpg', 'still2.jpg', 'still3.jpg', 'still4.jpg', 'still5.jpg'] as const;
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;

@@ -3,17 +3,20 @@
 One command turns dream text into a 20 s clip. This is the method we locked on 2026-12-12 after the cliff tests
 (`../i2v/`): stills first, then clips that start (and sometimes end) on those stills.
 
-1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard, 3 still prompts and 3 clip prompts in one
-   JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 5,000 tokens.
-2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. Stills 2 and 3 get still 1 as a style reference, so the look and
-   the people stay the same.
+1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard, 5 still prompts and 5 clip prompts in one
+   JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 9,000 tokens. It follows ten
+   general film-making rules: [`docs/FILM-CRAFT.md`](../../docs/FILM-CRAFT.md).
+2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. When the dream comes back to a place (`same_place_as`), the still gets
+   the earlier picture of that place as its guide, so it stays the same house. Each still has its own `light`, and the
+   people and objects in `fixed` are described with the same words every time.
 3. **Clips: HappyWan** 480P with audio. Clip *i* starts on still *i*. When the director says the action flows straight
-   into the next clip (no place jump), the clip also ends on the next still (first and last frame mode).
+   into the next clip (no place jump), the clip also ends on the next still (first and last frame mode). A clip may
+   hold one cut to a moment that no still shows.
 4. **Join:** ffmpeg, when it is installed.
 
 ```bash
 python3 make_dream.py --dream-file dreams/m0597.txt                      # dry run: plan and cost, calls nothing
-python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 7.8  # the paid run
+python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 11.5  # the paid run
 python3 -m unittest -v test_pipeline                                     # offline tests (fake APIs, no keys)
 ```
 
@@ -37,9 +40,11 @@ the streets and houses look like ordinary ones there). `--retry-failed` makes cl
 Director rules added on 2026-12-13, after the Havana run: 1a (the dreamer's place), 3a (a chase looks back over the
 shoulder at the pursuer) and 3b (what the dreamer only *felt* stays a blur at the edge of the view).
 
-- **Cost (list price):** director ~0.1 CNY, stills ~1.5 CNY (3 x ~$0.068), clips 6.00 CNY (20 s x 0.30). About 7.6 CNY.
+- **Cost (list price, checked 2026-12-22):** director and its critic ~0.3 CNY a round (usually 1-2 rounds), stills ~2.5 CNY
+  (5 x ~$0.068), clips 6.00 CNY (20 s x 0.30). About 9 CNY. A film made before 22 Dec 2026 has 3 stills and cost about 7.7.
 - **Cap:** before each paid step, spent + this step's worst case + the planned cost of the later steps must stay under
-  `--max-cny`, or the run stops before that step.
+  `--max-cny`, or the run stops before that step. With a Token Plan key (`sk-sp-`) the storyboard is
+  paid with plan credits. It is written down, but it does not count toward `--max-cny` (the owner's decision, 22 Dec 2026).
 - **Resume:** `out/<name>/state.json` records every finished step, every cost and each HappyWan task id the moment it
   is created. Running the same command again continues and never pays for a step twice.
 - **Keys:** `~/.config/dashscope/key` (Qwen4-Max and HappyWan) and `~/.config/gemini/key` (Nano Banana 3). They are
