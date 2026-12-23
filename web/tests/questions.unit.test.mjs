@@ -72,9 +72,9 @@ test('question 1 is made from the dream alone; the next ones from the talk so fa
   const third = live.questionMessage({ ...talk, asked, answers: [{ ...asked[0], a: 'So near that I felt his breath.' }], brief: 'My idea: the door.' });
   assert.match(third, /Question 1: How near did the tall man come\?\nAnswer 1: "So near that I felt his breath\."\nQuestion 2: What did you hear\?\nAnswer 2: \(skipped\)/);
   assert.match(third, /Your notes so far:\nMy idea: the door\./);
-  assert.match(third, /Write question 3 of 3, the last one/);
+  assert.match(third, /The dreamer skipped question 2: ask about another part of the dream\.\nWrite question 3 of 3, the last one/);
   const mixed = live.questionMessage({ ...talk, answers: [{ id: 'odd', q: 'What felt wrong?', a: 'The silence.' }] });
-  assert.match(mixed, /Question 1: What felt wrong\?\nAnswer 1: "The silence\."[^]*Write question 2 of 3/);
+  assert.match(mixed, /Question 1: What felt wrong\?\nAnswer 1: "The silence\."[^]*newest answer is: "The silence\."\nMake question 2 out of this answer[^]*Write question 2 of 3/);
 });
 
 test('only a real, new, short question is shown', () => {

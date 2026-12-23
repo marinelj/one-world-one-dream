@@ -57,10 +57,14 @@ export function questionMessage(t: Talk): string {
     const a = answers.get(x.id);
     return `Question ${i + 1}: ${x.q}\n${a && a.a ? `Answer ${i + 1}: "${a.a}"` : `Answer ${i + 1}: (skipped)`}`;
   });
+  const last = talk[talk.length - 1], fresh = last && answers.get(last.id)?.a;
+  const next = !last ? '' : fresh
+    ? `The dreamer's newest answer is: "${fresh}"\nMake question ${n} out of this answer: take up one detail from it (rule 3).\n`
+    : `The dreamer skipped question ${n - 1}: ask about another part of the dream.\n`;
   return `Dream:\n<<<\n${t.text.trim()}\n>>>\n` +
     (lines.length ? `\nThe talk so far:\n${lines.join('\n')}\n` : '') +
     (t.brief ? `\nYour notes so far:\n${t.brief}\n` : '') +
-    `\nWrite question ${n} of ${MAX_QUESTIONS}${n === MAX_QUESTIONS ? ', the last one' : ''}, in the language of ${t.answers.length ? 'the newest answer' : 'the dream'}, and your new notes.`;
+    `\n${next}Write question ${n} of ${MAX_QUESTIONS}${n === MAX_QUESTIONS ? ', the last one' : ''}, in the language of ${t.answers.length ? 'the newest answer' : 'the dream'}, and your new notes.`;
 }
 
 /** The first whole JSON object in a text: Qwen sometimes puts it in a list, and goes on with questions nobody asked for. */

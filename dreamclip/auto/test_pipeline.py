@@ -94,7 +94,7 @@ DEFAULT_VISION_PASS = vision_reply()
 
 class Fake(http.server.BaseHTTPRequestHandler):
     log = []
-    qwen_reject_json_mode = False
+    qwen_needs_thinking = False
     clip_file = None
     fail_tasks = set()
     qwen_replies = []
@@ -130,9 +130,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if "[DREAM_TITLE]" in sys_msg:
                 Fake.log.append(("qwen-title", body))
                 return self._send(200, {"choices": [{"message": {"content": Fake.title_reply}}], "usage": {"prompt_tokens": 200, "completion_tokens": 12}})
-            if Fake.qwen_reject_json_mode and "response_format" in body and not is_critic:
+            if Fake.qwen_needs_thinking and not body["enable_thinking"] and not is_critic:
                 Fake.log.append(("qwen-400", None))
-                return self._send(400, {"code": "InvalidParameter", "message": "response_format not supported"})
+                return self._send(400, {"code": "InvalidParameter", "message": "enable_thinking must be true"})
             if is_critic:
                 Fake.log.append(("qwen-critic", body))
                 reply = Fake.critic_replies.pop(0) if Fake.critic_replies else DEFAULT_CRITIC_PASS
@@ -325,7 +325,7 @@ class Options(unittest.TestCase):
 class Run(unittest.TestCase):
     def setUp(self):
         Fake.log.clear()
-        Fake.qwen_reject_json_mode = False
+        Fake.qwen_needs_thinking = False
         Fake.fail_tasks = set()
         Fake.qwen_replies = []
         Fake.critic_replies = []
@@ -372,10 +372,11 @@ class Run(unittest.TestCase):
         self.assertEqual(Fake.log, [])
 
     def test_json_mode_refused_falls_back(self):
-        Fake.qwen_reject_json_mode = True
+        Fake.qwen_needs_thinking = True
         pipeline.run(DREAM, "fb", self.root, 9.5, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen-400", "qwen", "qwen-critic"])
-        self.assertNotIn("response_format", Fake.log[1][1])
+        self.assertEqual(Fake.log[1][1]["thinking_budget"], pipeline.QWEN_THINK_BUDGET)
+        self.assertFalse([b for _, b in Fake.log if b and "response_format" in b])  # JSON mode gave broken storyboards
 
     def test_director_gets_place_and_rules(self):
         pipeline.run(DREAM, "place", self.root, 9.5, log=quiet, steps=("director",), place="Havana, Cuba")

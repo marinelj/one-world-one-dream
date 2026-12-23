@@ -955,11 +955,11 @@ def parse_sse_chat(text):
 
 
 def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix, log):
-    """Call Qwen4-Max with JSON mode, HTTP 400 setting fallbacks, and SSE stream recovery on transient drops."""
-    body = {"model": QWEN_MODEL, "messages": messages, "response_format": {"type": "json_object"},
-            "enable_thinking": False, "max_tokens": max_tokens, "temperature": temperature}
-    fallbacks = [lambda b: b.pop("response_format", None),
-                 lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
+    """Call Qwen4-Max, with an HTTP 400 setting fallback and SSE stream recovery on transient drops.
+    No JSON mode (response_format): with it, Qwen put its answer in a list and only 3 of 6 first storyboards were whole.
+    Without it, 6 of 6 were (23 Dec 2026). Every prompt asks for JSON, and parse_json takes it out of the text."""
+    body = {"model": QWEN_MODEL, "messages": messages, "enable_thinking": False, "max_tokens": max_tokens, "temperature": temperature}
+    fallbacks = [lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
     t0 = time.time()
     code, text = post_model_studio(qwen_url, headers, body, 600, log_prefix, log)
     while code == 400 and fallbacks:
