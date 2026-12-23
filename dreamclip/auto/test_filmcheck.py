@@ -27,17 +27,15 @@ VERDICT = {"moments": [{"n": 1, "there": "yes", "view": 1, "quote": "a brown arm
 class Gemini:
     """A fake Gemini: it knows which small question it got, and counts them."""
 
-    def __init__(self, verdict=VERDICT, same="yes", code=200, witness=WITNESS, hands=None, new=()):
-        self.hands, self.new = hands or [], list(new)
+    def __init__(self, verdict=VERDICT, same="yes", code=200, witness=WITNESS):
         self.verdict, self.same, self.code, self.witness, self.asked = verdict, same, code, witness, []
 
     def __call__(self, method, url, headers=None, body=None, out_file=None, timeout=300):
         parts = body["contents"][0]["parts"]
         text = parts[0]["text"]
-        kind = next(k for k in ("COMPARE", "WITNESS", "HANDS", "ARRIVALS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
+        kind = next(k for k in ("COMPARE", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
         self.asked.append((kind, text, [p["inlineData"]["mimeType"] for p in parts if "inlineData" in p]))
         answer = {"COMPARE": {"first": "wooden stairs on the right", "second": "x", "differences": ["no stairs", "another floor"], "same": self.same(text) if callable(self.same) else self.same},
-                  "HANDS": {"images": [{"image": 1, "hands": []}, {"image": 2, "hands": self.hands}]}, "ARRIVALS": {"people": [6, 6], "new": self.new},
                   "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
         return self.code, json.dumps({"candidates": [{"content": {"parts": [{"text": answer if isinstance(answer, str) else json.dumps(answer)}]}}],
                                       "usageMetadata": {"promptTokenCount": 3000, "candidatesTokenCount": 300}})
@@ -153,8 +151,7 @@ class Measure(unittest.TestCase):
     def test_nobody_who_sees_the_film_knows_the_story(self):
         res, g, ledger, _ = self.look()
         self.assertTrue(res["pass"], res["problems"])
-        self.assertEqual({k: len(g.of(k)) for k in ("WITNESS", "COMPARE", "HANDS", "ARRIVALS", "LISTEN", "JUDGE")},
-                         {"WITNESS": 3, "COMPARE": 4, "HANDS": 0, "ARRIVALS": 3, "LISTEN": 1, "JUDGE": 1})
+        self.assertEqual({k: len(g.of(k)) for k in ("WITNESS", "COMPARE", "LISTEN", "JUDGE")}, {"WITNESS": 3, "COMPARE": 4, "LISTEN": 1, "JUDGE": 1})
         for kind, text, media in g.asked:
             if kind == "JUDGE":
                 self.assertEqual(media, [])  # it never sees the film
@@ -163,7 +160,7 @@ class Measure(unittest.TestCase):
             else:
                 for story in ("chair", "everyone", "clean house", "photoreal", "dream"):
                     self.assertNotIn(story, text.replace("clean room", ""))
-        self.assertAlmostEqual(ledger.total, 12 * (3000 * 0.30 + 300 * 2.50) / 1e6 * 7.3, delta=0.01)
+        self.assertAlmostEqual(ledger.total, 9 * (3000 * 0.30 + 300 * 2.50) / 1e6 * 7.3, delta=0.01)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "film-check.jpg")))
         with open(os.path.join(self.out, "film-check.json"), encoding="utf-8") as f:
             self.assertEqual([m["there"] for m in json.load(f)["look"]["moments"]], ["yes", "weak", "yes"])
@@ -193,27 +190,6 @@ class Measure(unittest.TestCase):
         self.assertEqual(filmcheck.film_pairs(plan, both), [(3.08, 5.85, 1, None, "clip2"), (3.08, 6.08, 2, None, "clip2"), (7.08, 8.85, 3, None, "clip3"), (3.08, 7.08, 3, "armchair", "clip2")])
         plan["clips"][0]["prompt"] = "0-3 s: the camera moves, then the picture dissolves to a bedroom."
         self.assertEqual(filmcheck.film_pairs(plan, [("clip1", 0.0, 3.0, False)]), [(0.08, 1.47, 1, None, "clip1")])  # not its last second
-
-    def test_two_left_hands_and_people_from_nowhere_are_found(self):
-        """23 Dec 2026: the owner saw both in a finished film. The check had looked at three frames of each scene only."""
-        back = lambda thumb: {"side": "back", "thumb": thumb}
-        self.assertEqual([filmcheck.hand_of(h) for h in (back("right"), back("left"), {"side": "palm", "thumb": "left"}, back("hidden"), {})], ["left", "right", "left", None, None])
-        read = lambda *hands: filmcheck.wrong_hands({"images": [{"hands": []}, {"hands": list(hands)}]})
-        self.assertEqual(read(back("right"), back("right")), (1, "two left hands of one person"))
-        self.assertIsNone(read(back("right"), back("left")))
-        self.assertIsNone(read(back("right"), back("hidden")))
-        self.assertEqual(read(*[back("hidden")] * 3), (1, "3 hands of one person"))
-        plan = copy.deepcopy(PLAN)
-        self.assertEqual([j[3] for j in filmcheck.flow_jobs(plan, [("clip2", 3.0, 6.0, False)])], ["appeared"])
-        plan["clips"][1]["prompt"] += " Two hands grip the rope. No body in frame."
-        g = Gemini(hands=[back("right"), back("right")], new=[{"image": 3, "who": "ten people", "from": "nowhere"}, {"image": 2, "who": "a dog", "from": "edge"}])
-        res, _, _, logs = self.look(g, plan=plan)
-        self.assertEqual([(p["kind"], p["clip"], p["what"]) for p in res["problems"] if p["clip"] == "clip2"],
-                         [("hands", "clip2", "two left hands of one person"), ("appeared", "clip2", "ten people suddenly there")])
-        self.assertFalse(res["broken"])  # a hint for a person, it never stops a film
-        self.assertEqual((len(g.of("HANDS")), len(g.of("ARRIVALS"))), (2, 6))  # every alarm is asked twice
-        self.assertIn("one left and one right hand", filmcheck.correction({"film_check": res}, "clip2"))
-        self.assertEqual(filmcheck.flow_times(0, 4), [0.08, 0.71, 1.34, 1.97, 2.59, 3.22, 3.85])
 
     def test_an_alarm_needs_two_times_no(self):
         answers = iter(["no", "yes", "no", "yes"])  # two pairs say no; the other way round, only the first one says it again

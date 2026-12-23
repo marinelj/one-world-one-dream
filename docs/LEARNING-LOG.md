@@ -616,3 +616,16 @@ Vercel, GitHub.
   2. **Look at the pictures before the video.** Repairing two pictures from their own drafts cost 1.00 CNY. The video costs 6.00.
   3. **A checker that compares with the same wrong text can't see the mistake.** A person has to compare with the dream.
 - **Proof:** `test_what_people_do_does_not_follow_them_into_every_picture` in `dreamclip/auto/test_pipeline.py`.
+
+#### 2026-12-23: Start, middle and end frames miss what happens in between
+- **What happened:** the owner watched a finished film and found two faults that the automatic check and I had missed: two left hands on
+  one person, and a group that was suddenly there. The hand came from the text (it named the other hand than the picture showed), the
+  group from a beat that asked it to fill a place in 2 seconds. I then wrote two new check questions with 7 frames per scene and
+  tried them on the same film. They found neither fault, so they are not in the code.
+- **Lesson:**
+  1. **Look at every scene frame by frame** (4 frames a second, 10 around each cut) before showing a film to anyone.
+  2. **Name the hand that the picture shows**, with its thumb and the side its arm comes from. Rule 14b tells the director this.
+  3. **Don't ask a group to be somewhere it can't walk to in time**, and show a thing in the first picture before a hand takes it
+     (rule 14c). Otherwise the video model lets it fade in.
+  4. **Test a new check on a film with a known fault first.** All its tests with a fake model passed, and the real model still missed both.
+- **Proof:** the test on the old film: 10 questions, 0.20 CNY, 0 of 2 faults found. The remade scenes have the right hands and one group.

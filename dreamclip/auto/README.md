@@ -15,7 +15,7 @@ One command turns dream text into a 20 s clip. This is the method we locked on 2
    hold one cut to a moment that no still shows.
 4. **Join:** ffmpeg, when it is installed.
 5. **Film check** (`filmcheck.py`): measures the finished film for free (frozen, empty or speckled parts, missing pictures and
-   cuts, length, sound), then Gemini looks at it in small questions (about 0.35 CNY; it never stops a film). The result is in
+   cuts, length, sound), then Gemini looks at it in small questions (about 0.2 CNY; it never stops a film). The result is in
    `out/<name>/film-check.json`, with all the frames on one picture in `film-check.jpg`. The same clips are never paid twice.
 
 ```bash

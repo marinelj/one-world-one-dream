@@ -4,8 +4,7 @@
 Two parts:
   measure()  free, on this computer: frozen, empty or speckled picture, missing sound, wrong length, a storyboard picture
              that never appears, a written cut that never comes, a jump that nobody asked for.
-  look()     a paid look by Gemini (about 0.35 CNY): wrong rooms, houses or things that change, missing moments of the dream,
-             two left hands, people who are suddenly there.
+  look()     a paid look by Gemini (about 0.2 CNY): wrong rooms, houses or things that change, missing moments of the dream.
 
 Nothing here makes or changes a film. The result says what is wrong, where, and which step can repair it:
   "join"  join the clips again (free; run_join does it by itself)
@@ -34,7 +33,6 @@ CUT_NEAR_S = 1.0                          # a written cut comes at most this far
 LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
 LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
 ASK_CNY, JUDGE_CNY = 0.015, 0.04          # typical cost of one small question, and of the judge
-FLOW_FRAMES, FLOW_CNY = 7, 0.025          # frames for one question about what happens in between, and its typical cost
 ASK_TOKENS, JUDGE_TOKENS = 900, 3000      # Gemini stops an answer here (thinking included), so a question has a highest price
 IMAGE_TOKENS = 1120                       # the most for one picture at the default resolution (Google's "media resolution" page)
 RETRY_S = 5                               # wait before the one new try when Google is busy
@@ -298,22 +296,6 @@ WITNESS = """These images are from one short view of a silent film, in the right
 - "odd": only what no real camera could see, for example a third arm, a face that melts, or an object without a part that it needs. Empty if there is nothing like that.
 Reply with one JSON object only: {"place":"","people":"","things":"","light":"","change":"","odd":""}"""
 
-HANDS = """Look at hands only. These images are from one short view of a film that is seen through the eyes of one person, in the right order. Only the big hands near the camera whose arms come in from the edge of the image count: these are the viewer's own hands. Hands of people farther away do not count.
-For each image, list every one of these hands, from left to right:
-- "side": "back" when you see the back of the hand, "palm" when you see its inside.
-- "thumb": is the thumb on the "left" or on the "right" of that hand's own fingers in the image? "hidden" when you can't see the thumb.
-Do not say if it is a left or a right hand, and do not guess what is right. An image without such hands gets an empty list.
-Reply with one JSON object only: {"images":[{"image":1,"hands":[{"side":"","thumb":""}]}]}"""
-
-ARRIVALS = """Find out who is new. These images are from one short view of a silent film, in the right order. You know nothing about its story. Compare each image with the one before it.
-1. "people": for each image, count the people as well as you can.
-2. "new": people, animals, vehicles or trees that are in an image and were not there in the image before. "from" says how they came:
-- "edge": they came in at the edge of the image, or the camera turned towards them.
-- "way": they came through a door or around a corner, and at least one image shows them on the way.
-- "nowhere": the place where they stand was empty and in full view just before, or a dark smear or shadow turned into them.
-Leave "new" empty when nothing new is there. People who only move or turn are not new.
-Reply with one JSON object only: {"people":[0],"new":[{"image":2,"who":"","from":""}]}"""
-
 LISTEN = """Write what you hear in this sound of a short film, in the order it comes, with the second. Write spoken words in their own language, and add an English translation. Do not guess what the film is about.
 Reply with one JSON object only: {"heard":""}"""
 
@@ -329,8 +311,7 @@ In "quote", copy the exact words of the witness that show it, at most 12 words, 
 Reply with one JSON object only, with one entry for every moment:
 {"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}]}"""
 
-LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing",
-              "hands": "wrong hands", "appeared": "out of nowhere"}
+LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing"}
 _PERSON = re.compile(r"\b(?:m[ae]n|wom[ae]n|boys?|girls?|persons?|people|child|children|teenagers?|adults?|male|female|years? old|(?:early|mid|late)[- ](?:teens|\w+ties)|hair|beard|faces?|clothes)\b", re.I)
 
 
@@ -439,74 +420,6 @@ def compare_pairs(asker, pairs):
         if not again or again.get("same") != "no":
             answers[i] = dict(answers[i], same="unclear")
     return answers
-
-
-def hand_of(h):
-    """"left" or "right" from what can be seen. The model sees the thumb well, but it names the wrong hand easily."""
-    side, thumb = (str(h.get(k) or "").strip().lower() for k in ("side", "thumb"))
-    if side not in ("back", "palm") or thumb not in ("left", "right"):
-        return None
-    return thumb if side == "palm" else {"left": "right", "right": "left"}[thumb]
-
-
-def wrong_hands(answer):
-    """(image number, what is wrong) for the first image with two left hands, two right hands or three hands, or None."""
-    for k, x in enumerate((answer or {}).get("images") or []):
-        hands = [h for h in (x.get("hands") if isinstance(x, dict) else None) or [] if isinstance(h, dict)]
-        known = [hand_of(h) for h in hands]
-        for which in ("left", "right"):
-            if known.count(which) > 1:
-                return k, "two %s hands of one person" % which
-        if len(hands) > 2:
-            return k, "%d hands of one person" % len(hands)
-    return None
-
-
-def out_of_nowhere(answer):
-    """(image number, what is wrong) for the first people or things that were suddenly there, or None."""
-    for x in (answer or {}).get("new") or []:
-        if isinstance(x, dict) and str(x.get("from") or "").strip().lower() == "nowhere":
-            return max(0, int(_number(x.get("image"), 1)) - 1), "%s suddenly there" % (str(x.get("who") or "").strip() or "somebody")
-    return None
-
-
-def flow_times(a, b):
-    """Up to FLOW_FRAMES seconds of one view, evenly spread. Start, middle and end alone miss what happens in between."""
-    a, b = a + 0.08, b - 0.15
-    n = min(FLOW_FRAMES, int((b - a) / 0.4) + 1)
-    return [round(a + k * (b - a) / (n - 1), 2) for k in range(n)] if n > 1 else []
-
-
-def flow_jobs(plan, all_views):
-    """[(view number, question, reader, kind, seconds)]. Hands are only asked about where the storyboard shows the dreamer's hands."""
-    still, clip = {s["id"]: s for s in plan["stills"]}, {c["id"]: c for c in plan["clips"]}
-    jobs = []
-    for n, (cid, a, b, _) in enumerate(all_views, 1):
-        times = flow_times(a, b)
-        if not times:
-            continue
-        words = "%s %s" % (clip[cid].get("prompt") or "", (still.get(clip[cid].get("first_still")) or {}).get("prompt") or "")
-        if re.search(r"\bhands?\b", re.sub(r"\b(?:no|without|zero)\b[^.;]*", "", words, flags=re.I), re.I):
-            jobs.append((n, HANDS, wrong_hands, "hands", times))
-        jobs.append((n, ARRIVALS, out_of_nowhere, "appeared", times))
-    return jobs
-
-
-FLOW_FIX = {"hands": "The dreamer has one left and one right hand, never two left or two right hands; each arm comes in from its own side.",
-            "appeared": "Nobody and nothing appears out of nowhere: the same people as in the first picture move, and whoever is new walks in from the edge of the picture."}
-
-
-def ask_flow(asker, jobs, all_views, shot):
-    """Asks the questions about what happens between the frames. An alarm counts only when a second answer gives it too."""
-    ask = lambda some: [read(x) for (_, _, read, _, _), x in zip(some, asker.ask_all(
-        [(text, [("Image %d:" % k, shot[t]) for k, t in enumerate(times, 1)]) for _, text, _, _, times in some]))]
-    first = ask(jobs)
-    alarm = [(j, x) for j, x in zip(jobs, first) if x]
-    found = []
-    for ((n, _, _, kind, times), (k, what)), again in zip(alarm, ask([j for j, _ in alarm])):
-        if again:
-            found.append(dict(problem(kind, all_views[n - 1][0], times[min(k, len(times) - 1)], what, "clip"), prompt_fix=FLOW_FIX[kind]))
-    return found
 
 
 # ---------- the storyboard pictures, before the video is paid (Gate 2 uses this) ----------
@@ -675,12 +588,8 @@ def look(dream, plan, film, measured, out, ledger, log=print):
     pairs = film_pairs(plan, all_views)
     if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY > ledger.cap + 1e-9:
         return {"skipped": "no budget left below the cap of %.2f CNY" % ledger.cap}
-    flow = flow_jobs(plan, all_views)
-    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY + FLOW_CNY * len(flow) > ledger.cap + 1e-9:
-        log("film check: no budget left for the questions about hands and new people")
-        flow = []
     with asker, tempfile.TemporaryDirectory() as td:
-        wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])} | {t for j in flow for t in j[4]})
+        wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])})
         shot = grab(film, wanted, td)
         if len(shot) < len(wanted):
             return {"skipped": "the frames can't be read"}
@@ -692,16 +601,14 @@ def look(dream, plan, film, measured, out, ledger, log=print):
             jobs.append((LISTEN, [("The sound:", wav)]))
         answers = asker.ask_all(jobs)
         compared = compare_pairs(asker, [(shot[a], shot[b], name) for a, b, _, name, _ in pairs])
-        flowed = ask_flow(asker, flow, all_views, shot)
         told = answers[:len(all_views)]
         heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
         seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
                 for n, x in enumerate(told, 1) if x}
         verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
     if not verdict:
-        return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard, "flow": flowed}
+        return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}
     res = read_verdict(plan, all_views, seen, heard, verdict)
-    res["problems"] += flowed
     for (a, b, n, name, other), got in zip(pairs, compared):
         if got and got.get("same") == "no":
             cid = all_views[n - 1][0]
