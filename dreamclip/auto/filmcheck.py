@@ -14,7 +14,7 @@ Nothing here makes or changes a film. The result says what is wrong, where, and 
   python3 filmcheck.py out/beach-party --film other.mp4         the same storyboard, another film file
   python3 filmcheck.py out/beach-party --ai --yes --max-cny 0.3 both parts (Gemini is paid)
 """
-import base64, json, operator, os, re, shutil, subprocess, sys, tempfile, threading
+import base64, json, operator, os, re, shutil, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +34,8 @@ LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
 LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
 ASK_CNY, JUDGE_CNY = 0.015, 0.04          # typical cost of one small question, and of the judge
 ASK_TOKENS, JUDGE_TOKENS = 900, 3000      # Gemini stops an answer here (thinking included), so a question has a highest price
-IMAGE_TOKENS = 1300                       # the most for one picture (1,100 measured)
+IMAGE_TOKENS = 1120                       # the most for one picture at the default resolution (Google's "media resolution" page)
+RETRY_S = 5                               # wait before the one new try when Google is busy
 # With one of these the film is broken: nobody should get it like this. The others make a film less good, not wrong.
 BROKEN = ("unreadable", "length", "format", "frozen", "empty", "speckles", "missing_picture", "silent")
 
@@ -320,64 +321,75 @@ class Asker:
     def __init__(self, ledger, step="film check", log=print):
         self.ledger, self.step, self.log = ledger, step, log
         self.key = pipeline.read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
-        self.lock, self.reserved, self.refused, self.usd = threading.Lock(), 0.0, None, 0.0
-        self.tokens = {"promptTokenCount": 0, "candidatesTokenCount": 0, "questions": 0}
+        self.lock, self.reserved, self.refused, self.cny = threading.Lock(), 0.0, None, 0.0
+        self.used = {"promptTokenCount": 0, "candidatesTokenCount": 0, "questions": 0}
 
     @staticmethod
-    def highest_price(text, files, most):
+    def cost(read, written):
+        usd_in, usd_out = LOOK_USD.get(LOOK_MODEL, (1.50, 7.50))
+        return (read * usd_in + written * usd_out) / 1e6 * pipeline.FX_CNY_PER_USD
+
+    @classmethod
+    def highest_price(cls, text, files, most):
         """The most this question can cost in CNY. A token is at least one byte of text; sound has 32 tokens a second."""
         read = len(text.encode("utf-8")) + sum(len(label.encode("utf-8")) + (os.path.getsize(p) // 1000 + 100 if p.endswith(".wav") else IMAGE_TOKENS) for label, p in files)
-        usd_in, usd_out = LOOK_USD.get(LOOK_MODEL, (1.50, 7.50))
-        return (read * usd_in + most * usd_out) / 1e6 * pipeline.FX_CNY_PER_USD
+        return cls.cost(read, most)
 
     def ask(self, text, files=(), most=ASK_TOKENS):
-        """files: [(label, path)] of jpg or wav. Not asked when the highest price does not fit below the cap."""
+        """files: [(label, path)] of jpg or wav. Not asked when its highest price does not fit below the cap. Google does not
+        bill an HTTP error; when the cost is not known (cut connection, no token count), the highest price is booked."""
+        parts = [{"text": text}]
+        for label, path in files:
+            mime = "audio/wav" if path.endswith(".wav") else "image/jpeg"
+            parts += [{"text": label}, {"inlineData": {"mimeType": mime, "data": base64.b64encode(pipeline.read_bytes(path)).decode()}}]
+        body = {"contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {"temperature": 0.1, "maxOutputTokens": most, "responseMimeType": "application/json"}}
         price = self.highest_price(text, files, most)
-        with self.lock:
-            if self.ledger.counted + self.usd * pipeline.FX_CNY_PER_USD + self.reserved + price > self.ledger.cap - 0.005:  # the bill is rounded
-                self.refused = self.refused or "no budget left below the cap of %.2f CNY" % self.ledger.cap
-                return None
-            self.reserved += price
-        try:
-            parts = [{"text": text}]
-            for label, path in files:
-                mime = "audio/wav" if path.endswith(".wav") else "image/jpeg"
-                parts += [{"text": label}, {"inlineData": {"mimeType": mime, "data": base64.b64encode(pipeline.read_bytes(path)).decode()}}]
-            body = {"contents": [{"role": "user", "parts": parts}],
-                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": most, "responseMimeType": "application/json"}}
-            code, out = pipeline.curl("POST", pipeline.gemini_vision_url(LOOK_MODEL), {"x-goog-api-key": self.key, "Content-Type": "application/json"}, body, timeout=120)
-            if code != 200:
-                self.refused = self.refused or "HTTP %s %s" % (code, out[:160])
-                return None
-            resp = json.loads(out)
-            um = resp.get("usageMetadata") or {}
-            made = um.get("candidatesTokenCount", 500) + um.get("thoughtsTokenCount", 0)
-            usd_in, usd_out = LOOK_USD.get(LOOK_MODEL, (1.50, 7.50))
+        for attempt in (1, 2):
             with self.lock:
-                self.usd += (um.get("promptTokenCount", 5000) * usd_in + made * usd_out) / 1e6
-                self.tokens["promptTokenCount"] += um.get("promptTokenCount", 5000)
-                self.tokens["candidatesTokenCount"] += made
-                self.tokens["questions"] += 1
-            got = pipeline.parse_json("\n".join(str(p.get("text") or "") for p in resp["candidates"][0]["content"]["parts"] if isinstance(p, dict)))
+                if self.ledger.counted + self.cny + self.reserved + price > self.ledger.cap - 0.005:  # the bill is rounded
+                    self.refused = self.refused or "no budget left below the cap of %.2f CNY" % self.ledger.cap
+                    return None
+                self.reserved += price
+            cost, used, got = price, {}, None
+            try:
+                code, out = pipeline.curl("POST", pipeline.gemini_vision_url(LOOK_MODEL), {"x-goog-api-key": self.key, "Content-Type": "application/json"}, body, timeout=120)
+                if code >= 400:
+                    cost = 0.0
+                if code != 200:
+                    self.refused = self.refused or "HTTP %s %s" % (code, out[:160])
+                else:
+                    resp = json.loads(out)
+                    used = resp.get("usageMetadata") or {}
+                    if "promptTokenCount" in used and "candidatesTokenCount" in used:
+                        cost = self.cost(used["promptTokenCount"], used["candidatesTokenCount"] + used.get("thoughtsTokenCount", 0))
+                    got = pipeline.parse_json("\n".join(str(p.get("text") or "") for p in resp["candidates"][0]["content"]["parts"] if isinstance(p, dict)))
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError, pipeline.PipelineError) as e:
+                self.log("%s: one unusable answer (%s)" % (self.step, str(e)[:100]))
+            finally:
+                with self.lock:
+                    self.reserved -= price
+                    self.cny += cost
+                    self.used["questions"] += 1 if cost else 0
+                    self.used["promptTokenCount"] += used.get("promptTokenCount", 0)
+                    self.used["candidatesTokenCount"] += used.get("candidatesTokenCount", 0) + used.get("thoughtsTokenCount", 0)
+            if attempt == 1 and (code == 429 or code >= 500):
+                time.sleep(RETRY_S)
+                continue
             return got if isinstance(got, dict) else None
-        except (ValueError, KeyError, IndexError, TypeError, pipeline.PipelineError) as e:
-            self.log("%s: one unusable answer (%s)" % (self.step, str(e)[:100]))
-            return None
-        finally:
-            with self.lock:
-                self.reserved -= price
 
     def ask_all(self, jobs):
         """jobs: [(text, files)]. Returns the answers in the same order."""
         with ThreadPoolExecutor(4) as pool:
             return list(pool.map(lambda j: self.ask(*j), jobs))
 
-    def pay(self):
-        """Write the cost of all questions so far on the film's bill, as one line."""
-        if self.tokens["questions"]:
-            self.ledger.add(self.step, max(0.01, self.usd * pipeline.FX_CNY_PER_USD), {"usage": dict(self.tokens), "model": LOOK_MODEL})
-        self.usd = 0.0
-        self.tokens = dict.fromkeys(self.tokens, 0)
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        """Write the cost of all questions on the film's bill as one line, also when something went wrong."""
+        if self.cny:
+            self.ledger.add(self.step, max(0.01, self.cny), {"usage": dict(self.used), "model": LOOK_MODEL})
 
 
 def is_person(fixed):
@@ -430,8 +442,7 @@ def compare_stills(plan, out, ledger, room_for=0.0, log=print):
     pairs = picture_pairs(plan)
     if not pairs or ledger.counted + room_for + ASK_CNY * len(pairs) > ledger.cap + 1e-9:
         return {}
-    asker = Asker(ledger, "still critic pairs", log)
-    with tempfile.TemporaryDirectory() as td:
+    with Asker(ledger, "still critic pairs", log) as asker, tempfile.TemporaryDirectory() as td:
         small = {}
         for sid in {x for p in pairs for x in p[:2]}:
             src = os.path.join(out, "stills", sid + ".jpg")
@@ -439,7 +450,6 @@ def compare_stills(plan, out, ledger, room_for=0.0, log=print):
             if not pipeline.to_jpeg(src, small[sid], 1024):
                 small[sid] = src
         answers = compare_pairs(asker, [(small[a], small[b], n) for a, b, n in pairs])
-    asker.pay()
     wrong = {}
     for (a, b, n), got in zip(pairs, answers):
         if got and got.get("same") == "no":
@@ -578,7 +588,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
     pairs = film_pairs(plan, all_views)
     if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY > ledger.cap + 1e-9:
         return {"skipped": "no budget left below the cap of %.2f CNY" % ledger.cap}
-    with tempfile.TemporaryDirectory() as td:
+    with asker, tempfile.TemporaryDirectory() as td:
         wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])})
         shot = grab(film, wanted, td)
         if len(shot) < len(wanted):
@@ -591,12 +601,11 @@ def look(dream, plan, film, measured, out, ledger, log=print):
             jobs.append((LISTEN, [("The sound:", wav)]))
         answers = asker.ask_all(jobs)
         compared = compare_pairs(asker, [(shot[a], shot[b], name) for a, b, _, name, _ in pairs])
-    told = answers[:len(all_views)]
-    heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
-    seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
-            for n, x in enumerate(told, 1) if x}
-    verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
-    asker.pay()
+        told = answers[:len(all_views)]
+        heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
+        seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
+                for n, x in enumerate(told, 1) if x}
+        verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
     if not verdict:
         return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}
     res = read_verdict(plan, all_views, seen, heard, verdict)

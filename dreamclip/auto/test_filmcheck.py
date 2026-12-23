@@ -144,7 +144,7 @@ class Measure(unittest.TestCase):
     # ---------- the paid look, with fake answers ----------
     def look(self, gemini=None, film=None, cap=1.0, plan=PLAN):
         gemini, ledger, logs = gemini or Gemini(), pipeline.Ledger({}, cap), []
-        with mock.patch.object(pipeline, "curl", gemini), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
+        with mock.patch.object(filmcheck, "RETRY_S", 0), mock.patch.object(pipeline, "curl", gemini), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
             res = filmcheck.check_film(film or self.good, plan, self.out, DREAM, ledger, logs.append)
         return res, gemini, ledger, logs
 
@@ -218,11 +218,25 @@ class Measure(unittest.TestCase):
         with mock.patch.object(pipeline, "curl", g), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
             asker = filmcheck.Asker(pipeline.Ledger({}, 0.10))
             got = asker.ask_all([(text, files)] * 20)
-        self.assertLess(asker.usd * 7.3, 0.10)
+        self.assertLess(asker.cny, 0.10)
         self.assertEqual(len(g.asked), sum(1 for x in got if x))
         self.assertLess(len(g.asked), 20)
         self.assertEqual((round(asker.reserved, 9), "no budget" in asker.refused), (0, True))
         self.assertTrue(all(x[0] == "COMPARE" for x in g.asked))
+
+    def test_an_unknown_cost_is_booked_at_its_highest_price(self):
+        good = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}], "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 100}}
+        price = filmcheck.Asker.highest_price("hello", [], 900)
+        for replies, cny in (([(0, "curl error 28: timeout")], price), ([(200, "<html>")], price), ([(200, json.dumps(dict(good, usageMetadata={})))], price),
+                             ([(400, "bad")], 0), ([(503, "busy"), (503, "busy")], 0), ([(503, "busy"), (200, json.dumps(good))], filmcheck.Asker.cost(1000, 100))):
+            left, state = list(replies), {}
+            with mock.patch.object(pipeline, "curl", lambda *a, **k: left.pop(0)), mock.patch.object(pipeline, "read_key", lambda *a: "k"), mock.patch.object(filmcheck, "RETRY_S", 0):
+                with self.assertRaises(KeyboardInterrupt), filmcheck.Asker(pipeline.Ledger(state, 1.0), log=lambda *a: None) as asker:
+                    asker.ask("hello")
+                    raise KeyboardInterrupt  # the bill is written also when the program is stopped
+            self.assertEqual(left, [])
+            self.assertAlmostEqual(asker.cny, cny)
+            self.assertEqual(sum(x["cny"] for x in state["spent"]), max(0.01, round(cny, 2)) if cny else 0)
 
     def test_a_quote_may_be_shortened_but_not_made_up(self):
         words = "people: An older man in his 50s stands yelling and pointing forward, he seems to push it forward. [00:01] \u4eca\u665a \u529e \u6d3e\u5bf9\u3002"
