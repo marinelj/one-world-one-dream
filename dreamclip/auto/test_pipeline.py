@@ -607,6 +607,18 @@ class Run(unittest.TestCase):
         self.assertEqual([pine in t for t in stills], [True, False, False, True, False])  # same words both times
         self.assertEqual([pine in c["input"]["prompt"] for c in clips], [True, False, False, True, False])
 
+    def test_what_people_do_does_not_follow_them_into_every_picture(self):
+        """23 Dec 2026: what a group did in scene 1 was part of its look, so it did the same in every later scene."""
+        plan = json.loads(json.dumps(GOOD_PLAN))
+        group = plan["fixed"][0]
+        group["look"] = "Six adults, natural faces, yellow raincoats, dancing in a circle, arms waving in the air, no hats."
+        look = lambda: pipeline.normalize(json.loads(json.dumps(plan)))["fixed"][0]["look"]
+        self.assertEqual(look(), "Six adults, natural faces, yellow raincoats, no hats.")
+        for same in ("A man about 60, running shoes, sitting-room slippers in one hand.", "Tall brass lamp, standing on three legs.",
+                     "A woman of 30, short black hair, red coat."):
+            group["look"] = same
+            self.assertEqual(look(), same)
+
     def test_the_dreamers_own_light_choice_stays_in_charge(self):
         pipeline.run(DREAM, "tonelight", self.root, 9.5, log=quiet, choices={"tone": "sunny"})
         _, stills, clips = self.bodies()

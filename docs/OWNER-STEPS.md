@@ -53,7 +53,8 @@ Claude set it up from your MacBook Air with the access token you saved there
     of your own dreams: the questions are in its "Dream film" card.
 5c. ✅ **Give the website the director's key** (done 23 Dec: secret `QWEN_API_KEY` on the Cloudflare Worker, and Claude ran
     `20261223120000_film_questions.sql`). The film director now asks its own questions, one at a time. `/setup` shows if the key is there.
-6. **For the start button on your own dreams (23 Dec): copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
+6. ✅ Done (23 Dec: the file was already there, and Claude started the worker). **For the start button on your own dreams: copy
+   `worker.env` to the Mac Studio.** Only needed again on a new Mac. On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
    mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
@@ -61,7 +62,7 @@ Claude set it up from your MacBook Air with the access token you saved there
    ```
    Then copy any other text, so the key doesn't stay in the clipboard. If the clipboard isn't shared, AirDrop the
    file and move it to `~/.config/onedream/worker.env`.
-   Claude does the rest after your yes: the database file `20261223150000_own_films.sql` and the film worker in the background.
+   Claude did the rest after your yes: the database file `20261223150000_own_films.sql` and the film worker in the background.
 
 ## C. Vercel: the website (done by Claude, 14 Dec 2026)
 
