@@ -536,7 +536,7 @@ class Run(unittest.TestCase):
         bananas = [b["input"] for k, b in Fake.log if k == "banana"]
         # still2 continues still1 (clip1.last_still); still4 is the forest of still1 again; the others are new places.
         self.assertEqual([len(b) for b in bananas], [1, 2, 1, 2, 1])
-        self.assertIn("Only keep a person or place from the reference image if this prompt explicitly describes them", bananas[1][0]["text"])
+        self.assertIn("Only keep a person or place from it if this prompt explicitly describes them", bananas[1][0]["text"])
         self.assertEqual(st["plan"]["stills"][3]["same_place_as"], "still1")
         with open(os.path.join(self.root, "refcheck", "stills", "still1.jpg"), "rb") as f:
             self.assertEqual(base64.b64decode(bananas[3][1]["data"]), f.read())
@@ -970,6 +970,112 @@ class Run(unittest.TestCase):
         self.assertIn("it is not the same place as in still1", drawn[5][1])
         self.assertEqual(st["stills_no_ref"], [])
 
+    # ---------- the same people, houses and things in every picture ----------
+    def beach(self, *shows, **more):
+        """A storyboard of five different places, where still i shows the things in shows[i]."""
+        p = json.loads(json.dumps(GOOD_PLAN))
+        looks = {"armchair": "tall oxblood leather armchair, brass studs", "ottoman": "square oxblood leather ottoman",
+                 "beach house, outside": "two-storey white stucco mansion, red tiled roof, arched porch"}
+        p["fixed"] = [{"name": n, "look": x} for n, x in looks.items()]
+        for i, s in enumerate(p["stills"]):
+            s.update(shows=list(shows[i]), place="place %d" % i, same_place_as=None, prompt="First-person eye-level POV of place %d, a wide view with soft sand and palm trees, photoreal, no text, no logos." % i)
+            s.update(more.get(s["id"], {}))
+        for c in p["clips"]:
+            c["last_still"] = None
+        return p
+
+    def guides(self, plan, i, *a, **k):
+        return [(g["for"], g["id"], g.get("names")) for g in pipeline.still_guides(plan, i, *a, **k)]
+
+    HOUSE = "beach house, outside"
+
+    def test_a_still_gets_the_pictures_that_show_its_people_houses_and_things(self):
+        h = self.HOUSE
+        plan = pipeline.normalize(self.beach([h], ["armchair"], ["armchair", "ottoman"], ["armchair", "ottoman", h], []))
+        self.assertEqual([self.guides(plan, i) for i in range(5)], [
+            [], [], [("look", "still2", ["armchair"])],
+            [("look", "still3", ["armchair", "ottoman"]), ("look", "still1", [h])],  # fewest pictures that show everything
+            []])
+        text = pipeline.still_text(plan, 3, pipeline.still_guides(plan, 3))
+        self.assertIn("Reference image 1 is another scene of the same film. Take only this from it: armchair, ottoman.", text)
+        self.assertIn("Reference image 2 is another scene of the same film. Take only this from it: %s." % h, text)
+        self.assertNotIn("%", text)
+        self.assertNotIn("Reference image", pipeline.still_text(plan, 4, pipeline.still_guides(plan, 4)))
+
+    def test_the_place_comes_first_and_never_more_than_two_guides(self):
+        h = self.HOUSE
+        plan = pipeline.normalize(self.beach([h], ["armchair"], ["ottoman"], ["armchair", "ottoman", h], ["armchair", h],
+                                             e={"same_place_as": "b"}))
+        self.assertEqual(self.guides(plan, 3), [("look", "still1", [h]), ("look", "still2", ["armchair"])])
+        self.assertEqual(self.guides(plan, 4), [("place", "still2", None), ("look", "still1", [h])])  # the room already shows the chair
+        self.assertEqual(self.guides(plan, 4, {"still5"}), [("look", "still4", ["armchair", h])])  # its place taken away
+        self.assertEqual(self.guides(plan, 4, {"still5"}, {"still5"}), [])
+        self.assertEqual(self.guides(plan, 0, drawn={"still4"}), [("look", "still4", [h])])  # drawn again: a later picture helps too
+
+    def test_the_guides_are_sent_in_the_order_the_text_names_them(self):
+        Fake.qwen_replies = [self.beach([self.HOUSE], ["armchair"], [], ["armchair", self.HOUSE], [])]
+        pipeline.run(DREAM, "looks", self.root, 13, log=quiet, steps=("director", "stills"))
+        drawn = [b["input"] for k, b in Fake.log if k == "banana"]
+        self.assertEqual([len(x) for x in drawn], [1, 1, 1, 3, 1])
+        for part, name in zip(drawn[3][1:], ("still1", "still2")):
+            with open(os.path.join(self.root, "looks", "stills", name + ".jpg"), "rb") as f:
+                self.assertEqual(base64.b64decode(part["data"]), f.read())
+        self.assertLess(drawn[3][0]["text"].index("Take only this from it: beach house, outside"), drawn[3][0]["text"].index("Take only this from it: armchair"))
+        seen = [b for k, b in Fake.log if k == "vision-critic"][0]["contents"][0]["parts"][0]["text"]
+        self.assertIn("still4 shows again what still1 shows: beach house, outside. Compare them in these two images.", seen)
+        self.assertIn("still4 shows again what still2 shows: armchair. Compare them in these two images.", seen)
+        self.assertNotIn("still2 shows again", seen)
+
+    def test_a_thing_that_the_prompt_names_is_in_shows(self):
+        plan = pipeline.normalize(self.beach([], ["armchair"], [], [], [],
+                                             a={"prompt": "The Armchair stands in the sand, no ottoman."},
+                                             c={"prompt": "The ottoman is gone. Armchairs in a shop."},
+                                             d={"prompt": "A room without the armchair."}))
+        self.assertEqual([s["shows"] for s in plan["stills"]], [["armchair"], ["armchair"], [], [], []])
+
+    def test_gate2_repairs_a_wrong_thing_from_the_first_draft(self):
+        h = self.HOUSE
+        Fake.qwen_replies = [self.beach([h], ["armchair"], [], ["armchair", h], [])]
+        wrong = {"still4": {"pass": False, "score": 3, "issues": ["the house is a small cottage"], "changed": ["Beach House, outside", "a hat"],
+                            "defects": [9], "repair": "edit", "prompt_fix": "Put the big white mansion there."}}
+        st, drawn = self.gate2("repair", vision_reply(**wrong), DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 6)
+        body = [b["input"] for k, b in Fake.log if k == "banana"][5]
+        self.assertEqual(len(body), 3)
+        for part, name in zip(body[1:], ("still4-try1", "still1")):  # the draft, then the picture with the right house
+            with open(os.path.join(self.root, "repair", "stills", name + ".jpg"), "rb") as f:
+                self.assertEqual(base64.b64decode(part["data"]), f.read())
+        self.assertIn("Put the big white mansion there.", body[0]["text"])
+        self.assertIn("Reference image 1 is a first draft of this picture.", body[0]["text"])
+        self.assertIn("Reference image 2 is another scene of the same film. Take only this from it: beach house, outside.", body[0]["text"])
+        self.assertEqual((st["stills_edit"], st["stills_no_ref"], st["stills_no_look"]), ({}, [], []))
+        self.assertEqual(st["stills_reviews"][0]["stills"][3]["changed"], [h])
+
+    def test_gate2_draws_again_when_the_repair_did_not_work(self):
+        Fake.qwen_replies = [self.beach([], ["armchair"], [], ["armchair"], [])]
+        bad = {"pass": False, "score": 3, "issues": ["an extra hand"], "defects": [1], "repair": "edit", "prompt_fix": "No hand."}
+        st, drawn = self.gate2("again", vision_reply(still4=bad), vision_reply(still4=bad), DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 7)
+        self.assertIn("is a first draft of this picture", drawn[5][1])
+        self.assertNotIn("Take only this from it", drawn[5][1])  # the chair is fine in the draft
+        self.assertNotIn("Reference image", drawn[6][1])  # drawn from the start, without the pictures that may bring the hand along
+        self.assertEqual(st["stills_no_look"], ["still4"])
+
+    def test_gate2_keeps_the_guide_of_a_thing_that_changed(self):
+        Fake.qwen_replies = [self.beach([], ["armchair"], [], ["armchair"], [])]
+        bad = {"pass": True, "score": 5, "changed": ["armchair"], "repair": "redraw"}  # the critic forgot to fail it
+        st, drawn = self.gate2("thing", vision_reply(still4=bad), vision_reply(still4=bad), DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 7)
+        self.assertEqual({drawn[i][0] for i in (3, 5, 6)}, {drawn[3][0]})
+        self.assertIn("armchair does not look the same as before", drawn[5][1])
+        self.assertEqual(st["stills_no_look"], [])
+
+    def test_a_guide_picture_is_paid_once(self):
+        usage = {"total_input_tokens": 2600, "initial_input_tokens": 2600, "total_output_tokens": 1680, "total_thought_tokens": 1000}
+        once = {k: v for k, v in usage.items() if k != "initial_input_tokens"}
+        self.assertEqual(pipeline.banana_cost_usd(usage), pipeline.banana_cost_usd(once))
+        self.assertTrue(pipeline.banana_cost_usd(usage)[1])
+
     def test_gate2_draws_the_place_again_when_its_guide_changed(self):
         st, drawn = self.gate2("follow", vision_reply(still1={"pass": False, "score": 2, "issues": ["no pursuer"], "prompt_fix": "Show it."}),
                                DEFAULT_VISION_PASS)
@@ -1004,6 +1110,13 @@ class Run(unittest.TestCase):
             self.assertEqual(len(issues), 1, issues)
             self.assertIn(words, issues[0])
         self.assertNotIn("S4", " ".join(audit("0-3 s: running. At 3 s, hard cut to: a road, 3-6 s: on.", duration=6)[1]))
+
+    def test_a_sound_that_cuts_to_silence_is_not_a_scene_cut(self):
+        for text in ("4-5 s: the image fades to white, a low hum rises then cuts to silence.", "3 s: the music cuts to a heartbeat.",
+                     "2-4 s: the party noise cuts to near silence.", "The sound suddenly cuts to a quiet room."):
+            self.assertEqual(pipeline.mid_clip_cuts(text), [], text)
+        for text in ("0-2 s: loud music. At 2 s, hard cut to: the quiet beach.", "0-2 s: voices sing, 2-4 s: cut to the silent beach at night."):
+            self.assertEqual([at for _, at in pipeline.mid_clip_cuts(text)], [2.0], text)
 
     def test_audit_asks_for_place_light_job_size_and_turn(self):
         def audit(change):

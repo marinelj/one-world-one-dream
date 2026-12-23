@@ -4,4 +4,4 @@
 export const PRIVACY_CONTACT = '';
 /** Youngest age allowed. Under China's PIPL, children under 14 need a parent's consent. */
 export const MIN_AGE = 14;
-export const PRIVACY_UPDATED = '22 December 2026';
+export const PRIVACY_UPDATED = '23 December 2026';

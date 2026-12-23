@@ -6,9 +6,10 @@ One command turns dream text into a 20 s clip. This is the method we locked on 2
 1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard, 5 still prompts and 5 clip prompts in one
    JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 9,000 tokens. It follows ten
    general film-making rules: [`docs/FILM-CRAFT.md`](../../docs/FILM-CRAFT.md).
-2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. When the dream comes back to a place (`same_place_as`), the still gets
-   the earlier picture of that place as its guide, so it stays the same house. Each still has its own `light`, and the
-   people and objects in `fixed` are described with the same words every time.
+2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. Each still gets up to 2 earlier pictures as guides, and each guide has
+   one job (`still_guides`): the place that the dream comes back to (`same_place_as`), or the people, houses and objects
+   from the fixed list (`shows`). So the big white house stays the big white house, also seen from its deck. Each still has
+   its own `light`, and the people and objects in `fixed` are described with the same words every time.
 3. **Clips: HappyWan** 480P with audio. Clip *i* starts on still *i*. When the director says the action flows straight
    into the next clip (no place jump), the clip also ends on the next still (first and last frame mode). A clip may
    hold one cut to a moment that no still shows.

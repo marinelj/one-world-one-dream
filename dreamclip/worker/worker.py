@@ -365,7 +365,7 @@ class Worker:
                     stale = os.path.join(out, "stills", "still%d%s" % (i, suffix))
                     if os.path.isfile(stale):
                         os.remove(stale)
-            for k in ("plan", "stills_done", "stills_no_ref", "stills_critic_done", "storyboard_reviews",
+            for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews",
                       "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices"):
                 st.pop(k, None)
             st["redraws"] = redraws
