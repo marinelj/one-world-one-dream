@@ -79,8 +79,11 @@ type GameState = {
   filmAnswersReady: boolean;
 };
 
-export type FilmPicks = { dreamId: string; picks: Record<string, string>; answers?: FilmAnswer[]; at: string };
-/** One answer about a dream: the question's id in data/film-options.json, the question as it was asked, the answer. */
+export type FilmPicks = { dreamId: string; picks: Record<string, string>; answers?: FilmAnswer[]; asked?: FilmQuestion[]; at: string };
+/** One question the film director (Qwen) asked about this dream: lib/director-questions.ts. */
+export type FilmQuestion = { id: string; q: string };
+/** One answer about a dream: the question's id (askone to askthree, or one of data/film-options.json), the question as it
+ *  was asked, the answer. */
 export type FilmAnswer = { id: string; q: string; a: string };
 
 type StoreApi = Record<string, unknown>;
@@ -319,7 +322,9 @@ export function makeSiteBridge(sb: SupabaseClient) {
   async function loadFilmPicks() {
     if (!state || !state.account || !picksReady) return;
     const ask = (cols: string) => sb.from('film_picks').select(cols).order('updated_at', { ascending: false }).limit(500);
-    let { data, error } = await ask('dream_id,picks,answers,updated_at');
+    let { data, error } = await ask('dream_id,picks,answers,asked,updated_at');
+    // 42703: no "asked" column yet (20261223120000_film_questions.sql has not run). The fixed questions still work.
+    if (error && error.code === '42703') ({ data, error } = await ask('dream_id,picks,answers,updated_at'));
     state.filmAnswersReady = !error;
     // 42703: no answers column yet (its migration has not run). The choices still work, and no questions are asked.
     if (error && error.code === '42703') ({ data, error } = await ask('dream_id,picks,updated_at'));
@@ -328,11 +333,12 @@ export function makeSiteBridge(sb: SupabaseClient) {
       console.warn('OneDream: no saved film choices', error.message);
       return;
     }
-    type PicksRow = { dream_id: string; picks: Record<string, string>; answers?: FilmAnswer[]; updated_at: string };
+    type PicksRow = { dream_id: string; picks: Record<string, string>; answers?: FilmAnswer[]; asked?: FilmQuestion[]; updated_at: string };
     state.filmPicks = ((data || []) as unknown as PicksRow[]).map(r => ({
       dreamId: r.dream_id,
       picks: r.picks || {},
       answers: r.answers || [],
+      asked: r.asked || [],
       at: r.updated_at
     }));
   }
@@ -385,6 +391,30 @@ export function makeSiteBridge(sb: SupabaseClient) {
         explain(error);
       });
     return answersSaving;
+  }
+
+  /** The film director's next question about one of your dreams. True when Qwen asked one (it is in filmPicks now), false
+   *  when the page should ask one of its fixed questions: no Qwen key, today's limit, or no usable answer. */
+  async function nextFilmQuestion(dreamId: string): Promise<boolean> {
+    me();
+    await answersSaving; // Qwen reads the answers from the database, so the newest one must be there
+    const mine = () => state!.filmPicks.find(p => p.dreamId === dreamId);
+    const r = await fetch(`/api/dreams/${encodeURIComponent(dreamId)}/question`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ have: (mine()?.asked || []).length })
+    }).catch(() => null);
+    if (!r) throw new SiteError('network', 'No connection right now. Please try again.');
+    if (r.status === 409) throw new SiteError('busy', 'The director is still thinking. Please try again in a few seconds.');
+    if (r.status === 401) throw new SiteError('sign_in', 'Please sign in again.');
+    const j = (r.ok ? await r.json().catch(() => null) : null) as { asked?: FilmQuestion[] } | null;
+    if (!j || !Array.isArray(j.asked)) return false;
+    const old = mine();
+    const more = j.asked.length > (old?.asked || []).length;
+    const row: FilmPicks = { picks: {}, at: new Date().toISOString(), ...old, dreamId, asked: j.asked };
+    state!.filmPicks = [row].concat(state!.filmPicks.filter(p => p.dreamId !== dreamId));
+    return more;
   }
 
   async function refreshFilms(withAccount = false) {
@@ -586,6 +616,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
       },
       saveFilmPicks,
       saveFilmAnswers,
+      nextFilmQuestion,
       /** Signed links (1 hour) to watch a finished film and see its poster. */
       async filmUrls(f: Film) {
         const out: { video: string | null; poster: string | null } = { video: null, poster: null };

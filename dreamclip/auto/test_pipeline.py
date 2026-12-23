@@ -1240,6 +1240,22 @@ class Run(unittest.TestCase):
         for t in stills + clips:  # the image and video models get the picture of a feeling, never the private words
             self.assertNotIn("Ernesto", t)
 
+    def test_the_directors_own_questions_and_notes_reach_the_storyboard(self):
+        told = [{"id": "askone", "q": "When you came back, what was the first thing you heard?", "a": "Nothing at all."}]
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=[dict(self.FELT[0], answer="askone")])]
+        st = pipeline.run(DREAM, "talk", self.root, 99, log=quiet, steps=("director",), answers=told, brief=" The dreamer said: nothing at all. ")
+        self.assertEqual((st["answers"], st["brief"]), (told, "The dreamer said: nothing at all."))
+        sent = lambda kind: [b for k, b in Fake.log if k == kind]
+        first = sent("qwen")[0]["messages"][1]["content"]
+        self.assertIn('- askone: When you came back, what was the first thing you heard? Answer: "Nothing at all." You asked this', first)
+        self.assertIn("Your own notes from when you read the dream and asked these questions (rule 9e):\n<<<\nThe dreamer said: nothing at all.\n>>>", first)
+        self.assertNotIn("Your own notes", json.dumps(sent("qwen-critic")[0]))  # the critic judges by the dream and the answers alone
+        self.assertNotIn("nothing at all", json.dumps(sent("qwen-title")[0]).lower())
+
+    def test_notes_without_an_answer_are_not_used(self):
+        self.assertNotIn("Your own notes", pipeline.director_message(DREAM, brief="My idea: a storm."))
+        self.assertEqual(pipeline.clean_answers([{"id": "askone", "a": "cold"}]), [])  # nobody knows what was asked
+
     def test_without_answers_nothing_changes(self):
         st = pipeline.run(DREAM, "silent", self.root, 12, log=quiet, steps=("director",))
         self.assertIsNone(st["answers"])

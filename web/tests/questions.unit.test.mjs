@@ -1,4 +1,5 @@
-// Unit tests for the questions before a film (js/questions.js + "questions" in data/film-options.json).
+// Unit tests for the questions before a film: the director's live ones (lib/director-questions.ts) and the fixed ones
+// (js/questions.js + "questions" in data/film-options.json).
 // No database or browser needed:  npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,4 +57,57 @@ test('Chinese dreams get the person back in Chinese; other languages get a gener
 
 test('no list (the file did not load) means no questions, not an error', () => {
   for (const bad of [undefined, null, {}, []]) assert.equal(ctx.FilmQuestions.forDream('A man came.', 'en', bad).length, 0);
+});
+
+// ---------- the director's live questions ----------
+const live = await import('../lib/director-questions.ts');
+const talk = { text: 'Everyone wore a mask. A tall man stood at the door.', lang: 'en', city: 'Lyon', country: 'France', asked: [], answers: [], brief: null };
+
+test('question 1 is made from the dream alone; the next ones from the talk so far', () => {
+  const first = live.questionMessage(talk);
+  assert.match(first, /Everyone wore a mask/);
+  assert.match(first, /Write question 1 of 3/);
+  assert.doesNotMatch(first, /The talk so far|Your notes/);
+  const asked = [{ id: 'askone', q: 'How near did the tall man come?' }, { id: 'asktwo', q: 'What did you hear?' }];
+  const third = live.questionMessage({ ...talk, asked, answers: [{ ...asked[0], a: 'So near that I felt his breath.' }], brief: 'My idea: the door.' });
+  assert.match(third, /Question 1: How near did the tall man come\?\nAnswer 1: "So near that I felt his breath\."\nQuestion 2: What did you hear\?\nAnswer 2: \(skipped\)/);
+  assert.match(third, /Your notes so far:\nMy idea: the door\./);
+  assert.match(third, /Write question 3 of 3, the last one/);
+  const mixed = live.questionMessage({ ...talk, answers: [{ id: 'odd', q: 'What felt wrong?', a: 'The silence.' }] });
+  assert.match(mixed, /Question 1: What felt wrong\?\nAnswer 1: "The silence\."[^]*Write question 2 of 3/);
+});
+
+test('only a real, new, short question is shown', () => {
+  const read = (q, t = talk) => live.readQuestion(JSON.stringify({ brief: ' a\n b ', question: q }), t);
+  assert.deepEqual(read('How near  did he come?'), { question: 'How near did he come?', brief: 'a b' });
+  assert.equal(read('他离你有多近？').question, '他离你有多近？');
+  assert.ok(live.readQuestion('```json\n{"brief":"x","question":"How near did he come?"}\n```', talk));
+  for (const bad of ['', '?', 'Tell me more.', 'a'.repeat(220) + '?', null, { a: 1 }]) assert.equal(read(bad), null);
+  assert.equal(live.readQuestion('sorry', talk), null);
+  assert.equal(read('How near did he come?', { ...talk, asked: [{ id: 'askone', q: 'how near did he come?' }] }), null, 'the same question twice');
+});
+
+test('the key decides the address, and no key means the fixed questions', () => {
+  assert.equal(live.qwenAccess({}), null);
+  assert.match(live.qwenAccess({ QWEN_API_KEY: 'sk-abc' }).url, /^https:\/\/dashscope\.aliyuncs\.com\/.*\/chat\/completions$/);
+  assert.match(live.qwenAccess({ QWEN_API_KEY: ' sk-sp-abc\n' }).url, /^https:\/\/token-plan\./);
+  assert.ok(live.isPlanKey(live.qwenAccess({ QWEN_API_KEY: ' sk-sp-abc\n' }).key));
+});
+
+test('Qwen is asked again once when its answer can\'t be used, never when the key is refused, and no words reach the log', async () => {
+  const replies = [], log = [], real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return replies.shift(); };
+  const ok = question => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ brief: 'b', question }) } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } }));
+  const ask = async (...list) => { calls = 0; replies.splice(0, 9, ...list); return live.askQwen(talk, { key: 'k', url: 'http://qwen' }, m => log.push(m)); };
+  try {
+    let r = await ask(ok('Not a question'), ok('How near did he come?'));
+    assert.deepEqual([r.question, calls, r.cny.toFixed(3)], ['How near did he come?', 2, '0.026']);
+    r = await ask(new Response(JSON.stringify({ error: { code: 'invalid_api_key', message: 'Everyone wore a mask' } }), { status: 401 }));
+    assert.deepEqual([r.question, calls, r.cny], ['', 1, 0]);
+    r = await ask(new Response('x', { status: 503 }), new Response('x', { status: 503 }));
+    assert.deepEqual([r.question, calls], ['', 2]);
+  } finally { globalThis.fetch = real; }
+  assert.match(log.join('\n'), /HTTP 401 invalid_api_key/);
+  assert.doesNotMatch(log.join('\n'), /mask/);
 });
