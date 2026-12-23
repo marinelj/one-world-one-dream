@@ -102,7 +102,7 @@ begin
   end if;
   insert into public.film_question_calls (user_id) values (p_user) returning id into call_id;
   update public.film_picks set asking_until = now() + interval '60 seconds' where user_id = p_user and dream_id = p_dream_id;
-  return jsonb_build_object('state', 'ask', 'call', call_id, 'text', d.text, 'lang', d.lang, 'city', d.city, 'country', d.country,
+  return jsonb_build_object('state', 'ask', 'call', call_id, 'text', d.text,
     'asked', fp.asked, 'answers', fp.answers, 'brief', fp.brief);
 end;
 $$;

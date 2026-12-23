@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase/server';
 // plan key, so does everybody who is not in the table film_question_dreamers.
 
 type Started =
-  | { state: 'ask'; call: number; text: string; lang: string | null; city: string | null; country: string | null; asked: Asked[]; answers: Told[]; brief: string | null }
+  | { state: 'ask'; call: number; text: string; asked: Asked[]; answers: Told[]; brief: string | null }
   | { state: 'have' | 'done' | 'busy' | 'limit'; asked: Asked[] };
 
 const say = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });

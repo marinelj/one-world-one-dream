@@ -1,12 +1,15 @@
 // Browser test of dream films against a local Supabase (tests/local-supabase/start.sh) and the fake film worker:
 // films closed -> owner opens them -> "Make my dream film" -> in line -> the worker (--fake, no AI) makes it -> it plays.
-// Needs the site running (npm run build && npm start) with the local keys in .env.local, plus python3 and ffmpeg.
+// The film director's questions come from a pretend Qwen inside this test (port 54500), one at a time.
+// Needs the site running (npm run build && npm start) with the local keys in .env.local plus QWEN_API_KEY=sk-test and
+// QWEN_BASE_URL=http://127.0.0.1:54500/v1, and python3 and ffmpeg.
 //   set -a; source /tmp/onedream-local.env; set +a; BASE=http://localhost:3000 node tests/e2e-films.cjs
 const { chromium } = require('playwright');
 const { createClient } = require('@supabase/supabase-js');
 const { execFileSync } = require('child_process');
 const assert = require('assert/strict');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 
@@ -22,7 +25,23 @@ const worker = (...a) => execFileSync('python3', [path.resolve(__dirname, '../..
   { env: { ...process.env, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }, encoding: 'utf8', timeout: 120000 });
 const step = s => console.log('STEP', s);
 
+// The pretend Qwen: remembers what it was told and answers with the next reply in line, after a short wait.
+const qwen = { told: [], replies: [], wait: 600 };
+const qwenServer = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', c => { body += c; }).on('end', () => {
+    const b = JSON.parse(body);
+    qwen.told.push({ key: req.headers.authorization, url: req.url, model: b.model, text: b.messages[1].content });
+    const q = qwen.replies.shift();
+    setTimeout(() => {
+      res.writeHead(q ? 200 : 503, { 'Content-Type': 'application/json' });
+      res.end(q ? JSON.stringify({ choices: [{ message: { content: JSON.stringify(q) } }], usage: { prompt_tokens: 900, completion_tokens: 120 } }) : '{}');
+    }, qwen.wait);
+  });
+});
+
 (async () => {
+  await new Promise((ok, no) => qwenServer.on('error', no).listen(54500, '127.0.0.1', ok));
   await settings({ films_open: false, per_user_daily_limit: 2, daily_limit: 10 });
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--disable-smooth-scrolling'] });
   const errors = [];
@@ -61,11 +80,25 @@ const step = s => console.log('STEP', s);
   console.log(' closed:', closed.replace(/\s+/g, ' ').trim());
   assert.match(closed, /Soon you can turn this dream into a 20-second film/);
 
-  step('1b the questions are there at once, about this dream, and what you type is saved and kept');
-  await page.waitForSelector('#filmAsk', { timeout: 45000 });
-  const asked = await page.$$eval('#filmAsk label', l => l.map(x => x.textContent));
-  console.log(' questions:', asked.join(' | '));
-  assert.deepEqual(asked, ['What was the strongest moment, and what did you feel?', 'What felt wrong or strange, even if it looked normal?', 'Who was “the faceless man” to you?']);
+  step('1b nothing is sent before the tap; then the director reads the dream and asks its first question');
+  await page.waitForSelector('#askNext', { timeout: 45000 });
+  const labels = () => page.$$eval('#filmAsk label', l => l.map(x => x.textContent));
+  const askShot = async n => { await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(300); await page.screenshot({ path: SHOTS + '/' + n, animations: 'disabled', timeout: 8000 }).catch(() => {}); };
+  assert.deepEqual(await labels(), []);
+  assert.equal(await page.textContent('#askNext'), 'Ask me the first question');
+  assert.match(await page.textContent('#filmAsk'), /this dream goes to the AI film director[^.]*Qwen, by Alibaba Cloud/);
+  assert.equal(qwen.told.length, 0, 'no dream leaves the site by itself');
+  await askShot('films-0a-start.png');
+  qwen.replies.push({ brief: 'My idea: the forest is the turn.', question: 'When you left the ground, what did the forest sound like?' });
+  await page.$eval('#askNext', b => { b.click(); b.click(); });
+  await page.waitForFunction(() => /reading your dream/.test(document.querySelector('#askState').textContent), null, { timeout: 5000 });
+  await askShot('films-0b-reading.png');
+  await page.waitForSelector('#ask_askone', { timeout: 20000 });
+  assert.deepEqual(await labels(), ['Question 1 of 3When you left the ground, what did the forest sound like?']);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'ask_askone', 'ready to type');
+  assert.deepEqual([qwen.told.length, qwen.told[0].model, qwen.told[0].key, qwen.told[0].url], [1, 'qwen4-max', 'Bearer sk-test', '/v1/chat/completions'], 'a double tap asks once');
+  assert.match(qwen.told[0].text, /A faceless man chased me[^]*Write question 1 of 3/);
+  assert.equal(await page.textContent('#askNext'), 'Skip, ask me another');
   const savedAnswers = async want => {
     for (let i = 0; i < 40; i++) {
       const r = await admin.from('film_picks').select('answers').eq('dream_id', id).maybeSingle();
@@ -75,21 +108,39 @@ const step = s => console.log('STEP', s);
     }
     return false;
   };
-  await page.click('#ask_feel');
   await page.keyboard.type('Flying over the roofs. ');
+  assert.equal(await page.textContent('#askNext'), 'Next question');
   // Somebody else's news arrives while you type: the field, the cursor and the text must stay.
-  await page.evaluate(() => { window.__field = document.querySelector('#ask_feel'); });
+  await page.evaluate(() => { window.__field = document.querySelector('#ask_askone'); });
   await page.evaluate(() => document.querySelector('#like').onclick());
   await page.waitForFunction(() => Store.state.likes.length === 1, null, { timeout: 20000 });
   await page.keyboard.type('I felt free <b>at last</b>.');
   assert.equal(await page.evaluate(() => window.__field === document.activeElement && window.__field.isConnected && window.__field.value), 'Flying over the roofs. I felt free <b>at last</b>.');
-  assert.ok(await savedAnswers(['feel: Flying over the roofs. I felt free <b>at last</b>.']), 'saved while typing');
+  assert.ok(await savedAnswers(['askone: Flying over the roofs. I felt free <b>at last</b>.']), 'saved while typing');
   await page.waitForFunction(() => document.querySelector('#filmAskSaved').textContent === 'Saved.', null, { timeout: 10000 });
-  await page.fill('#ask_stranger', '他像我的老板。');
-  await page.click('#v-dream h3'); // leave the field: the waiting news (the like) now shows, and the answers stay
+
+  step('1c question 2 is made from the answer typed a moment before the tap');
+  await page.keyboard.type(' The wind was warm.');
+  qwen.replies.push({ brief: 'The dreamer said: free at last, warm wind.', question: 'Where on your body did you feel that warm wind first?' });
+  await page.click('#askNext');
+  await page.waitForSelector('#ask_asktwo', { timeout: 20000 });
+  assert.match(qwen.told[1].text, /Question 1: When you left the ground[^\n]*\nAnswer 1: "Flying over the roofs\. I felt free <b>at last<\/b>\. The wind was warm\."[^]*Your notes so far:\nMy idea: the forest is the turn\.[^]*Write question 2 of 3/);
+  await page.click('#v-dream h3'); // leave the field: the waiting news (the like) now shows, and the questions stay
   await page.waitForFunction(() => document.querySelector('#like').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
-  assert.equal(await page.$eval('#ask_stranger', e => e.value), '他像我的老板。');
-  assert.ok(await savedAnswers(['feel: Flying over the roofs. I felt free <b>at last</b>.', 'stranger: 他像我的老板。']));
+  assert.equal((await labels()).length, 2);
+
+  step('1d question 2 is skipped and Qwen does not answer: the site asks one of its own questions instead');
+  await page.click('#askNext'); // no reply in line: 503, twice
+  await page.waitForSelector('#ask_stranger', { timeout: 30000 });
+  assert.equal(qwen.told.length, 4);
+  assert.match(qwen.told[3].text, /Question 2: Where on your body[^\n]*\nAnswer 2: \(skipped\)/);
+  assert.equal((await labels())[2], 'Question 3 of 3Who was “the faceless man” to you?');
+  assert.match(await page.textContent('#hint_stranger'), /^For example/);
+  assert.equal(await page.$('#askNext'), null, 'three questions, then no more');
+  await page.fill('#ask_stranger', '他像我的老板。');
+  assert.ok(await savedAnswers(['askone: Flying over the roofs. I felt free <b>at last</b>. The wind was warm.', 'stranger: 他像我的老板。']));
+  const cut = await page.$$eval('#filmAsk textarea', l => l.filter(t => t.scrollHeight > t.clientHeight + 2).map(t => t.id));
+  assert.deepEqual(cut, [], 'no text is cut off in the answer boxes');
   await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'start' }));
   await page.waitForTimeout(300);
   await page.screenshot({ path: SHOTS + '/films-0-questions.png', animations: 'disabled', timeout: 8000 }).catch(() => {});
@@ -103,7 +154,8 @@ const step = s => console.log('STEP', s);
   console.log(' offer:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
   assert.match(await page.textContent('#filmBox'), /uses 1 dream video \(you have 1\)/i);
   await page.waitForSelector('#filmStyle', { timeout: 45000 });
-  assert.equal(await page.$eval('#ask_feel', e => e.value), 'Flying over the roofs. I felt free <b>at last</b>.', 'the answers are back on another visit');
+  assert.equal(await page.$eval('#ask_askone', e => e.value), 'Flying over the roofs. I felt free <b>at last</b>. The wind was warm.', 'the answers are back on another visit');
+  assert.equal(await page.$eval('#ask_asktwo', e => e.value), '', 'and so is the question that waits for an answer');
   assert.equal(await page.$eval('#ask_stranger', e => e.value), '他像我的老板。');
   const styles = await page.$$eval('#filmStyle option', o => o.map(x => x.value));
   const people = await page.$$eval('#filmPeople option', o => o.map(x => x.value));
@@ -175,7 +227,7 @@ const step = s => console.log('STEP', s);
   step('3 make the film: 1 credit spent, in line for Phase 1 (storyboard + 5 key stills)');
   const dialogs = [];
   page.on('dialog', d => dialogs.push(d.message()));
-  await page.fill('#ask_odd', 'The town had no sound at all.'); // typed last, then straight to the button: it must not get lost
+  await page.fill('#ask_asktwo', 'On my hands.'); // typed last, then straight to the button: it must not get lost
   await page.click('#filmGo');
   await page.waitForFunction(() => /being made/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 45000 });
   console.log(' waiting:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
@@ -206,8 +258,9 @@ const step = s => console.log('STEP', s);
   assert.match(told, /People in the film look like East Asian people/);
   assert.match(out1, /choices age,place,voice/);
   assert.match(told, /\n- Voices: Every voice in the film is in Chinese/);
-  assert.match(told, /\n- feel: What was the strongest moment[^\n]*Answer: "Flying over the roofs\. I felt free <b>at last<\/b>\."/);
-  assert.match(told, /\n- odd: [^\n]*Answer: "The town had no sound at all\."/);
+  assert.match(told, /\n- askone: When you left the ground[^\n]*Answer: "Flying over the roofs\. I felt free <b>at last<\/b>\. The wind was warm\."/);
+  assert.match(told, /\n- asktwo: [^\n]*Answer: "On my hands\."/);
+  assert.match(told, /Your own notes from when you read the dream[^\n]*\n<<<\nThe dreamer said: free at last, warm wind\.\n>>>/);
   assert.match(told, /\n- stranger: Who was “the faceless man” to you\? Answer: "他像我的老板。"/);
 
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });
@@ -230,8 +283,8 @@ const step = s => console.log('STEP', s);
   await page.click('#filmRedrawWrap > summary');
   await page.fill('#filmNote', 'Show misty pine trunks clearly in Act 1 and keep town roofs moonlit.');
   await page.click('#filmRedrawWrap details:has(#filmAsk) > summary');
-  await page.fill('#ask_odd', '');
-  await page.fill('#ask_feel', 'Free, but also a little lonely.');
+  await page.fill('#ask_asktwo', '');
+  await page.fill('#ask_askone', 'Free, but also a little lonely.');
   await page.$eval('#filmRedrawWrap', el => el.scrollIntoView({ block: 'start' }));
   await snap('films-2c-redraw-answers.png');
   await page.click('#filmRedraw');
@@ -243,7 +296,8 @@ const step = s => console.log('STEP', s);
   assert.match(outRedraw, /phase stills \(redraw 1\)/);
   const toldRedraw = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
   assert.match(toldRedraw, /Answer: "Free, but also a little lonely\."/);
-  assert.doesNotMatch(toldRedraw, /- odd: /, 'an emptied answer is gone');
+  assert.doesNotMatch(toldRedraw, /- asktwo: /, 'an emptied answer is gone');
+  assert.doesNotMatch(toldRedraw, /warm wind/, 'and so are the notes made from the old answers');
   assert.match(toldRedraw, /Show misty pine trunks clearly in Act 1 and keep town roofs moonlit\./);
 
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });
@@ -301,5 +355,6 @@ const step = s => console.log('STEP', s);
   console.log('ERRORS', errors.length ? '\n' + errors.join('\n') : 'none');
   assert.equal(errors.length, 0);
   await browser.close();
+  qwenServer.close();
   console.log('PASS films e2e');
 })().catch(async e => { console.error('FAILED', e); await settings({ films_open: false }); process.exit(1); });
