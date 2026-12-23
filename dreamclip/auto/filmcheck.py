@@ -279,7 +279,7 @@ def speckles(film):
 #   witness  one view of the film: what do you see? And one for the sound: what do you hear?
 #   judge    reads only the witness's words, never sees the film, and must quote them for every moment of the dream.
 COMPARE = """You compare two pictures. You know nothing about where they come from. The thing to compare: %s.
-1. In "first", describe that thing in image 1, part by part (a room or place: floor or ground, walls, ceiling, windows and doors, stairs, big furniture; a house: number of floors, walls, roof, windows, porch or balcony, size; an object: each part, material, colour).
+1. In "first", describe that thing in image 1, part by part (%s).
 2. In "second", describe it in image 2 in the same way, looking again, not copying "first".
 3. In "differences", list what is different and can't come from another viewing side, distance, light, people or litter.
 4. "same": "yes" if it can be the very same one, "no" if it must be another one, "unclear" if too little of it is visible in one of the images.
@@ -301,7 +301,7 @@ JUDGE = """You check a short film without seeing it. A witness who does not know
 
 1. For each numbered moment of the dream, look for it in the witness's words:
 - "yes": the witness describes it clearly.
-- "weak": the witness describes only a part or a small version of it (fifteen people for "everyone I ever met came to the party"; a clean room, but nobody who breaks in, for "breaking in and finding the room clean").
+- "weak": the witness describes only a part or a small version of it (fifteen people for "everyone I ever met came to the party"). When somebody does something in the moment (breaks in, runs away, throws a thing), the witness must see somebody do it; the place alone is "weak".
 - "no": nothing in the witness's words shows it.
 - "inside": it is only a thought, a feeling or a fact that no picture or sound can show.
 In "quote", copy the exact words of the witness that show it, at most 12 words, letter by letter. Leave it empty for "no" and "inside". In "why", say in one short sentence what is there and what is missing.
@@ -379,7 +379,26 @@ def thing_words(name):
     return '"%s". If there are several of them, take the one that is most like the one in the other image' % name
 
 
-THE_PLACE = "the room or the place itself, not the people or the loose things in it"
+def compare_text(name=None):
+    """The question about one thing, or about the place when there is no name."""
+    if not name:
+        return COMPARE % ("the room or the place itself, not the people or the loose things in it",
+                          "a room: floor, walls, ceiling, windows and doors, stairs, big furniture; outdoors: ground, buildings, plants, water")
+    # Without the last sentence, the same chair in another room was "another chair, because the floor is different".
+    return COMPARE % ('%s, and nothing else. Films carry things from place to place, so another room, floor, light, hour or person around it, or hands on it, is normal and never a difference' % thing_words(name),
+                      "a house: number of floors, walls, roof, windows, porch or balcony, size; an object: its shape, each part, material, colour. Do not describe what is around it")
+
+
+def compare_pairs(asker, pairs):
+    """pairs: [(first image, second image, thing or None)]. Returns the answers. "no" counts only when it stays "no" with the
+    images the other way round; otherwise it becomes "unclear", because a false alarm costs a new picture."""
+    ask = lambda some: asker.ask_all([(compare_text(name), [("Image 1:", a), ("Image 2:", b)]) for a, b, name in some])
+    answers = ask(pairs)
+    doubt = [i for i, x in enumerate(answers) if x and x.get("same") == "no"]
+    for i, again in zip(doubt, ask([(pairs[i][1], pairs[i][0], pairs[i][2]) for i in doubt])):
+        if not again or again.get("same") != "no":
+            answers[i] = dict(answers[i], same="unclear")
+    return answers
 
 
 # ---------- the storyboard pictures, before the video is paid (Gate 2 uses this) ----------
@@ -410,7 +429,7 @@ def compare_stills(plan, out, ledger, room_for=0.0, log=print):
             small[sid] = os.path.join(td, sid + ".jpg")
             if not pipeline.to_jpeg(src, small[sid], 1024):
                 small[sid] = src
-        answers = asker.ask_all([(COMPARE % (thing_words(n) if n else THE_PLACE), [("Image 1:", small[a]), ("Image 2:", small[b])]) for a, b, n in pairs])
+        answers = compare_pairs(asker, [(small[a], small[b], n) for a, b, n in pairs])
     asker.pay()
     wrong = {}
     for (a, b, n), got in zip(pairs, answers):
@@ -446,10 +465,11 @@ def add_pairs(review, wrong):
 
 # ---------- the finished film ----------
 def views(times, cuts, seconds):
-    """[(clip id, start, end, after a cut)]: the film cut into its views. A view ends at a cut."""
+    """[(clip id, start, end, after a cut)]: the film cut into its views. A view ends at a cut or where the next clip starts to show."""
     out = []
-    for x in times:
-        marks = [x["full"]] + [t for t in cuts if x["full"] + 0.3 < t < x["end"] - 0.3] + [min(x["end"], seconds)]
+    for x, after in zip(times, times[1:] + [None]):
+        end = min(x["end"], after["start"] if after else seconds, seconds)
+        marks = [x["full"]] + [t for t in cuts if x["full"] + 0.3 < t < end - 0.3] + [end]
         out += [(x["id"], a, b, k > 0) for k, (a, b) in enumerate(zip(marks, marks[1:])) if b - a > 0.2]
     return out
 
@@ -556,15 +576,14 @@ def look(dream, plan, film, measured, out, ledger, log=print):
             return {"skipped": "the frames can't be read"}
         contact_sheet(td, len(wanted), os.path.join(out, "film-check.jpg"))
         jobs = [(WITNESS, [("Second %.1f of the film:" % t, shot[t]) for t in view_times(v[1], v[2])]) for v in all_views]
-        jobs += [(COMPARE % (thing_words(name) if name else THE_PLACE), [("Image 1:", shot[a]), ("Image 2:", shot[b])]) for a, b, _, name, _ in pairs]
         wav = os.path.join(td, "sound.wav")
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", film, "-vn", "-ac", "1", "-ar", "16000", wav], capture_output=True)
         if os.path.isfile(wav):
             jobs.append((LISTEN, [("The sound:", wav)]))
         answers = asker.ask_all(jobs)
+        compared = compare_pairs(asker, [(shot[a], shot[b], name) for a, b, _, name, _ in pairs])
     told = answers[:len(all_views)]
-    compared = answers[len(all_views):len(all_views) + len(pairs)]
-    heard = str((answers[-1] or {}).get("heard") or "").strip() if len(answers) > len(all_views) + len(pairs) else ""
+    heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
     seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
             for n, x in enumerate(told, 1) if x}
     verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), worst=JUDGE_WORST_CNY) if len(seen) == len(all_views) else None
@@ -579,7 +598,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
             res["problems"].append(dict(problem("changed" if name else "wrong_place", cid, b, what, "clip"),
                                         prompt_fix="%s stays the very same one: %s" % ((name or "the place").capitalize(), str(got.get("first") or "").strip())))
     res["problems"].sort(key=lambda p: p["at"])
-    res["compared"] = sum(1 for x in compared if x)
+    res["compared"] = [{"view": n, "with": other, "thing": name, "same": got.get("same"), "differences": got.get("differences")} for (a, b, n, name, other), got in zip(pairs, compared) if got]
     res["odd"] = {str(n): str(x["odd"]).strip() for n, x in enumerate(told, 1) if x and str(x.get("odd") or "").strip().lower().rstrip(".") not in ("", "none", "nothing", "empty", "no")}
     return res
 
@@ -595,9 +614,18 @@ def _plain(text):
     return re.sub(r"[\W_]+", " ", str(text or "").lower()).strip()
 
 
+def is_quote(quote, words):
+    """Are these really the witness's words? A judge shortens ("a man... shouts") and changes an ending ("pushing", "push")."""
+    everything, joined = _plain(words).split(), _plain(words).replace(" ", "")
+    begins = {w[:4] for w in everything}
+    parts = [p for p in (_plain(x) for x in re.split(r"\.\.+|\u2026", str(quote or ""))) if p]
+    near = lambda p: len(p.split()) > 2 and all(w[:4] in begins for w in p.split())
+    return bool(parts) and all(p.replace(" ", "") in joined or near(p) for p in parts)
+
+
 def read_verdict(plan, all_views, seen, heard, verdict):
     """The judge's answer in our own shape. A moment only counts when its quote is really in the witness's words."""
-    proof = _plain(" ".join(seen.values()) + " " + heard)
+    everything = " ".join(seen.values()) + " " + heard
     clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
     first = {}
     for v in all_views:
@@ -608,7 +636,7 @@ def read_verdict(plan, all_views, seen, heard, verdict):
     for m in moments(plan):
         a = said.get(m["n"]) or {}
         there, quote = a.get("there"), str(a.get("quote") or "").strip()
-        if there not in ("yes", "weak", "no", "inside") or (there in ("yes", "weak") and (not _plain(quote) or _plain(quote) not in proof)):
+        if there not in ("yes", "weak", "no", "inside") or (there in ("yes", "weak") and not is_quote(quote, everything)):
             there = "unknown"
         v, cid = view(a.get("view")), clip_of.get(m["still"])
         ms.append({"moment": m["moment"], "clip": v[0] if v and there != "no" else cid, "there": there, "at": round(v[1], 1) if v else None, "quote": quote,
@@ -617,7 +645,7 @@ def read_verdict(plan, all_views, seen, heard, verdict):
             found.append(dict(problem("missing_moment", cid, first.get(cid, 0), m["moment"], "clip"), prompt_fix="This moment must be clearly visible: %s." % m["moment"].rstrip(".")))
     for a in verdict.get("against") or []:
         v = view(a.get("view")) if isinstance(a, dict) else None
-        if v and _plain(a.get("quote")) and _plain(a["quote"]) in proof:
+        if v and is_quote(a.get("quote"), seen.get(all_views.index(v) + 1)):
             found.append(dict(problem("against", v[0], v[1], "planned: %s; seen: %s" % (str(a.get("planned") or "").strip(), str(a["quote"]).strip()), "clip"),
                               prompt_fix="It must be like this: %s." % str(a.get("planned") or "").strip().rstrip(".")))
     return {"problems": found, "moments": ms, "seen": {str(k): v for k, v in seen.items()}, "heard": heard}
@@ -659,7 +687,7 @@ def check_film(film, plan, out, dream="", ledger=None, log=print):
             for n, what in sorted(seen["odd"].items()):
                 log("film check: view %s, have a look: %s" % (n, what))
             log("film check: %d of %d moments are clearly there, %d pair(s) of pictures compared" % (
-                sum(1 for x in seen["moments"] if x["there"] == "yes"), sum(1 for x in seen["moments"] if x["there"] != "inside"), seen["compared"]))
+                sum(1 for x in seen["moments"] if x["there"] == "yes"), sum(1 for x in seen["moments"] if x["there"] != "inside"), len(seen["compared"])))
     elif ledger is not None:
         res["look"] = {"skipped": "the film is broken, repair it first"}
     res["pass"] = not res["problems"]

@@ -169,7 +169,7 @@ class Measure(unittest.TestCase):
         res, _, _, logs = self.look(Gemini(same="no"))
         self.assertFalse(res["pass"] or res["broken"])
         self.assertEqual([(p["kind"], p["clip"], p["at"]) for p in res["problems"]],
-                         [("wrong_place", "clip1", 2.85), ("wrong_place", "clip2", 5.85), ("wrong_place", "clip3", 6.08), ("wrong_place", "clip3", 8.35)])
+                         [("wrong_place", "clip1", 2.85), ("wrong_place", "clip2", 5.35), ("wrong_place", "clip3", 6.08), ("wrong_place", "clip3", 8.35)])
         self.assertIn("the place is not the same as in clip2: no stairs; another floor", res["problems"][2]["what"])
         self.assertIn("wooden stairs on the right", res["problems"][2]["prompt_fix"])
         self.assertTrue([x for x in logs if "make clip3 again, 0.90 CNY" in x], logs)
@@ -190,6 +190,29 @@ class Measure(unittest.TestCase):
         self.assertEqual(filmcheck.film_pairs(plan, both), [(3.08, 5.85, 1, None, "clip2"), (3.08, 6.08, 2, None, "clip2"), (7.08, 8.85, 3, None, "clip3"), (3.08, 7.08, 3, "armchair", "clip2")])
         plan["clips"][0]["prompt"] = "0-3 s: the camera moves, then the picture dissolves to a bedroom."
         self.assertEqual(filmcheck.film_pairs(plan, [("clip1", 0.0, 3.0, False)]), [(0.08, 1.47, 1, None, "clip1")])  # not its last second
+
+    def test_an_alarm_needs_two_times_no(self):
+        answers = iter(["no", "yes", "no", "yes"])  # two pairs say no; the other way round, only the first one says it again
+        asked = []
+
+        class Two:
+            def ask_all(self, jobs):
+                asked.append(jobs)
+                return [{"same": next(answers), "first": "x"} for _ in jobs]
+        got = filmcheck.compare_pairs(Two(), [("a", "b", None), ("c", "d", "armchair")])
+        self.assertEqual([x["same"] for x in got], ["no", "yes"])
+        self.assertEqual([p for _, p in asked[1][0][1]], ["b", "a"])
+        answers = iter(["no", "yes"])
+        self.assertEqual(filmcheck.compare_pairs(Two(), [("a", "b", "armchair")])[0]["same"], "unclear")
+        self.assertIn("another room, floor, light", filmcheck.compare_text("armchair"))
+        self.assertNotIn("another room, floor, light", filmcheck.compare_text())
+
+    def test_a_quote_may_be_shortened_but_not_made_up(self):
+        words = "people: An older man in his 50s stands yelling and pointing forward, he seems to push it forward. [00:01] \u4eca\u665a \u529e \u6d3e\u5bf9\u3002"
+        for q in ("an older man... stands yelling and pointing", "pushing it forward", "\u4eca\u665a\u529e\u6d3e\u5bf9\uff01", "Older man"):
+            self.assertTrue(filmcheck.is_quote(q, words), q)
+        for q in ("", "...", "a young man", "an older man... leaves the house", "pushing", None):
+            self.assertFalse(filmcheck.is_quote(q, words), q)
 
     def test_a_look_never_stops_a_film(self):
         for g, cap, reason in ((Gemini(code=503), 1.0, "HTTP 503"), (Gemini("sorry"), 1.0, "unusable"), (Gemini(), 0.2, "no budget")):
