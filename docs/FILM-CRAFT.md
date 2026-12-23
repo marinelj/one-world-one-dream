@@ -91,6 +91,6 @@ What we know so far, from the first real try (22 December 2026):
   | 6 seconds of frozen picture, a missing picture, speckles | not asked | found, measured without AI |
   | The good film | false alarms on cuts that were written | nothing to complain about |
 
-- **Not good enough yet:** the film check is too kind about how *strong* a moment is. "Everyone I ever met came to the party"
-  with 15 people was "weak" in one test and "yes" in the next, and "breaking back in" was "yes" although nobody breaks in.
+- **Not good enough yet:** the film check is too kind about how *strong* a moment is. A huge crowd that
+  is only 15 people was "weak" in one test and "yes" in the next, and an action was "yes" when only its place was visible.
   So a person should still look at the crowd, the action and the mood.

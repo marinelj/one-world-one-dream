@@ -303,7 +303,7 @@ JUDGE = """You check a short film without seeing it. A witness who does not know
 
 1. For each numbered moment of the dream, look for it in the witness's words:
 - "yes": the witness describes it clearly.
-- "weak": the witness describes only a part or a small version of it (fifteen people for "everyone I ever met came to the party"). When somebody does something in the moment (breaks in, runs away, throws a thing), the witness must see somebody do it; the place alone is "weak".
+- "weak": the witness describes only a part or a small version of it (three birds for "a thousand birds fill the sky"). When somebody does something in the moment (breaks in, runs away, throws a thing), the witness must see somebody do it; the place alone is "weak".
 - "no": nothing in the witness's words shows it.
 - "inside": it is only a thought, a feeling or a fact that no picture or sound can show.
 In "quote", copy the exact words of the witness that show it, at most 12 words, letter by letter. Leave it empty for "no" and "inside". In "why", say in one short sentence what is there and what is missing.
