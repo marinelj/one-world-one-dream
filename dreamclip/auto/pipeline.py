@@ -248,7 +248,7 @@ F1. One turning point: find the moment after which the dream is not the same any
 F2. One shot, one job: "job" says in a few words the ONE new fact or feeling a still gives. No two stills have the same job.
 F3. Set up, then pay off: a change only surprises when the viewer clearly saw the state before it. The "before" still shows the thing that will change large and clear. When "before" and "after" are the same place, "after" is seen from the same spot and the same angle, so that only the change is different. An important thing that the dream leaves behind, loses or comes back for is clearly seen in the "before" still, where it was left. It is still there in the "after" still, unless the dream itself says that it is gone.
 F4. Distance is emotion: "size" is "wide" (a place, loneliness, a crowd), "medium" (people and what they do) or "close" (a feeling, a threat, one important object). The camera is the dreamer's eyes, so "close" means that the person or thing is really near. Use at least two sizes in the film, and write the size into the still prompt.
-F5. One fixed list: "fixed" names every person, outfit, piece of furniture, object, vehicle and building that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names all the ones that are in that picture, also when only a part of them is seen or they stand far away. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt. The image model also gets an earlier picture of everything in "shows" as its guide: a thing that is missing in "shows" becomes a different thing.
+F5. One fixed list: "fixed" names every person, outfit, piece of furniture, object, vehicle and building that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). Only how it looks, never what it does or where it is (not "dancing in a circle", "arms raised"): that changes from picture to picture and belongs in each prompt. "shows" in each still names all the ones that are in that picture, also when only a part of them is seen or they stand far away. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt. The image model also gets an earlier picture of everything in "shows" as its guide: a thing that is missing in "shows" becomes a different thing.
 F5a. A house has an outside: a building that is seen from outside in more than one still has its own entry for that, for example "friends' house, outside", with the number of floors, walls, roof, windows and size. A house seen from the beach and later from its own deck, garden or street is the same house, so both stills name it in "shows". When the dream first sees many houses and later goes to one of them, that one already stands among them in the first still. A room is not its outside: a room that comes back needs only rule 10a.
 F6. Light follows the feeling: rule 9d. Keep the light while the mood stays; change it when the mood changes.
 F7. Cut on movement or on a matching shape, where it comes naturally: the last beat of a clip ends on a movement or a shape that the next still takes up (something rolls to the right, and the next picture also moves to the right; a round lamp, then the moon). Mark that next shot's transition "match cut". Never add an object only for this. A plain "cut" is the normal transition; use "dissolve" only when time passes or one thing melts into another, and a fade only for falling asleep or waking.
@@ -510,7 +510,7 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
     stills, clips = stills[:n], clips[:n]
     ids = ["still%d" % (i + 1) for i in range(n)]
     text = lambda v: str(v or "").strip()
-    fixed = [{"name": text(f.get("name")), "look": text(f.get("look"))} for f in d.get("fixed") or []
+    fixed = [{"name": text(f.get("name")), "look": only_look(text(f.get("look")))} for f in d.get("fixed") or []
              if isinstance(f, dict) and text(f.get("name")) and text(f.get("look"))]
     known = {f["name"].lower(): f["name"] for f in fixed}
     out_stills = []
@@ -598,6 +598,20 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
         "clips": out_clips,
         "seconds": seconds,
     }
+
+
+_DOING = re.compile(r"^(?:(?:all|both|always|their|his|her|arms?|hands?|heads?|faces?|legs?|eyes?|mouths?|bodies|body)\s+)*"
+                    r"(?:march|walk|run|stand|sit|kneel|lie|ly|crouch|climb|swing|point|search|look|star|shout|scream|danc|wav|rais|hold|mov)ing\b", re.I)
+
+
+def only_look(look):
+    """The look of a person without what they do. These words go into every picture they are in, so "dancing in a
+    circle" would make the same people dance again in the scene where they should sleep. Things keep their whole text."""
+    import filmcheck
+    if not filmcheck.is_person({"look": look}):
+        return look
+    keep = [x.strip() for x in look.rstrip(". ").split(",") if x.strip() and not _DOING.match(x.strip())]
+    return ", ".join(keep) + "." if keep and len(keep) < len(look.split(",")) else look
 
 
 def fixed_lines(plan, still):

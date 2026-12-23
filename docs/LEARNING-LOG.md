@@ -604,3 +604,15 @@ Vercel, GitHub.
   4. **Name countries, not only regions.** "East Asia" is not an answer to "Japan".
   5. **Pasted text brings its stars along.** An answer arrived as `*My body* **unconsciously**`. The site now keeps only the words.
 - **Proof:** `web/tests/e2e-own.cjs`, `web/tests/films.test.mjs` (the start button), `dreamclip/auto/test_pipeline.py`.
+
+#### 2026-12-23: A fixed description says how people look, never what they do
+- **What happened:** in a new film a group of people does one thing in the first scene and something else later. In the later pictures
+  they still did the first thing, although each picture's own prompt said otherwise. The automatic check gave 5 out of 5. The
+  cause: the group's fixed description, which the code copies into every picture, also said what they were doing. The attached
+  earlier picture showed it too.
+- **Lesson:**
+  1. **What is copied into every scene may hold only what is true in every scene.** `only_look` now takes actions out of the
+     description of people, and rule F5 tells the director the same.
+  2. **Look at the pictures before the video.** Repairing two pictures from their own drafts cost 1.00 CNY. The video costs 6.00.
+  3. **A checker that compares with the same wrong text can't see the mistake.** A person has to compare with the dream.
+- **Proof:** `test_what_people_do_does_not_follow_them_into_every_picture` in `dreamclip/auto/test_pipeline.py`.

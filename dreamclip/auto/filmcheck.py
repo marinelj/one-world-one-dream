@@ -312,7 +312,7 @@ Reply with one JSON object only, with one entry for every moment:
 {"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}]}"""
 
 LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing"}
-_PERSON = re.compile(r"\b(?:man|woman|boy|girl|person|people|child|teenager|adult|male|female|years? old|(?:early|mid|late)[- ](?:teens|\w+ties)|hair|beard|face|clothes)\b", re.I)
+_PERSON = re.compile(r"\b(?:m[ae]n|wom[ae]n|boys?|girls?|persons?|people|child|children|teenagers?|adults?|male|female|years? old|(?:early|mid|late)[- ](?:teens|\w+ties)|hair|beard|faces?|clothes)\b", re.I)
 
 
 class Asker:
