@@ -166,7 +166,7 @@ test('Gate 3 two-step workflow: Phase 1 stops at 5 stills for review, supports u
   assert.equal(rev1.storyboard?.redraws_left, 2);
 
   const told1 = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
-  assert.match(told1, /^The dreamer lives in Havana, Cuba\.\nFilm style: Stylised hand-painted 3D adventure look: /, 'the director gets the style');
+  assert.match(told1, /^Film style: Stylised hand-painted 3D adventure look: /, 'the director gets the style');
   assert.match(told1, /\nPeople in the film look like East Asian people, as in China, Japan, Korea or Mongolia\.\n/, '...and the people');
   assert.match(told1, /\nThe dreamer's choices \(rule 9c\)[^\n]*\n- Where: The dream takes place in Latin America: [^\n]*\n- Light and mood: Wistful and quiet[^\n]*\n- Voices: Every voice in the film is in Spanish[^\n]*\n- Age: The dreamer is 65 or older[^\n]*\n- Gender: The dreamer's gender is woman[^\n]*\nDream:/,
     '...and the other choices, in order, with nothing for "auto"');
@@ -292,7 +292,7 @@ test('the daily cost cap stops new films before they start', async () => {
 
 test('a worker for one dreamer never takes another dreamer\'s film', async () => {
   const out = await runWorker('--daily-cap-cny', '1000', '--only-dreamer', users.a.id);
-  assert.match(out, /another dreamer's/);
+  assert.match(out, /no film in line/, 'it does not even take it');
   const { data: f } = await admin.from('dream_films').select('status,step,tries').eq('id', users.b.film).single();
   assert.deepEqual(f, { status: 'queued', step: null, tries: 0 }, 'back in line, no try used');
   assert.equal(existsSync(path.join(work, users.b.film)), false, 'nothing was started');
@@ -326,6 +326,80 @@ test('with films closed for visitors, the worker still films one named dream of 
   await assert.rejects(own(users.a.third, '--confirm'), /is done/);
   assert.equal((await users.a.client.rpc('my_dream_credits')).data, credits, 'no dream credit is spent');
   await settings({ films_open: true });
+});
+
+test('the start button of the owner: storyboard, the yes to the price, pictures, the yes to the video', async () => {
+  await settings({ films_open: false });
+  const go = (...args) => runWorker('--daily-cap-cny', '1000', '--only-dreamer', users.a.id, ...args);
+  const me = users.a.client;
+  const film = async () => (await me.from('dream_films').select('id,status,step,style,tries,storyboard,video_path').eq('dream_id', users.a.fourth).single()).data;
+  const services = async id => [...new Set((await admin.from('cost_ledger').select('service').eq('film_id', id)).data.map(r => r.service))].sort();
+  users.a.fourth = await postDream(users.a, 'I hid in a tall tree and it bent down to the ground.');
+  await me.from('film_picks').select('board').limit(1);
+  assert.equal((await me.rpc('save_film_answers', { p_dream_id: users.a.fourth, p_answers: [{ id: 'feel', q: 'What did you feel?', a: '*I wanted* to be **invisible**.' }] })).error, null);
+  const { data: credits } = await me.rpc('my_dream_credits');
+
+  assert.equal((await me.rpc('my_films_open')).data, false);
+  assert.ok((await anon.rpc('my_films_open')).error, 'visitors can\'t even ask');
+  assert.ok((await me.rpc('is_film_owner', { p_user: users.b.id })).error, 'nobody can look up who the owner is');
+  assert.equal((await me.rpc('request_dream_film', { p_dream_id: users.a.fourth })).error?.hint, 'films_closed');
+  assert.equal((await admin.from('film_question_dreamers').insert({ user_id: users.a.id })).error, null);
+  assert.equal((await me.rpc('my_films_open')).data, true);
+  assert.equal((await users.b.client.rpc('my_films_open')).data, false);
+  assert.equal((await users.b.client.rpc('request_dream_film', { p_dream_id: users.b.dream })).error?.hint, 'films_closed', 'closed for everybody else');
+
+  await settings({ per_user_daily_limit: 10 });
+  const asked = await me.rpc('request_dream_film', { p_dream_id: users.a.fourth, p_style: 'watercolor_anime', p_people: 'japan', p_choices: { place: 'japan', voice: 'ja' } });
+  assert.equal(asked.error, null);
+  assert.match(await go(), /the storyboard waits for the dreamer's yes/);
+  let f = await film();
+  assert.deepEqual([f.status, f.style, f.storyboard.stage], ['review', 'watercolor_anime', 'storyboard']);
+  assert.deepEqual(f.storyboard.price, { pictures: 2.48, pictures_most: 5.2, video: 6, check: 0.2, plan_credits: false });
+  assert.deepEqual(await services(f.id), ['director'], 'no picture is paid before the yes');
+  assert.equal(existsSync(path.join(work, f.id, 'stills', 'still1.jpg')), false);
+  const told = readFileSync(path.join(work, f.id, 'director-message.txt'), 'utf8');
+  assert.match(told, /takes place in Japan/);
+  assert.match(told, /Answer: "I wanted to be invisible\."/, 'the stars of a pasted answer are gone');
+  assert.doesNotMatch(told, /Havana/, 'the chosen place wins over where the dreamer lives');
+  assert.doesNotMatch(JSON.stringify(f), /quiet dread|invisible/, 'the row others can read tells nothing from the answers');
+  const board = async who => (await who.from('film_picks').select('board').eq('dream_id', users.a.fourth).maybeSingle()).data;
+  assert.equal((await board(me)).board.scenes.length, 5);
+  assert.match(JSON.stringify((await board(me)).board), /quiet dread/, 'the dreamer reads the whole storyboard');
+  assert.equal(await board(users.b.client), null);
+  assert.match(await go(), /no film in line/, 'it waits');
+
+  // A new storyboard, with a yes from an old page in between.
+  assert.equal((await me.rpc('redraw_dream_film', { p_dream_id: users.a.fourth, p_note: 'more wind' })).error, null);
+  assert.equal((await me.rpc('confirm_dream_film', { p_dream_id: users.a.fourth, p_stage: 'storyboard' })).data.step, null, 'it is not waiting for a yes now');
+  await go();
+  f = await film();
+  assert.deepEqual([f.status, f.storyboard.stage, f.storyboard.redraws_used], ['review', 'storyboard', 1]);
+  assert.match(readFileSync(path.join(work, f.id, 'director-message.txt'), 'utf8'), /more wind/);
+  assert.deepEqual(await services(f.id), ['director']);
+
+  assert.equal((await me.rpc('confirm_dream_film', { p_dream_id: users.a.fourth, p_stage: 'pictures' })).data.status, 'review', 'a yes to something else starts nothing');
+  assert.equal((await users.b.client.rpc('confirm_dream_film', { p_dream_id: users.a.fourth, p_stage: 'storyboard' })).error?.hint, 'films_closed');
+  // The work folder is lost before the pictures: they are still drawn from the storyboard that got the yes.
+  const plan = (await admin.from('film_jobs').select('plan').eq('film_id', f.id).single()).data.plan;
+  rmSync(path.join(work, f.id), { recursive: true, force: true });
+  const yes = await me.rpc('confirm_dream_film', { p_dream_id: users.a.fourth, p_stage: 'storyboard' });
+  assert.deepEqual([yes.data.status, yes.data.step], ['queued', 'stills']);
+  await go();
+  f = await film();
+  assert.deepEqual([f.status, f.storyboard.stage, f.video_path], ['review', 'pictures', null]);
+  assert.deepEqual(await services(f.id), ['director', 'stills'], 'no video before the second yes');
+  assert.equal(existsSync(path.join(work, f.id, 'director-message.txt')), false, 'the director was not asked again');
+  assert.deepEqual((await admin.from('film_jobs').select('plan').eq('film_id', f.id).single()).data.plan, plan);
+
+  assert.equal((await me.rpc('confirm_dream_film', { p_dream_id: users.a.fourth, p_stage: 'storyboard' })).data.status, 'review', 'the old button (pictures) can\'t start the video');
+  assert.equal((await me.rpc('confirm_dream_film', { p_dream_id: users.a.fourth, p_stage: 'pictures' })).data.step, 'clips');
+  await go();
+  f = await film();
+  assert.equal(f.status, 'done');
+  assert.ok(f.video_path);
+  assert.equal((await me.rpc('my_dream_credits')).data, credits, 'no dream credit is spent');
+  await admin.from('film_question_dreamers').delete().eq('user_id', users.a.id);
+  await settings({ films_open: true, per_user_daily_limit: 2 });
 });
 
 test('a failed film can be tried again for free, up to 3 tries', async () => {

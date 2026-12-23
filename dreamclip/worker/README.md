@@ -97,8 +97,22 @@ python3 worker.py $ME --dream <dream id> --confirm                      # paid: 
 
 `--dream` works while films are closed for visitors (`films_open` = false) and spends no dream credit. It follows the
 website's rules: pictures first, then the dreamer's yes. Each of these lines is a paid run, so say the cost and wait for
-the owner's yes before each one. For an always-on worker: `bash install-mac.sh --daily-cap-cny 40 --allow-token-plan
---only-dreamer <account id>`.
+the owner's yes before each one. For an always-on worker, see the next part.
+
+### The owner's start button
+
+While films are closed, the owner's own film card has a start button (`20261223150000_own_films.sql`). It needs the worker
+in the background on the Mac Studio:
+
+```bash
+DASHSCOPE_KEY_FILE=~/.config/dashscope/key bash install-mac.sh --daily-cap-cny 40 --allow-token-plan --only-dreamer owner
+```
+
+`owner` is the one account in the table `film_question_dreamers`. The worker takes only that account's films and stops
+twice to ask: after the storyboard (the card shows the price of the 5 pictures) and after the pictures (the price of the
+video). Nothing paid in money starts without a press on a button that names the price. `confirm_dream_film` gets the step
+the page showed, so an old page can't say yes to something else. While the pictures are drawn, the money for the video
+is kept free: redraws stop at `--max-cny` minus 6.20 CNY.
 
 With a Token Plan key, the CNY amounts of the director and the clips in `cost_ledger` are list prices, not money. The
 daily cap counts them, so it also limits how fast the Credits go. The cap of one film counts the pictures and the clips,
@@ -118,7 +132,7 @@ chmod 600 ~/.config/onedream/*
 ## Tests
 
 `python3 -m unittest test_worker` (in this folder) checks the key rules, whose dreams are filmed and what happens when
-Credits run out, with no network. `web/tests/films.test.mjs` (in `npm run test:db`) and `web/tests/e2e-films.cjs` run the worker with `--fake` against a
+Credits run out, with no network. `web/tests/films.test.mjs` (in `npm run test:db`) and `web/tests/e2e-films.cjs` and `e2e-own.cjs` run the worker with `--fake` against a
 local Supabase in Docker (`web/tests/local-supabase/start.sh`): the queue, credits, limits, retries, the daily cap,
 private storage and signed links, and the browser flow. They never call an AI service.
 `python3 -m unittest test_answers` checks how the worker reads the answers.

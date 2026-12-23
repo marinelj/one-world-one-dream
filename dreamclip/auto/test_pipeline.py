@@ -1337,6 +1337,19 @@ class Run(unittest.TestCase):
         for junk in (None, "x", {}, [None, 3, []]):
             self.assertEqual(pipeline.clean_answers(junk), [])
 
+    def test_a_pasted_answer_loses_its_markdown_and_nothing_else(self):
+        told = lambda a: pipeline.clean_answers([{"id": "odd", "a": a}])[0]["a"]
+        self.assertEqual(told("*It* **was** ***so cold***, [like ice](https://a.b/c#d) (blue)"), "It was so cold, like ice (blue)")
+        for same in ("2 * 3 * 4", "5* hotel", "* a list"):
+            self.assertEqual(told(same), same)
+
+    def test_where_i_live_is_left_out_when_i_chose_the_place_and_the_faces(self):
+        head = lambda **kw: pipeline.choices_head(place="Lima, Peru", **kw)
+        self.assertNotIn("Lima", head(people="japan", choices={"place": "japan"}))
+        self.assertIn("takes place in Japan", head(people="japan", choices={"place": "japan"}))
+        self.assertIn("Lima", head(choices={"place": "japan"}))  # the faces still come from where they live
+        self.assertIn("Lima", head())
+
 
 BUSY = (429, {"code": "Throttling", "message": "Requests rate limit exceeded"})
 USED_UP = (429, {"code": "insufficient_quota", "message": "Your token-plan quota has been exhausted."})

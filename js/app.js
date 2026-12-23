@@ -218,6 +218,10 @@
     for (const [key, , id] of FILM_CHOICES) { const el = $('#' + id); out[key] = el ? el.value : filmChoiceNow(d, key); }
     return out;
   }
+  // The owner's films while films are closed: 3 steps, and each paid one says its price on the button (20261223150000_own_films.sql).
+  const ownFilms = () => { const s = Store.state.filmSettings || {}; return !s.open && !!s.own; };
+  const cny = n => (Number(n) || 0).toFixed(2) + ' CNY';
+  const videoPrice = p => p.plan_credits ? `about ${cny(p.check)} in money for the check of the film. The video itself uses your plan's Credits (list price ${cny(p.video)}).` : `about ${cny(p.video + p.check)}.`;
   // The questions before a film: what only the dreamer knows, so the film can feel right and not only look right. The
   // film director (Qwen, on the server) asks them one at a time: the first from the dream, the next ones from the last
   // answer. When it can't, the page asks one of its own fixed questions (js/questions.js) instead. Shown on your own
@@ -248,6 +252,9 @@
   }
   const answersNow = d => filmAsks(d).map(x => ({ id: x.id, q: x.q, a: answerNow(d, x.id).trim() })).filter(x => x.a);
   const askLabel = d => { const l = filmAsks(d); return !l.length ? 'Ask me the first question' : answerNow(d, l[l.length - 1].id).trim() ? 'Next question' : 'Skip, ask me another'; };
+  // What comes after the last question, so nobody has to guess.
+  const askAfter = () => filmHasGo ? 'Next: choose how the film should look, then press the button at the end of this card.'
+    : (Store.state.filmSettings || {}).open ? '' : 'There is nothing more to do now: your film director keeps them for the day films open.';
   function filmQuestions(d, lead) {
     if (!asksReady()) return '';
     askLead = lead;
@@ -256,7 +263,7 @@
       <p class="meta" style="margin:4px 0 0;font-size:13px">${lead}</p>
       ${asks.map((x, i) => `<label class="f" for="ask_${esc(x.id)}"><span class="meta" style="display:block">Question ${i + 1} of ${MAX_ASKS}</span><span style="color:var(--ink);font-size:15px">${esc(x.q)}</span></label>${x.hint ? `<p class="meta" id="hint_${esc(x.id)}" style="margin:0 0 6px">${esc(x.hint)}</p>` : ''}<textarea id="ask_${esc(x.id)}" data-ask="${esc(x.id)}" maxlength="240" rows="2" style="min-height:66px;field-sizing:content"${x.hint ? ` aria-describedby="hint_${esc(x.id)}"` : ''}>${esc(answerNow(d, x.id))}</textarea>`).join('')}
       ${asks.length < MAX_ASKS ? `<div class="row" style="margin-top:10px"><button class="btn sm${asks.length ? ' ghost' : ''}" id="askNext"${wait ? ' disabled' : ''}>${askLabel(d)}</button></div>` : ''}
-      <p class="meta" id="askState" role="status" style="margin:6px 0 0;font-size:13px">${wait ? `<span class="live"></span>${asks.length ? 'The director is thinking about your answer…' : 'The director is reading your dream…'}` : asks.length >= MAX_ASKS ? 'That was the last question. You can still change your answers.' : ''}</p>
+      <p class="meta" id="askState" role="status" style="margin:6px 0 0;font-size:13px">${wait ? `<span class="live"></span>${asks.length ? 'The director is thinking about your answer…' : 'The director is reading your dream…'}` : asks.length >= MAX_ASKS ? 'That was the last question. You can still change your answers. ' + askAfter() : ''}</p>
       <p class="note">${asks.length ? '' : 'When you tap the button, this dream goes to the AI film director, and later your answers too: Qwen, by Alibaba Cloud in Beijing. '}Private: nobody else on OneDream sees your answers. <a href="/privacy" target="_blank" rel="noopener">Privacy</a> <b id="filmAskSaved" role="status"></b></p></div>`;
   }
   // Only the questions are drawn again, so everything else you picked or typed on the film card stays as it is.
@@ -314,7 +321,7 @@
       setTimeout(() => { if (renderAfterAsk && !askingNow()) { renderAfterAsk = false; if (current && $('#v-dream').classList.contains('on')) renderDream(); } }, 500);
     });
   }
-  let filmTick = 0;
+  let filmTick = 0, filmHasGo = false; // filmHasGo: the card being drawn ends with a start button
   const fmtTimer = sec => {
     const s = Math.max(0, Math.floor(sec || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
     const pad = n => String(n).padStart(2, '0');
@@ -323,6 +330,7 @@
   function filmBox(d) {
     if (!onSite() || !Store.requestFilm) return '';
     loadFilmOpts();
+    filmHasGo = false;
     const f = filmOf(d), a = acct(), set = Store.state.filmSettings || {}, own = mine(d);
     const card = inner => `<div class="card" id="filmBox" style="margin-top:10px;border-color:rgba(63,213,200,.45)">${inner}<div id="filmErr" class="err" role="alert"></div></div>`;
     if (f && f.status === 'done') return card(`<video id="filmVid" data-film="${esc(f.id)}" controls playsinline preload="metadata" style="width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;display:block"></video>
@@ -330,8 +338,17 @@
       <details id="filmStillsWrap" hidden style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Key stills <span id="filmStillsN"></span></summary><div id="filmStills" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div></details>`);
     if (!own) return '';
     if (f && f.status === 'review') {
-      const sb = f.storyboard || {}, scenes = Array.isArray(sb.scenes) ? sb.scenes : [];
-      const left = typeof sb.redraws_left === 'number' ? sb.redraws_left : 2;
+      const sb = f.storyboard || {}, scenes = Array.isArray(sb.scenes) ? sb.scenes : [], price = ownFilms() && sb.price;
+      if (sb.stage === 'storyboard') return card(`<div><b>Your storyboard is ready</b>${f.title ? ' <span class="meta">· ' + esc(f.title) + '</span>' : ''}${styleName(f.style) ? ' <span class="meta">· ' + esc(styleName(f.style)) + '</span>' : ''}</div>
+        <p class="note" style="margin:4px 0 8px">Nothing is paid yet. Read it first: the 5 pictures are drawn from these words.</p>
+        <div id="filmBoard" style="margin:8px 0;font-size:13px;line-height:1.5">${scenes.map((sc, i) => `<div style="margin:6px 0"><b>Picture ${i + 1} (${esc(sc.seconds || 4)} s):</b> ${esc(sc.from_dream || '')}</div>`).join('')}</div>
+        ${price ? `<div class="row" data-primary style="margin-top:10px"><button class="btn sm" id="filmConfirm">Draw the 5 pictures: about ${cny(price.pictures)}</button></div>
+        <p class="note" style="margin-top:6px">Paid to Google. If some pictures must be drawn again, it stops at ${cny(price.pictures_most)} at the latest. Then you see the pictures before the video is made.</p>` : ''}
+        ${typeof sb.redraws_used === 'number' && sb.redraws_used < 5 ? `<details style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Something off? Get a new storyboard</summary>
+          <p class="note" style="margin:6px 0">Change an answer or a choice, then ask again. No money is spent.</p>
+          ${filmQuestions(d, 'The new storyboard uses your answers as they are here.')}${filmChoices(d)}
+          <div class="row" style="margin-top:8px"><button class="btn sm ghost" id="filmRedraw">Write a new storyboard</button></div></details>` : ''}`);
+      const left = price ? 5 - (sb.redraws_used || 0) : typeof sb.redraws_left === 'number' ? sb.redraws_left : 2;
       const rounds = sb.director_rounds || 1, n = scenes.length || 5; // films planned before 22 Dec 2026 have 3 stills
       const gateBits = [`Storyboard checked (${rounds} round${rounds > 1 ? 's' : ''}${sb.critic_score ? ', ' + sb.critic_score + '/5' : ''})`];
       if (sb.visual_score) gateBits.push(`Stills checked (${sb.visual_score}/5)`);
@@ -342,22 +359,33 @@
         ${scenes.length ? `<div id="filmScenes" style="margin:8px 0;font-size:13px;line-height:1.45">${scenes.map((sc, idx) => `<div style="margin:4px 0"><b>Act ${idx + 1} (${esc(sc.seconds || 4)} s):</b> ${esc(sc.summary || sc.from_dream || '')}</div>`).join('')}</div>` : ''}
         <div class="meta" style="margin-top:6px">${esc(gateBits.join(' · '))}</div>
         <div class="row" data-primary style="margin-top:10px"><button class="btn sm" id="filmConfirm">Confirm &amp; make 20 s video</button></div>
-        ${left > 0 ? `<details id="filmRedrawWrap" style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Something off in the stills? Redraw for free (${left} left)</summary>
+        ${price ? `<p class="note" style="margin-top:6px">This costs ${videoPrice(price)}</p>` : ''}
+        ${left > 0 ? `<details id="filmRedrawWrap" style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Something off in the stills? ${price ? 'Start again from a new storyboard' : `Redraw for free (${left} left)`}</summary>
           <label class="f" for="filmNote">What should change? (optional)</label>
           <textarea id="filmNote" maxlength="400" style="min-height:56px" placeholder="For example: keep the house completely clean in Act 5; show a modern beachfront mansion…"></textarea>
           ${asksReady() ? `<details id="filmAskWrap" style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Your answers about the dream (${answersNow(d).length} of ${MAX_ASKS})</summary>${filmQuestions(d, 'If the feeling is wrong, say more here. The new stills use it.')}</details>` : ''}
           <details style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Change style or choices</summary>${filmChoices(d)}</details>
-          <div class="row" style="margin-top:8px"><button class="btn sm ghost" id="filmRedraw">Redraw storyboard &amp; stills (${left} free left)</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn sm ghost" id="filmRedraw">${price ? 'Write a new storyboard' : `Redraw storyboard &amp; stills (${left} free left)`}</button></div>
+          ${price ? '<p class="note" style="margin-top:6px">The new storyboard costs no money. New pictures do: you see their price first.</p>' : ''}
         </details>` : `<p class="note" style="margin-top:8px">Both free redraws used on this film. Confirm above to film the 20-second video.</p>`}`);
     }
     if (f && (f.status === 'queued' || f.status === 'running')) return card(`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><span><b>Your dream film is being made</b>${styleName(f.style) ? ' <span class="meta">· ' + esc(styleName(f.style)) + '</span>' : ''}</span><span id="filmTimer" class="meta" style="font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)"></span></div>
-      <p class="meta" style="margin:6px 0"><span class="live"></span>${f.status === 'queued' ? (f.step === 'clips' ? 'Confirmed — in line to film your 20 s video.' : 'In line. Building storyboard & 5 key stills soon.') : esc(FILM_STEPS[f.step] || 'Starting…')}</p>
+      <p class="meta" style="margin:6px 0"><span class="live"></span>${f.status === 'queued' ? (f.step === 'clips' ? 'Confirmed — in line to film your 20 s video.' : f.step === 'stills' ? 'Confirmed — in line to draw your 5 pictures.' : ownFilms() ? 'In line. The director starts soon.' : 'In line. Building storyboard & 5 key stills soon.') : esc(FILM_STEPS[f.step] || 'Starting…')}</p>
       <div id="filmStillsWrap" hidden style="margin:8px 0 4px"><div class="meta" style="margin-bottom:4px">Key stills confirmed — animating into your 20 s film…</div><div id="filmStills" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div></div>
-      <p class="note">${f.step === 'clips' || f.step === 'join' || f.step === 'upload' ? 'Video filming takes about 6–8 minutes.' : 'Storyboard & 5 key stills take about 4 minutes; then you check them before video filming starts.'} You can leave this page: updates appear here automatically.${studioResting() ? ' The film studio is resting right now, so it may take longer.' : ''}</p>`);
+      <p class="note">${f.step === 'clips' || f.step === 'join' || f.step === 'upload' ? 'Video filming takes about 6–8 minutes.' : ownFilms() ? (f.step === 'stills' ? 'The pictures take about 3 minutes.' : 'The storyboard takes about 4 minutes. Then you read it and see the price of the pictures.') : 'Storyboard & 5 key stills take about 4 minutes; then you check them before video filming starts.'} You can leave this page: updates appear here automatically.${studioResting() ? ' The film studio is resting right now, so it may take longer.' : ''}</p>`);
     if (f && f.status === 'failed') return card(f.tries < 3
       ? '<b>This film did not work out</b><p class="note">Something went wrong while making it. Trying again is free: it does not use another dream video.</p><button class="btn sm" id="filmGo">Try again</button>'
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
+    if (ownFilms()) {
+      filmHasGo = true;
+      return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. Films are closed for everybody else.</p>
+        <ol class="note" style="margin:6px 0 0;padding-left:20px"><li>The director writes the storyboard. No money is spent.</li><li>You read it and see the price of the 5 pictures.</li><li>You check the pictures and see the price of the video.</li></ol>
+        ${filmQuestions(d, 'Only you know how it felt. The director reads your dream and asks one question at a time, each one from what you just said. Skip any you like, and write in any language.')}${filmChoices(d)}
+        <div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Start: write my storyboard</button></div>
+        <p class="note">This sends the dream, your answers and your choices to Alibaba Cloud. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>`);
+    }
     if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>' + filmQuestions(d, 'Answer them now, while you still remember. The director reads your dream and asks one question at a time, each one from what you just said. Skip any you like, and write in any language.'));
+    filmHasGo = !!(a && a.credits > 0);
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dreams left to make into films. <a href="/buy">Get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>');
     return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p><p class="note">To make it, we send this dream's words and your choices to Alibaba Cloud and Google. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>${filmQuestions(d, 'Only you know how it felt. The director reads your dream and asks one question at a time, each one from what you just said. Skip any you like, and write in any language.')}${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
@@ -386,6 +414,11 @@
         stillsWrap.hidden = false;
       }).catch(() => {});
     }
+    const board = $('#filmBoard');
+    if (board && Store.filmBoard) Store.filmBoard(d.id).then(b => {
+      if (!b || !Array.isArray(b.scenes) || !b.scenes.length || !document.body.contains(board)) return;
+      board.innerHTML = b.scenes.map((s, i) => `<div style="margin:8px 0"><b>Picture ${i + 1} (${esc(s.seconds || 4)} s)</b> ${esc(s.picture)}${s.sound ? `<div class="meta">You hear: ${esc(s.sound)}</div>` : ''}${s.feeling ? `<div class="meta">You feel: ${esc(s.feeling)}</div>` : ''}</div>`).join('');
+    }).catch(() => {});
     if (vid && keepVid && keepVid.dataset.film === vid.dataset.film && keepVid.src) { vid.replaceWith(keepVid); return; }
     if (vid && f) Store.filmUrls(f).then(u => { if (u.poster) vid.poster = u.poster; if (u.video) vid.src = u.video; else $('#filmErr').textContent = 'The film could not be loaded. Please reload the page.'; }).catch(() => {});
     for (const [id, kind, key] of [['filmStyle', 'styles', 'style'], ['filmPeople', 'people', 'people']]) {
@@ -404,7 +437,7 @@
     if (confBtn && Store.confirmFilm) confBtn.onclick = async () => {
       confBtn.disabled = true;
       if (redrawBtn) redrawBtn.disabled = true;
-      try { await Store.confirmFilm(d.id); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; confBtn.disabled = false; if (redrawBtn) redrawBtn.disabled = false; }
+      try { await Store.confirmFilm(d.id, (f && f.storyboard || {}).stage); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; confBtn.disabled = false; if (redrawBtn) redrawBtn.disabled = false; }
     };
     if (redrawBtn && Store.redrawFilm) redrawBtn.onclick = async () => {
       const note = (($('#filmNote') || {}).value || '').trim();
@@ -421,7 +454,7 @@
       const pick = retry ? {} : { style: ($('#filmStyle') || {}).value || 'auto', people: ($('#filmPeople') || {}).value || 'auto', choices: filmChoicesPicked(d) };
       const named = retry ? [] : FILM_CHOICES.map(([key, kind]) => pick.choices[key] !== 'auto' && (optOf(kind, pick.choices[key]) || {}).label).filter(Boolean);
       const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: '梦境自动判断' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
-      if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nFirst we draw 5 key stills for you to confirm, then animate the 20 s video. It uses 1 dream video (you have ${a ? a.credits : 0}).`)) return;
+      if (!retry && !ownFilms() && !confirm(`Make a 20-second film of this dream?${chosen}\nFirst we draw 5 key stills for you to confirm, then animate the 20 s video. It uses 1 dream video (you have ${a ? a.credits : 0}).`)) return;
       go.disabled = true;
       try { await saveAnswers(); await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
     };

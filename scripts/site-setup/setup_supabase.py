@@ -44,11 +44,12 @@ MIGRATIONS = [
     ('20261215160000_dream_packs.sql',
      "select to_regprocedure('public.fulfill_dream_pack(uuid, text, integer, text, boolean, text)') is not null as done"),
     ('20261217180000_film_review_gate.sql',
-     "select to_regprocedure('public.confirm_dream_film(text)') is not null as done"),
+     "select to_regprocedure('public.redraw_dream_film(text, text, text, text, jsonb)') is not null as done"),
     ('20261223090000_film_answers.sql',
      "select to_regprocedure('public.save_film_answers(text, jsonb)') is not null as done"),
     ('20261223120000_film_questions.sql',
      "select to_regprocedure('public.start_film_question(uuid, text, integer, boolean)') is not null as done"),
+    ('20261223150000_own_films.sql', "select to_regprocedure('public.my_films_open()') is not null as done"),
 ]
 
 # The SQL files expect Supabase's usual setup, where new tables in `public` can be reached by the

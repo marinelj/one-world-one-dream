@@ -19,7 +19,7 @@ class FakeSupabase:
     def get(self, table, query):
         return {"film_settings": [{"films_open": True}], "dreams": [{"user_id": self.owner}]}.get(table, [])
 
-    def req(self, method, path):
+    def req(self, method, path, body=None, **kw):
         return 200, []  # this dreamer answered no questions
 
     def patch(self, table, query, values):
@@ -96,10 +96,11 @@ class WhichKey(Base):
                 f.write(text)
         env = {"SUPABASE_URL": "http://127.0.0.1:1", "SUPABASE_SECRET_KEY": "x", "DASHSCOPE_KEY_FILE": os.path.join(self.dir, "ms"),
                "GEMINI_KEY_FILE": os.path.join(self.dir, "gem")}
-        with mock.patch.dict(os.environ, env), mock.patch.object(worker.Worker, "loop") as loop, \
+        with mock.patch.dict(os.environ, env), mock.patch.object(worker.Worker, "loop", autospec=True) as loop, \
                 mock.patch.object(worker.signal, "signal"), mock.patch("shutil.which", return_value="/usr/bin/ffmpeg"), \
                 contextlib.redirect_stdout(io.StringIO()):
             worker.main(["--env", os.path.join(self.dir, "none"), "--live", "--work", self.dir] + list(options))
+        self.made = loop.call_args[0][0] if loop.called else None
         return loop.called
 
     def test_normal_key_needs_nothing_more(self):
@@ -110,6 +111,16 @@ class WhichKey(Base):
             with self.assertRaises(SystemExit, msg=options):
                 self.start("sk-sp-x", *options)
         self.assertTrue(self.start("sk-sp-x", "--allow-token-plan", "--only-dreamer", ME))
+
+    def test_owner_is_the_one_account_in_the_database(self):
+        for rows, ok in (([{"user_id": ME}], True), ([], False), ([{"user_id": ME}, {"user_id": OTHER}], False)):
+            with mock.patch.object(worker.Supabase, "get", return_value=rows):
+                if ok:
+                    self.start("sk-sp-x", "--allow-token-plan", "--only-dreamer", "owner")
+                    self.assertEqual((self.made.only_dreamer, self.made.plan_credits), (ME, True))
+                else:
+                    with self.assertRaises(SystemExit):
+                        self.start("sk-sp-x", "--allow-token-plan", "--only-dreamer", "owner")
 
     def test_only_dreamer_must_be_an_account_id(self):
         with self.assertRaises(SystemExit):

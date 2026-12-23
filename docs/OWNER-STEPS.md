@@ -51,15 +51,9 @@ Claude set it up from your MacBook Air with the access token you saved there
 5b. ✅ Done (23 Dec, Claude ran it from the Air with your new Supabase token). **Switch on the 3 questions before a film**:
     `20261223090000_film_answers.sql` is in the live database. All 9 SQL files are applied now. To see it, sign in and open one
     of your own dreams: the questions are in its "Dream film" card.
-5c. **Give the website the director's key** (23 Dec, 2 minutes, free). Then the film director asks its own questions, one at a time.
-    1. On the Mac Studio, in Terminal: `tr -d '\n' < ~/.config/dashscope/key | pbcopy` (it shows nothing: the key is copied).
-    2. Open [dash.cloudflare.com](https://dash.cloudflare.com) > **Workers & Pages** > **onedream** > **Settings** >
-       **Variables and Secrets** > **Add**. Type: **Secret**. Name: `QWEN_API_KEY`. Value: paste. Press **Deploy**.
-    3. Copy any other text, so the key leaves the clipboard. `/setup` on the site now says "The film director has its key".
-
-    The database part is `20261223120000_film_questions.sql`. Claude runs it from the Air after your yes. Until both are done,
-    the site asks its fixed questions, also one at a time.
-6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
+5c. ✅ **Give the website the director's key** (done 23 Dec: secret `QWEN_API_KEY` on the Cloudflare Worker, and Claude ran
+    `20261223120000_film_questions.sql`). The film director now asks its own questions, one at a time. `/setup` shows if the key is there.
+6. **For the start button on your own dreams (23 Dec): copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
    mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
@@ -67,6 +61,7 @@ Claude set it up from your MacBook Air with the access token you saved there
    ```
    Then copy any other text, so the key doesn't stay in the clipboard. If the clipboard isn't shared, AirDrop the
    file and move it to `~/.config/onedream/worker.env`.
+   Claude does the rest after your yes: the database file `20261223150000_own_films.sql` and the film worker in the background.
 
 ## C. Vercel: the website (done by Claude, 14 Dec 2026)
 
