@@ -13,8 +13,9 @@ its poster to the private `films` bucket and marks the film done. The website sh
                                                   visitors: first the 5 pictures, then --confirm makes the video
 
 Safety
-  * Paid calls happen only with --live, and only while film_settings.films_open is true in the database (or for the
-    one dream named with --dream).
+  * Paid calls happen only with --live, and only while film_settings.films_open is true in the database, or for the
+    one dream named with --dream, or for the films of --only-dreamer. While films are closed those go step by step: the
+    storyboard, then the owner's yes to the price of the pictures, then the yes to the video (20261223150000_own_films.sql).
   * --max-cny (default 11.5, plus 3.2 for each redraw): the pipeline stops before any step that could take one film over it.
   * --daily-cap-cny (default 40): no new film starts while the last 24 hours' costs + --max-cny would pass it.
   * Every cost is written to the cost_ledger table as soon as the step ends.
@@ -39,6 +40,7 @@ STEPS = ("director", "stills", "clips", "join")
 FILM_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 DB_MARK = "database.txt"  # in each work folder: the Supabase address its film belongs to
 REDRAW_CNY = 3.2          # one more storyboard and 5 more pictures, on top of --max-cny
+VIDEO_CNY = pipeline.SECONDS * pipeline.VIDEO_CNY_PER_S + pipeline.FILM_CHECK_CNY  # kept free for the video while pictures are drawn
 DEFAULT_ENV = "~/.config/onedream/worker.env"
 DEFAULT_MS_KEY = "~/.config/onedream/dashscope-key"
 
@@ -225,9 +227,10 @@ def install_fakes():
 
 # ---------- the worker ----------
 class Worker:
-    def __init__(self, sb, work, max_cny, daily_cap, name, fake=False, only_dreamer=None):
+    def __init__(self, sb, work, max_cny, daily_cap, name, fake=False, only_dreamer=None, plan_credits=False):
         self.sb, self.work, self.max_cny, self.daily_cap, self.name, self.fake = sb, work, max_cny, daily_cap, name, fake
         self.only_dreamer = only_dreamer  # an account id: other people's dreams are never sent to an AI
+        self.plan_credits = plan_credits  # the director and the video use a plan's Credits, only the pictures cost money
         self.last_sweep = 0.0
         self.last_seen, self.last_note = 0.0, None
 
@@ -260,8 +263,17 @@ class Worker:
         if rows:
             log("released %d film(s) this worker was making before it stopped" % len(rows))
 
-    def claim(self):
-        rows = self.sb.rpc("claim_dream_film", {"p_worker": self.name, "p_lock_minutes": 60})
+    def claim(self, films_open=True):
+        args = {"p_worker": self.name, "p_lock_minutes": 60}
+        try:
+            rows = self.sb.rpc("claim_dream_film", dict(args, p_only=self.only_dreamer) if self.only_dreamer else args)
+        except RuntimeError as e:
+            if "PGRST202" not in str(e):
+                raise
+            if not films_open:  # this database can't stop after the storyboard yet
+                self.seen("films are closed (20261223150000_own_films.sql has not run)")
+                return None
+            rows = self.sb.rpc("claim_dream_film", args)
         return rows[0] if rows else None
 
     def put_back(self, job, why):
@@ -303,7 +315,7 @@ class Worker:
         left_behind = film["status"] == "running" and (not lock or lock[:19] < now_iso()[:19])
         if film["status"] == "review":
             if confirm:
-                changes = {"phase": "clips"}
+                changes = {"phase": "stills" if job.get("phase") == "storyboard" else "clips"}
             elif redraw is not None:
                 if (job.get("redraws") or 0) >= 2:
                     sys.exit("Both redraws are used: add --confirm to make the video.")
@@ -341,6 +353,19 @@ class Worker:
         log("the dreamer's answers are not in this database yet (%s)" % missing)
         return [], None
 
+    def price(self, state, step_cap):
+        """What the next steps cost, in CNY, for the film card. "most": where the pictures stop for sure."""
+        spent = sum(x["cny"] for x in state.get("spent") or [] if not x.get("plan"))
+        return {"pictures": round(pipeline.planned({"stills"}), 2), "pictures_most": round(max(0.0, step_cap - spent), 2),
+                "video": round(pipeline.planned({"clips"}), 2), "check": pipeline.FILM_CHECK_CNY, "plan_credits": self.plan_credits}
+
+    def keep_board(self, dream_id, plan):
+        """The whole storyboard, for the dreamer's own eyes (film_picks.board). A film never stops because of it."""
+        code, rows = self.sb.req("PATCH", "/rest/v1/film_picks?dream_id=eq." + urllib.parse.quote(str(dream_id), safe=""),
+                                 {"board": pipeline.own_board(plan)}, headers={"Prefer": "return=minimal"})
+        if not 200 <= code < 300:
+            log("the whole storyboard could not be shown to the dreamer: HTTP %s" % code)
+
     def set_film(self, fid, values):
         rows = self.sb.patch("dream_films", "id=eq." + fid, values)
         if not rows:
@@ -376,7 +401,7 @@ class Worker:
         if os.path.isfile(sp):
             with open(sp, encoding="utf-8") as f:
                 st = json.load(f)
-        if phase == "stills" and st and int(st.get("redraws") or 0) < redraws:
+        if phase in ("storyboard", "stills") and st and int(st.get("redraws") or 0) < redraws:
             prev_r = int(st.get("redraws") or 0)
             for i in range(1, pipeline.N_STILLS + 1):
                 src = os.path.join(out, "stills", "still%d.jpg" % i)
@@ -392,7 +417,8 @@ class Worker:
             st["redraws"] = redraws
             with open(sp, "w", encoding="utf-8") as f:
                 json.dump(st, f, indent=1, ensure_ascii=False)
-        elif phase == "clips":
+        elif phase == "clips" or (phase == "stills" and isinstance(cached_plan, dict) and "plan" not in (st or {})):
+            # The second case: the dreamer said yes to this storyboard, so a lost work folder must not lead to another one.
             if not st:
                 st = {"dream": dream, "name": fid, "place": place or None, "redraws": redraws, "spent": []}
             if "plan" not in st and isinstance(cached_plan, dict) and cached_plan.get("stills"):
@@ -401,6 +427,10 @@ class Worker:
                 st["people"] = pipeline.pick_option("people", people)
                 st["choices"] = pipeline.pick_choices(choices) or None
             done = st.setdefault("stills_done", {})
+            if phase == "stills":
+                with open(sp, "w", encoding="utf-8") as f:
+                    json.dump(st, f, indent=1, ensure_ascii=False)
+                return
             for sid in [s["id"] for s in (st.get("plan") or {}).get("stills") or []]:  # 5, or 3 in an older film
                 dest = os.path.join(out, "stills", sid + ".jpg")
                 if not os.path.isfile(dest):
@@ -446,6 +476,7 @@ class Worker:
         redraws = int(job.get("redraws") or 0)
         note = job.get("note") or None
         job_cap = round(self.max_cny + redraws * REDRAW_CNY, 2)
+        step_cap = round(job_cap - VIDEO_CNY, 2) if phase in ("storyboard", "stills") else job_cap  # pictures never use the video's money
         out = os.path.join(self.work, fid)
         log("film %s: phase %s (redraw %d), try %s, %d chars, dreamer in %s, style %s, people %s, choices %s" % (
             fid, phase, redraws, job.get("tries"), len(dream), place or "?", style, people, ",".join(sorted(choices)) or "none"))
@@ -457,12 +488,12 @@ class Worker:
             answers, brief = self.dream_answers(job["dream_id"]) if phase != "clips" else ([], None)  # read just before the storyboard needs them
             if answers:
                 log("  the dreamer answered: %s" % ", ".join(x["id"] for x in answers))  # never the words: they are private
-            run_steps = ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
+            run_steps = ("director",) if phase == "storyboard" else ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
             for step in run_steps:
                 self.set_film(fid, {"step": step})
                 self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": now_iso(3600)})
                 try:
-                    state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m),
+                    state = pipeline.run(dream, fid, self.work, step_cap, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
                                          style=style, people=people, choices=choices, note=note, answers=answers, brief=brief)
                 finally:
@@ -479,10 +510,13 @@ class Worker:
                     json.dump(state, f, indent=1, ensure_ascii=False)
 
             plan = state.get("plan") or {}
-            if phase == "stills":
+            if phase in ("storyboard", "stills"):
                 summary = pipeline.storyboard_summary(plan, state)
+                summary["stage"] = "storyboard" if phase == "storyboard" else "pictures"
+                summary["price"] = self.price(state, step_cap)
                 summary["redraws_used"] = redraws
                 summary["redraws_left"] = max(0, 2 - redraws)
+                self.keep_board(job["dream_id"], plan)
                 self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": None, "plan": plan})
                 self.set_film(fid, {
                     "status": "review",
@@ -491,7 +525,10 @@ class Worker:
                     "tone": plan.get("tone") if plan.get("tone") in pipeline.TONES else None,
                     "storyboard": summary,
                 })
-                log("film %s: %d key stills ready for Gate 3 confirmation, %.2f CNY" % (fid, len(plan.get("stills") or []), state.get("total_cny") or 0))
+                if phase == "storyboard":
+                    log("film %s: the storyboard waits for the dreamer's yes to the price of the pictures" % fid)
+                else:
+                    log("film %s: %d key stills ready for Gate 3 confirmation, %.2f CNY" % (fid, len(plan.get("stills") or []), state.get("total_cny") or 0))
                 return
 
             film = state.get("film")
@@ -566,7 +603,8 @@ class Worker:
         self.release_own_locks()
         while True:
             s = self.settings()
-            if not s.get("films_open"):
+            films_open = bool(s.get("films_open"))
+            if not films_open and not self.only_dreamer:
                 self.seen("films are closed (film_settings.films_open = false)")
                 if once:
                     log("films are closed: nothing to do")
@@ -581,12 +619,12 @@ class Worker:
                     return
                 time.sleep(300)
                 continue
-            self.seen("ready, %.2f CNY spent in 24 h" % spent)
+            self.seen("ready%s, %.2f CNY spent in 24 h" % ("" if films_open else " for the owner's films", spent))
             try:
                 self.sweep()
             except Exception as e:  # noqa: BLE001
                 log("sweep skipped: %s" % e)
-            job = self.claim()
+            job = self.claim(films_open)
             if job:
                 if not self.may_film(job):
                     self.put_back(job, None)
@@ -642,8 +680,13 @@ def main(argv):
     max_cny = float(arg(argv, "--max-cny", "11.5"))
     daily_cap = float(arg(argv, "--daily-cap-cny", "40"))
     only_dreamer = arg(argv, "--only-dreamer")
+    if only_dreamer == "owner":  # the site's owner, as the database knows it: no id to copy around
+        rows = sb.get("film_question_dreamers", "select=user_id") or []
+        if len(rows) != 1:
+            sys.exit("film_question_dreamers has %d accounts, so \"owner\" is not clear: give --only-dreamer an account id." % len(rows))
+        only_dreamer = rows[0]["user_id"]
     if only_dreamer and not FILM_ID.match(only_dreamer):
-        sys.exit("--only-dreamer needs an account id (a UUID).")
+        sys.exit("--only-dreamer needs an account id (a UUID) or the word owner.")
     own_dream = arg(argv, "--dream")
     if own_dream and not (only_dreamer and "--once" in argv):
         sys.exit("--dream makes one step of one's own film: add --once --only-dreamer <account id>.")
@@ -674,7 +717,7 @@ def main(argv):
     if live and token_plan:
         log("Token Plan key: the director and the video use the plan's Credits. The CNY amounts for them are list prices, "
             "kept as a safety limit; only the pictures (Google) are billed in money.")
-    w = Worker(sb, work, max_cny, daily_cap, name, fake=fake, only_dreamer=only_dreamer)
+    w = Worker(sb, work, max_cny, daily_cap, name, fake=fake, only_dreamer=only_dreamer, plan_credits=live and token_plan)
     if own_dream:
         try:
             style = pipeline.pick_option("styles", arg(argv, "--style")) or "auto"

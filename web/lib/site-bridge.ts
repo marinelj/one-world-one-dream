@@ -34,6 +34,10 @@ export type FilmStoryboard = {
   visual_score?: number | null;
   redraws_used?: number;
   redraws_left?: number;
+  /** What waits for a yes: the storyboard alone (only the owner's films, while films are closed) or the pictures. */
+  stage?: 'storyboard' | 'pictures';
+  /** CNY. most = where drawing the pictures stops for sure; plan_credits = the video uses a plan's Credits, not money. */
+  price?: { pictures: number; pictures_most: number; video: number; check: number; plan_credits: boolean };
   coverage?: { item: string; still: string }[];
   scenes?: FilmSceneSummary[];
 };
@@ -59,7 +63,10 @@ export type Film = {
   finishedAt: string | null;
 };
 
-export type FilmSettings = { open: boolean; perUserDailyLimit: number; workerSeenAt: string | null };
+/** own: you may start films of your own dreams while films are closed (the site's owner, my_films_open()). */
+export type FilmSettings = { open: boolean; own: boolean; perUserDailyLimit: number; workerSeenAt: string | null };
+/** The whole storyboard of your film, for your eyes only (film_picks.board). */
+export type FilmBoard = { title: string; turn: string; scenes: { id: string; seconds: number; picture: string; sound: string; feeling: string }[] };
 
 type GameState = {
   mode: string;
@@ -295,6 +302,8 @@ export function makeSiteBridge(sb: SupabaseClient) {
     }
   }
 
+  let ownFilms: PromiseLike<boolean> | undefined;
+
   /** Films and the film settings. While one of your films is being made, look again every 15 seconds. */
   async function loadFilms() {
     if (!state) return;
@@ -306,13 +315,16 @@ export function makeSiteBridge(sb: SupabaseClient) {
       if (r.error && r.error.code === '42703') r = await ask(FILM_COLUMNS_OLD);
       return r;
     };
-    const [list, set] = await Promise.all([
+    // An error (for example 20261223150000_own_films.sql has not run) means no.
+    if (s.account && ownFilms === undefined) ownFilms = sb.rpc('my_films_open').then(r => r.data === true);
+    const [list, set, own] = await Promise.all([
       films(),
-      sb.from('film_settings').select('films_open,per_user_daily_limit,worker_seen_at').maybeSingle()
+      sb.from('film_settings').select('films_open,per_user_daily_limit,worker_seen_at').maybeSingle(),
+      ownFilms || false
     ]);
     if (!list.error) s.films = ((list.data || []) as unknown as Row[]).map(toFilm);
     s.filmSettings = set.data
-      ? { open: Boolean(set.data.films_open), perUserDailyLimit: set.data.per_user_daily_limit, workerSeenAt: set.data.worker_seen_at }
+      ? { open: Boolean(set.data.films_open), own, perUserDailyLimit: set.data.per_user_daily_limit, workerSeenAt: set.data.worker_seen_at }
       : null;
     clearTimeout(filmTimer);
     const busy = s.account && s.films.some(f => f.userId === s.account!.id && (f.status === 'queued' || f.status === 'running'));
@@ -572,10 +584,11 @@ export function makeSiteBridge(sb: SupabaseClient) {
         explain(error);
         await refreshFilms(true);
       },
-      /** Gate 3: approve the key stills and queue Phase 2 (20 s video clips) with no extra credit charge. */
-      async confirmFilm(dreamId: string) {
+      /** Gate 3: the yes to the next step: the pictures of a storyboard, or the 20 s video of the pictures. No extra credit.
+       *  stage = what the page shows; when something else waits by now, nothing starts and the page is drawn again. */
+      async confirmFilm(dreamId: string, stage?: string) {
         me();
-        const { error } = await sb.rpc('confirm_dream_film', { p_dream_id: dreamId });
+        const { error } = await sb.rpc('confirm_dream_film', { p_dream_id: dreamId, ...(stage ? { p_stage: stage } : {}) });
         if (error && error.code === 'PGRST202') throw new SiteError('film_review_missing', FILM_ERRORS.film_review_missing);
         explain(error);
         await refreshFilms(true);
@@ -618,6 +631,11 @@ export function makeSiteBridge(sb: SupabaseClient) {
       saveFilmPicks,
       saveFilmAnswers,
       nextFilmQuestion,
+      /** The whole storyboard of your own film, or null. */
+      async filmBoard(dreamId: string): Promise<FilmBoard | null> {
+        const { data } = await sb.from('film_picks').select('board').eq('dream_id', dreamId).maybeSingle();
+        return (data?.board as FilmBoard) || null;
+      },
       /** Signed links (1 hour) to watch a finished film and see its poster. */
       async filmUrls(f: Film) {
         const out: { video: string | null; poster: string | null } = { video: null, poster: null };
@@ -702,7 +720,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
       if (!state || !n) return;
       const open = Boolean(n.films_open);
       const changed = !state.filmSettings || state.filmSettings.open !== open;
-      state.filmSettings = { open, perUserDailyLimit: n.per_user_daily_limit as number, workerSeenAt: (n.worker_seen_at as string) || null };
+      state.filmSettings = { open, own: Boolean(state.filmSettings?.own), perUserDailyLimit: n.per_user_daily_limit as number, workerSeenAt: (n.worker_seen_at as string) || null };
       if (changed) emit();
     });
     channel.subscribe();

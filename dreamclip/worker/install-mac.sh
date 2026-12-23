@@ -3,17 +3,19 @@
 #
 #   bash dreamclip/worker/install-mac.sh --daily-cap-cny 40   install and start it. LIVE: it makes paid AI calls
 #                                                             (about 9 CNY per film) whenever films are open.
-#       with a Token Plan key (sk-sp-) add             --allow-token-plan --only-dreamer <account id>
+#       with a Token Plan key (sk-sp-) add             --allow-token-plan --only-dreamer owner
 #   bash dreamclip/worker/install-mac.sh stop                 stop it and remove it from launchd
 #   tail -f ~/Library/Logs/onedream-film-worker.log           watch what it does
 #
 # Before: save ~/.config/onedream/worker.env and ~/.config/onedream/dashscope-key (see README.md, "Keys").
+# DASHSCOPE_KEY_FILE=<path> uses a key file that is somewhere else.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LABEL=com.onedream.film-worker
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/onedream-film-worker.log"
 WORK="$HOME/Library/Application Support/OneDream/films"
+MSKEY="${DASHSCOPE_KEY_FILE:-$HOME/.config/onedream/dashscope-key}"
 
 if [ "${1:-}" = "stop" ]; then
   launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
@@ -38,25 +40,25 @@ PY="$(command -v python3 || true)"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 command -v ffmpeg >/dev/null || { echo "ffmpeg is missing: brew install ffmpeg"; exit 1; }
 [ -f "$HOME/.config/onedream/worker.env" ] || { echo "Missing ~/.config/onedream/worker.env (README.md, Keys)."; exit 1; }
-[ -f "$HOME/.config/onedream/dashscope-key" ] || { echo "Missing ~/.config/onedream/dashscope-key (README.md, Keys)."; exit 1; }
+[ -f "$MSKEY" ] || { echo "Missing $MSKEY (README.md, Keys)."; exit 1; }
 [ -f "$HOME/.config/gemini/key" ] || { echo "Missing ~/.config/gemini/key (Nano Banana 3)."; exit 1; }
-if grep -q '^sk-sp-' "$HOME/.config/onedream/dashscope-key" && { [ -z "$TOKEN_PLAN" ] || [ -z "$DREAMER" ]; }; then
-  echo "~/.config/onedream/dashscope-key is a Token Plan key (sk-sp-): add --allow-token-plan --only-dreamer <account id> (README.md, Keys)."; exit 1
+if grep -q '^sk-sp-' "$MSKEY" && { [ -z "$TOKEN_PLAN" ] || [ -z "$DREAMER" ]; }; then
+  echo "$MSKEY is a Token Plan key (sk-sp-): add --allow-token-plan --only-dreamer <account id> (README.md, Keys)."; exit 1
 fi
-if [ -n "$DREAMER" ] && ! [[ "$DREAMER" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then
-  echo "--only-dreamer needs an account id (a UUID)."; exit 1
+if [ -n "$DREAMER" ] && [ "$DREAMER" != owner ] && ! [[ "$DREAMER" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then
+  echo "--only-dreamer needs an account id (a UUID), or the word owner."; exit 1
 fi
 EXTRA=""
 if [ -n "$TOKEN_PLAN" ]; then EXTRA="$EXTRA<string>--allow-token-plan</string>"; fi
 if [ -n "$DREAMER" ]; then EXTRA="$EXTRA<string>--only-dreamer</string><string>$DREAMER</string>"; fi
-chmod 600 "$HOME/.config/onedream/worker.env" "$HOME/.config/onedream/dashscope-key"
+chmod 600 "$HOME/.config/onedream/worker.env" "$MSKEY"
 
 echo "Checking the connection to Supabase (no AI calls):"
 "$PY" "$HERE/worker.py"
 
 mkdir -p "$WORK" "$(dirname "$PLIST")" "$(dirname "$LOG")"
 # The worker reaches Gemini and Supabase through the same proxy as this terminal, if there is one.
-ENVXML="<key>PATH</key><string>$PATH</string>"
+ENVXML="<key>PATH</key><string>$PATH</string><key>DASHSCOPE_KEY_FILE</key><string>$MSKEY</string>"
 for v in https_proxy http_proxy all_proxy no_proxy HTTPS_PROXY HTTP_PROXY ALL_PROXY NO_PROXY; do
   if [ -n "${!v:-}" ]; then ENVXML="$ENVXML<key>$v</key><string>${!v}</string>"; fi
 done
@@ -81,4 +83,4 @@ PLIST
 launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "The film worker is running (daily cap $CAP CNY). Log: $LOG"
-echo "It makes films only while film_settings.films_open is true in Supabase."
+echo "While film_settings.films_open is false in Supabase it makes only films of --only-dreamer, and waits for a yes before each paid step."

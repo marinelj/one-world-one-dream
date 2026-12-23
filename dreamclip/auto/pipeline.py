@@ -1621,6 +1621,20 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
         save()
 
 
+def own_board(plan):
+    """The whole storyboard for the dreamer alone (film_picks.board): what each picture shows, how it feels and sounds."""
+    plan = plan or {}
+    shots, clips = plan.get("shots") or [], plan.get("clips") or []
+    scenes = []
+    for i, s in enumerate(plan.get("stills") or []):
+        c = clips[i] if i < len(clips) else {}
+        mine = [shots[n - 1] for n in c.get("covers_shots") or [] if isinstance(n, int) and 1 <= n <= len(shots)] or shots[i:i + 1]
+        words = lambda k, n: " ".join(str(x.get(k) or "").strip() for x in mine).strip()[:n]
+        scenes.append({"id": s.get("id"), "seconds": c.get("duration") or 0, "picture": words("picture", 600), "sound": words("sound", 300),
+                       "feeling": "; ".join(f["feeling"] for f in felt_for(plan, s.get("id")) if f.get("feeling"))[:200]})
+    return {"title": str(plan.get("title") or "")[:120], "turn": str((plan.get("turn") or {}).get("what") or "")[:300], "scenes": scenes}
+
+
 def storyboard_summary(plan, state=None):
     """Safe, public-ready storyboard summary for Gate 3 website preview (contains NO private user choices).
     Everybody can read it when the dream is public. So when the dreamer has answered questions, it has only the dream's

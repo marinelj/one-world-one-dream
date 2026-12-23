@@ -19,7 +19,7 @@ export default function PrivacyPage() {
           <li><b>About you, only if you fill it in:</b> birth year, gender and work. Your dreams show an age range, never your birth year.</li>
           <li><b>What you do here:</b> likes, comments, messages, connections, and which dreams you open. We use this to find people who had the same dream.</li>
           <li><b>Film choices:</b> such as the style and how the people in the film look. Other people cannot see how you asked the people to look.</li>
-          <li><b>Your talk with the film director:</b> the questions our AI director asks about a dream, what you answer, and the notes it makes for the film. Other people cannot read any of it, but the film may show what you told us. It is deleted with the dream.</li>
+          <li><b>Your talk with the film director:</b> the questions our AI director asks about a dream, what you answer, and the notes and the storyboard it makes for the film. Other people cannot read any of it, but the film may show what you told us. It is deleted with the dream.</li>
           <li><b>Payments, if you buy dreams:</b> the pack, the price and Stripe&apos;s payment number. We never see your card number.</li>
         </ul>
 

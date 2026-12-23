@@ -591,3 +591,16 @@ Vercel, GitHub.
 - **Proof:** `web/lib/director-questions.ts`, `web/tests/questions.unit.test.mjs`, `web/tests/film-picks.test.mjs`. Not proven yet:
   that real pictures and video follow the talk. Also open: the storyboard critic now often rejects all 5 rounds, and the film then
   uses the best one. We don't know yet if the critic is right or too strict.
+
+#### 2026-12-23: Never end a page without the next step
+- **What happened:** the owner answered all 3 questions and then wrote "there is no fire button". The card said "That was the last
+  question" and nothing more. It also hid the choices for place, faces, voices and style, because films are closed for visitors.
+- **Lesson:**
+  1. **Test the state people are really in.** All browser tests opened films first. The owner's site has them closed.
+  2. **A switch that closes something must not hide the choices around it.** The storyboard was first written for Los Angeles, where
+     the dreamer lives. The owner wanted Japan.
+  3. **Put the price on the button, and send what the button said along with the press.** Then an old page can't say yes to
+     another step with another price.
+  4. **Name countries, not only regions.** "East Asia" is not an answer to "Japan".
+  5. **Pasted text brings its stars along.** An answer arrived as `*My body* **unconsciously**`. The site now keeps only the words.
+- **Proof:** `web/tests/e2e-own.cjs`, `web/tests/films.test.mjs` (the start button), `dreamclip/auto/test_pipeline.py`.

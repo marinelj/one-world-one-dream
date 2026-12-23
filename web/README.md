@@ -190,6 +190,7 @@ node tests/fake-stripe.mjs &                # a fake Stripe API (no keys, no mon
 npm run build && npm start &                # and in another terminal:
 node tests/e2e.cjs                          # needs Playwright
 node tests/e2e-films.cjs                    # dream films in the browser, with the fake film worker
+node tests/e2e-own.cjs                      # the owner's start button while films are closed, with the fake film worker
 node tests/e2e-social.cjs                   # "Continue with Google / Apple", round trip through a pretend provider
 node tests/e2e-packs.cjs                    # buy, pay, webhook, refund, against the fake Stripe
 node tests/e2e-account.cjs                  # "Delete my account" (same settings as e2e-packs)
