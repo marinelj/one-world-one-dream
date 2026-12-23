@@ -53,4 +53,8 @@ What we know so far, from the first real try (22 December 2026):
 - **The picture check** gave all five pictures 5 out of 5, but a person saw two faults at once: an armchair without a back,
   and a big mansion that became a small cottage in the next picture. The check now has to write down what it sees before it
   judges, and it looks for these two faults.
-- **Not proven yet:** how well the video follows the rules.
+- **The video** (23 December 2026) follows the rules well. All five clips keep their first picture, the timed cuts inside two
+  clips come at the right second, and the empty room gets the longest clip. What is still weak: a crowd stays small and calm,
+  and "eerie" light in the clean room looks like a normal afternoon.
+- **Not proven yet:** whether the stricter picture check finds real faults. The two pictures above were repaired by hand, with
+  the old picture and a good picture as guides.

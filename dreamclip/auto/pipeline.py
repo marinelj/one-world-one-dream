@@ -1471,13 +1471,18 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
 
 
 # ---------- step 4: join ----------
+# A film dissolve is ffmpeg's "fade": one picture melts into the next. ffmpeg's own "dissolve" is random speckles, which
+# looks like a broken video file.
+SOFT_BLEND = ("fade", 0.50)
+
+
 def join_transitions(plan):
     """Pick (xfade_name, seconds) for each boundary between consecutive clips from the director's shot transitions."""
     clips = plan.get("clips") or []
     shots = plan.get("shots") or []
     mapping = {
-        "dissolve": ("dissolve", 0.35),
-        "morph": ("dissolve", 0.35),
+        "dissolve": SOFT_BLEND,
+        "morph": SOFT_BLEND,
         "fade to black": ("fadeblack", 0.40),
         "fade to white": ("fadewhite", 0.40),
         "whip pan": ("smoothleft", 0.25),
@@ -1495,7 +1500,7 @@ def join_transitions(plan):
         elif clips[b].get("last_still"):
             out.append(("cut", 0.0))
         else:
-            out.append(("dissolve", 0.35))
+            out.append(SOFT_BLEND)
     return out
 
 

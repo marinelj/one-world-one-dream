@@ -465,3 +465,19 @@ Vercel, GitHub.
      invented a missing armchair and forgotten the longest shot.
 - **Proof:** `VISUAL_CRITIC_SYSTEM`, rules 11a, F3 and F5 in `dreamclip/auto/pipeline.py`. Whether the stricter picture check
   finds such faults is not tested yet, because each real check is a paid call.
+
+#### 2026-12-23: The first film with the new rules, a picture repaired with two guides, and a "dissolve" that is really noise
+- **What happened:** the two wrong pictures were drawn again, once each (1.08 CNY), and both were right at the first try. Then
+  the 20-second video was made (6.00 CNY of plan credits). Nothing is frozen, the room stays the same, and a speech reader
+  heard the three spoken lines. But the change from the night beach to the clean house was full of black and white speckles.
+- **Lesson:**
+  1. **To repair a picture, give the old one and a good one.** The first guide said "keep everything here except the house",
+     the second one said "this is the house". That kept the friends, the deck and the sunset, and changed only the mistake.
+  2. **Test the word, not only the code.** In film language a dissolve is one picture that melts into the next. In ffmpeg's
+     `xfade`, `dissolve` is random speckles and `fade` is the soft blend. Every test passed, because nobody had looked at
+     the frames in the middle.
+  3. **A cut inside a clip works with this video model** when its time is written: "At 2 s, hard cut to" gave clean cuts at
+     1.5 and 2.0 seconds, also into places that no picture shows.
+  4. **An agent may refuse to run what it can't read.** Codex on the Mac stopped at a packed script, and it was right. The
+     same script in plain text, with the reason for each number, ran at once.
+- **Proof:** `SOFT_BLEND` and `test_a_dissolve_melts_without_speckles` in `dreamclip/auto/`.

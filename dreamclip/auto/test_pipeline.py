@@ -642,13 +642,13 @@ class Run(unittest.TestCase):
             {"id": "clip3", "first_still": "still3", "last_still": None, "duration": 7, "covers_shots": [3], "prompt": "c"},
         ]), n=3)
         trs = pipeline.join_transitions(p)
-        self.assertEqual(trs, [("cut", 0.0), ("dissolve", 0.35)])
+        self.assertEqual(trs, [("cut", 0.0), ("fade", 0.50)])  # "dissolve" in ffmpeg is random speckles
         fg = pipeline.join_filter_graph([7.0, 6.0, 7.0], trs)
         # A cut is a concat, never a one-frame xfade (ffmpeg 6.0 froze the middle clip of beach-party-v2 that way).
         self.assertIn("[v0][v1]concat=n=2:v=1:a=0,fps=24,settb=AVTB[vx1]", fg)
-        self.assertIn("[vx1][v2]xfade=transition=dissolve:duration=0.350:offset=12.650,format=yuv420p[v]", fg)
+        self.assertIn("[vx1][v2]xfade=transition=fade:duration=0.500:offset=12.500,format=yuv420p[v]", fg)
         self.assertIn("[a0][a1]concat=n=2:v=0:a=1[ax1]", fg)
-        self.assertIn("[ax1][a2]acrossfade=d=0.350:c1=tri:c2=tri[a]", fg)
+        self.assertIn("[ax1][a2]acrossfade=d=0.500:c1=tri:c2=tri[a]", fg)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
     def test_join_keeps_every_clip_moving_and_plays_on_iphone(self):
@@ -665,10 +665,28 @@ class Run(unittest.TestCase):
                 film = pipeline.run_join(plan, out, "film", log=logs.append)
                 self.assertFalse([x for x in logs if "falling back" in x], logs)
                 self.assertEqual(pipeline.freeze_seconds(film), 0.0)
-                self.assertAlmostEqual(pipeline.probe_duration(film, 0), 9.0 if transition == "cut" else 8.3, delta=0.1)
+                self.assertAlmostEqual(pipeline.probe_duration(film, 0), 9.0 if transition == "cut" else 8.0, delta=0.1)
                 fmt = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt",
                                       "-of", "csv=p=0", film], capture_output=True, text=True).stdout.strip()
                 self.assertEqual(fmt, "yuv420p")  # 4:4:4 video stays black in Safari and on iPhones
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_a_dissolve_melts_without_speckles(self):
+        with tempfile.TemporaryDirectory() as out:
+            os.makedirs(os.path.join(out, "clips"))
+            for i, color in enumerate(("black", "white")):
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=%s:s=854x480:r=24" % color,
+                                "-f", "lavfi", "-i", "sine=frequency=300", "-t", "2", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
+                                os.path.join(out, "clips", "clip%d.mp4" % (i + 1))], check=True)
+            plan = {"clips": [{"id": "clip%d" % (i + 1), "last_still": None, "duration": 2, "covers_shots": [i + 1]} for i in range(2)],
+                    "shots": [{"transition": "opening"}, {"transition": "dissolve"}]}
+            film = pipeline.run_join(plan, out, "film", log=lambda *a: None)
+            # The middle of the blend is one even grey. Speckles would give black and white dots.
+            frame = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1.75", "-i", film, "-frames:v", "1", "-pix_fmt", "gray",
+                                    "-f", "rawvideo", "-"], capture_output=True).stdout
+            self.assertEqual(len(frame), 854 * 480)
+            self.assertLess(max(frame) - min(frame), 12)
+            self.assertTrue(60 < frame[0] < 200, frame[0])
 
     def test_director_recovers_from_curl_52_via_sse_stream(self):
         raw = json.dumps(GOOD_PLAN)
