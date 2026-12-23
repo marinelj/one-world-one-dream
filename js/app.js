@@ -60,7 +60,7 @@
     box.hidden = false;
     box.innerHTML = `<label class="f">Who can see this dream?</label>
       <div class="row" role="radiogroup" aria-label="Who can see this dream"><label class="row" style="gap:6px"><input type="radio" name="vis" value="private"${wasPublic ? '' : ' checked'}> Only me</label><label class="row" style="gap:6px"><input type="radio" name="vis" value="public"${wasPublic ? ' checked' : ''}> Everyone, on the world globe</label></div>
-      ${a && !a.consentAt ? '<label id="cConsentWrap" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin:12px 0;padding:10px 12px;border:1.5px solid rgba(47,111,143,.55);border-radius:8px;background:rgba(47,111,143,.08);font-size:13px;color:var(--ink)"><input type="checkbox" id="cConsent" style="margin-top:3px;width:18px;height:18px;flex:none"><span><b>Consent:</b> I agree that OneDream keeps my dream text to show it to me, and to everyone if I make it public. I can delete it at any time.</span></label>' : ''}
+      ${a && !a.consentAt ? '<label id="cConsentWrap" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin:12px 0;padding:10px 12px;border:1.5px solid rgba(47,111,143,.55);border-radius:8px;background:rgba(47,111,143,.08);font-size:13px;color:var(--ink)"><input type="checkbox" id="cConsent" style="margin-top:3px;width:18px;height:18px;flex:none"><span><b>Consent:</b> I agree that OneDream keeps my dream text to show it to me, and to everyone if I make it public. I can delete it at any time. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></span></label>' : ''}
       ${a ? '' : '<p class="note">Sharing needs a free account, and your first dream video is free. <button class="linkbtn" data-login>Sign in or sign up</button></p>'}`;
   }
   // The dream walk: first person, lighting from the dream's mood, captions from its own sentences.
@@ -309,7 +309,7 @@
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
     if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>' + filmQuestions(d, 'Answer them now, while you still remember. Your film will use them to get the feeling right. Skip any you like, and write in any language.'));
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dreams left to make into films. <a href="/buy">Get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>');
-    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p>${filmQuestions(d, 'Only you know how it felt. Your answers help the film get the feeling right. Skip any you like, and write in any language.')}${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p><p class="note">To make it, we send this dream's words and your choices to Alibaba Cloud and Google. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>${filmQuestions(d, 'Only you know how it felt. Your answers help the film get the feeling right. Skip any you like, and write in any language.')}${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
     clearInterval(filmTick); filmTick = 0;
@@ -857,7 +857,7 @@
         <p style="margin:8px 0 2px">Dream videos left: <b class="score" style="font-size:16px">${esc(a.credits)}</b></p>
         <p class="note" style="margin:4px 0 10px">${(Store.state.filmSettings || {}).open ? 'Open one of your dreams and press "Make my dream film". ' : ''}Your first dream video is free. After that, <a href="/buy">get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>
         <form method="post" action="/auth/signout"><button class="btn sm ghost" type="submit">Sign out</button></form>
-        <p class="note" style="margin:10px 0 0"><a href="/account/delete">Delete my account</a></p></div>` : ''}
+        <p class="note" style="margin:10px 0 0"><a href="/privacy">Privacy</a> · <a href="/account/delete">Delete my account</a></p></div>` : ''}
       ${myFilms.length ? `<h3 style="margin:16px 0 6px">Your dream films (${myFilms.length})</h3>${myFilms.map(([d, f]) => {
         const badge = f.status === 'done' ? '<span style="color:var(--teal)">▶ Watch 20 s film</span>'
           : f.status === 'review' ? '<span style="color:var(--gold)">✦ Confirm the key stills</span>'

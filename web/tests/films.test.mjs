@@ -290,6 +290,44 @@ test('the daily cost cap stops new films before they start', async () => {
   users.b.film = r.data.id;
 });
 
+test('a worker for one dreamer never takes another dreamer\'s film', async () => {
+  const out = await runWorker('--daily-cap-cny', '1000', '--only-dreamer', users.a.id);
+  assert.match(out, /another dreamer's/);
+  const { data: f } = await admin.from('dream_films').select('status,step,tries').eq('id', users.b.film).single();
+  assert.deepEqual(f, { status: 'queued', step: null, tries: 0 }, 'back in line, no try used');
+  assert.equal(existsSync(path.join(work, users.b.film)), false, 'nothing was started');
+});
+
+test('with films closed for visitors, the worker still films one named dream of its own dreamer, step by step', async () => {
+  await settings({ films_open: false });
+  const own = (dream, ...args) => runWorker('--daily-cap-cny', '1000', '--only-dreamer', users.a.id, '--dream', dream, ...args);
+  const film = async () => (await admin.from('dream_films').select('id,status,style,tries,storyboard,video_path').eq('dream_id', users.a.third).single()).data;
+  users.a.third = await postDream(users.a, 'I walked on the roof of the sea and it held me.');
+  const { data: credits } = await users.a.client.rpc('my_dream_credits');
+
+  await assert.rejects(own(users.b.dream), /not a dream of this account/);
+  assert.equal((await admin.from('dream_films').select('status').eq('id', users.b.film).single()).data.status, 'queued');
+  await assert.rejects(own(users.a.third, '--confirm'), /no pictures yet/);
+  await assert.rejects(own(users.a.third, '--style', 'nonsense'), /unknown styles/);
+  assert.equal(await film(), null, 'nothing was put in line');
+
+  await own(users.a.third, '--style', 'watercolor_anime');
+  let f = await film();
+  assert.deepEqual([f.status, f.style, f.tries, f.video_path], ['review', 'watercolor_anime', 1, null], 'pictures only, no video yet');
+  await assert.rejects(own(users.a.third), /waiting for the dreamer/);
+  await own(users.a.third, '--redraw', 'make the sea darker');
+  f = await film();
+  assert.deepEqual([f.status, f.storyboard.redraws_left], ['review', 1]);
+  assert.match(readFileSync(path.join(work, f.id, 'director-message.txt'), 'utf8'), /make the sea darker/);
+  await own(users.a.third, '--confirm');
+  f = await film();
+  assert.equal(f.status, 'done');
+  assert.ok(f.video_path);
+  await assert.rejects(own(users.a.third, '--confirm'), /is done/);
+  assert.equal((await users.a.client.rpc('my_dream_credits')).data, credits, 'no dream credit is spent');
+  await settings({ films_open: true });
+});
+
 test('a failed film can be tried again for free, up to 3 tries', async () => {
   await admin.from('dream_films').update({ status: 'failed', tries: 1 }).eq('id', users.b.film);
   const { data: before } = await users.b.client.rpc('my_dream_credits');

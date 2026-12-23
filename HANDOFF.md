@@ -47,8 +47,8 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
 2. **Keys never go in git, chat, logs, notes or commit messages.** This repo is **public**. Scripts read keys from files:
    | Key | File | Machine |
    |---|---|---|
-   | Model Studio (Beijing), by hand | `~/.config/dashscope/key` | Mac Studio. Checked 2026-12-22: still a Token Plan key (`sk-sp-`). Token Plan rules forbid scripts and app backends, so ask for a normal `sk-` key before a paid run. |
-   | Model Studio for the film worker | `~/.config/onedream/dashscope-key` | Mac Studio. **Not saved yet** (checked 2026-12-22). Normal `sk-` key; the worker refuses `sk-sp-`. |
+   | Model Studio (Beijing), by hand | `~/.config/dashscope/key` | Mac Studio. A Token Plan key (`sk-sp-`), unchanged since 13 Dec: every film since then used it. It reaches Qwen4-Max and HappyWan and pays with plan Credits. Read `dreamclip/worker/README.md`, "Keys", before using it: Alibaba may use what it sends and makes to improve its models. |
+   | Model Studio for the film worker | `~/.config/onedream/dashscope-key` | Mac Studio. Not saved. Not needed for a film made with the key above: `DASHSCOPE_KEY_FILE=~/.config/dashscope/key` and `--allow-token-plan --only-dreamer <account id>`. |
    | Supabase for the film worker | `~/.config/onedream/worker.env` | Air and Mac Studio |
    | Gemini API | `~/.config/gemini/key` | Mac Studio (billing on) |
    | fal | `~/.config/fal/key` | **Not saved yet.** T1, T3 and T6 wait for it. |
@@ -109,14 +109,16 @@ Tag `interactive-3d-v1` (commit 10b4e32) = the saved interactive game from befor
 
 - **Site:** https://onedream.topsecret-jia.workers.dev (Cloudflare Workers Free, Worker `onedream`, root `web`). Workers
   Builds deploys every merge to `main`; GitHub shows it as the check "Workers Builds: onedream" on the commit.
+  Known problem: the same check **fails on branches** (seen on PRs #32, #38, #40) while `main` passes with the same code.
+  A fresh copy builds fine by hand, so it is probably the preview upload step; the log is only in the Cloudflare dashboard.
 - **Old site:** https://onedream-delta.vercel.app (Vercel Hobby, team `marine-team`, functions in Tokyo) runs the same code.
 - **Database:** Supabase project `onedream` in Tokyo (`ap-northeast-1`), Free plan, 1,000 sample dreams. Free projects
   pause after about 7 days without visits. Built-in email sends only about 2 mails an hour (part E: Resend).
-- **Films:** open (`film_settings.films_open = true`), but **the film worker is not running**: last seen 17 Dec, 16:14 UTC.
-  A film asked for today spends the dreamer's credit and waits in line. No film is waiting (22 Dec). The worker cannot
-  start yet: it needs a normal Model Studio key (section 8, step 1).
+- **Films:** **closed for visitors** since 22 Dec (`film_settings.films_open = false`, the user's choice: "Only mine, one
+  film at a time"). No film was waiting. The user's own films are made by hand, one paid step at a time, with
+  `worker.py --dream` (section 8, step 1). No worker runs in the background.
 - **Stripe:** **test mode** is live and was tested (step 41, 15 Dec). Test buying closes by itself while films are
-  open. Real payments need steps 42-43 and the site on Cloudflare first.
+  open, so it is open again since 22 Dec. Real payments need steps 42-43 and the site on Cloudflare first.
 - **Sign-in:** email works. Google and Apple buttons stay hidden until the user switches them on in Supabase, so the site
   [degrades gracefully](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#157-degrade-gracefully).
 
@@ -155,8 +157,8 @@ Only Claude can republish these. Don't edit them; change the code in git instead
   matching. "Faces and people" is server-only data.
 
 **Open decisions (the user's to make, don't decide them):** which business sells through Stripe (US via Atlas, or Hong
-Kong / Singapore); a domain (works better in China than `*.vercel.app` / `*.workers.dev`); minimum age (14 suggested
-under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed.
+Kong / Singapore); a domain (works better in China than `*.vercel.app` / `*.workers.dev`); Beijing vs Singapore video
+region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed.
 
 ## 7. Where things stand (2026-12-22)
 
@@ -177,10 +179,10 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 | Work | State | Waiting for |
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
-| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: a normal Model Studio key, then a yes to running the worker (step 15). No redo of `clip2` is needed: the clip was fine, the join froze it (fixed) |
+| Dream films (3-gate quality pipeline + Gate 3 UI) | Live, with 5 pictures and 5 clips since 23 Dec (PR #42). The beach party film on the site was replaced by one made with the new rules | **The user**: names a dream, then a yes for each paid step (step 15) |
 | 3 short questions before a film (what it felt like, what felt wrong, and one from the dream's own words) | Built 23 Dec. The answers go into the storyboard, the pictures and the clips (`docs/FILM-CRAFT.md`, rule F11). The site shows the questions only when the database can save the answers | **The user**: run one SQL file (step 5b) |
-| "Delete my account" (`/account/delete`, link on the Me tab) | Built 22 Dec: deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
-| Privacy page | Being drafted | **The user**: approve the text, a contact address, the minimum age |
+| "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
+| Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request (#41) | **The user**: approve the text. Contact address and minimum age (14) are decided (23 Dec) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
 | Apple sign-in | Built, hidden | The user's later yes (99 USD a year), steps 26-33 |
 | Stripe real payments | Test mode done on Cloudflare | **The user**: steps 42 (business) and 43 (yes) |
@@ -191,14 +193,18 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 
 ## 8. Next steps, in order
 
-1. **Film worker on (the user's key, then their yes).** The user saves a normal pay-as-you-go `sk-` key in
-   `~/.config/onedream/dashscope-key` on the Mac Studio, and says yes to the running cost: about 9 CNY a film, at most
-   40 CNY a day. Then `install-mac.sh --daily-cap-cny 40` and `/setup` should say it is running. Until then this is
-   [blocked on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#137-blocked-on-x-vs-hit-a-wall--hit-a-snag) the key.
+1. **Films of the user's own dreams, one at a time (a yes for each paid step).** On 22 Dec the user chose to keep using the
+   Token Plan key, and "Only mine, one film at a time". With that key the worker films one account's dreams only
+   (`dreamclip/worker/README.md`, "Keys"). They name a dream, you say the cost, and after their yes you run
+   `worker.py --dream` on the Mac Studio, show them the 5 pictures, and ask again before the video. In real money a film
+   costs only Google's part: about 2.5 CNY for 5 pictures and 0.2 for the check of the finished film, more when a picture
+   is drawn again (the cap leaves at most 5.5, plus 3.2 for each redraw the user asks for). The storyboard and the video use plan Credits. Filming other people's dreams with
+   this key first needs a new line in the consent box and on `/privacy`.
 2. **Finish the Cloudflare move (steps 50-51):** the user changes Supabase's `Site URL` by hand (one field, no token
    needed), then deletes Vercel a week later.
-3. **One test film with the new rules (5 pictures, `docs/FILM-CRAFT.md`), only after the user's yes to its price.** Nothing
-   in them has met the real models yet. The old plan to redo `clip2` of `beach-party-v2` is dropped: that clip was fine.
+3. **Film quality, still open:** guide pictures for houses and objects that come back in another place, and whether the
+   stricter picture check finds real faults (`docs/LEARNING-LOG.md`, 23 Dec). The old plan to redo `clip2` of
+   `beach-party-v2` is dropped: that clip was fine, the join froze it.
 4. **Before inviting friends:** the privacy page, Google sign-in (part H) and email (part E).
 5. **Going live with Stripe** (steps 42–43), then [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project) with about 10 friends.
 6. **When the user says go:** restyle steps 3–4; phase 2 embeddings; T1 / T6 once the fal key is saved (cost notice first, e.g. ~$3 for T1).

@@ -42,7 +42,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <LoginForm next={next} error={sp.error ?? null} providers={providers} />
         </>
       )}
-      <p className="note"><a href="/">Back to the globe</a></p>
+      <p className="note"><a href="/">Back to the globe</a> · <a href="/privacy">Privacy</a></p>
     </main>
   );
 }
