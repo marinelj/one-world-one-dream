@@ -4,7 +4,7 @@ One command turns dream text into a 20 s clip. This is the method we locked on 2
 (`../i2v/`): stills first, then clips that start (and sometimes end) on those stills.
 
 1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard, 5 still prompts and 5 clip prompts in one
-   JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 9,000 tokens. It follows ten
+   JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 9,000 tokens. It follows eleven
    general film-making rules: [`docs/FILM-CRAFT.md`](../../docs/FILM-CRAFT.md).
 2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. Each still gets up to 2 earlier pictures as guides, and each guide has
    one job (`still_guides`): the place that the dream comes back to (`same_place_as`), or the people, houses and objects
@@ -38,6 +38,10 @@ work object; still 1 then shows the dreamer's hands). Each is told to the direct
 still and clip prompt, so it reaches the pictures whatever the director writes. `python3 choices_report.py` writes the
 exact prompt differences for each choice, from a real storyboard and with no paid call
 ([`docs/film-choices-prompt-diffs.md`](../../docs/film-choices-prompt-diffs.md)).
+`--answer feel="..."` (repeat it, at most 3) adds what the dreamer answered to the questions before the film (rule 9e; ids:
+`feel`, `odd`, `known`, `stranger`, `person`, `where`). The director turns each answer into something to see and hear in one
+still, and the code adds that to the still and its clip. The answers stay out of the public title (written from the dream alone) and the public
+storyboard. `--answer` works with `--only director`, so you can compare storyboards before you pay for a picture.
 `--place "Havana, Cuba"` tells the director where the dreamer lives (rule 1a: when the dream names no place,
 the streets and houses look like ordinary ones there). `--retry-failed` makes clips again that HappyWan failed
 (failed tasks are not billed). `--redo-clip clip4` makes one finished clip again (paid, 0.30 CNY a second), with the film

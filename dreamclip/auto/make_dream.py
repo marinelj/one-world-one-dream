@@ -11,6 +11,8 @@
   --people east_asia         how the people look (see --list-options; default auto = like where the dreamer lives)
   --choice tone=dusk         one of the dreamer's other choices (rule 9c); repeat it for more. Keys: place, tone, voice,
                              recurring, age, gender, job (see --list-options; default auto)
+  --answer feel="..."        what the dreamer answers to a question before the film (rule 9e); repeat it, at most 3. Ids:
+                             feel, odd, known, stranger, person, where (see --list-options)
   --list-options             print every film choice (data/film-options.json) and stop
   --retry-failed             make clips again that HappyWan failed (failed tasks are not billed), and clips that the film
                              check found broken (each one once, paid)
@@ -37,6 +39,9 @@ def list_options():
         print(title)
         for e in o[kind].values():
             print("  %-18s %s: %s" % (e["id"], e["label"], e["hint"]))
+    print("--answer")
+    for e in pipeline.film_questions().values():
+        print("  %-18s %s" % (e["id"], e["ask"]))
 
 
 def main(argv):
@@ -52,6 +57,11 @@ def main(argv):
         if any("=" not in p for p in pairs):
             raise pipeline.PipelineError("--choice needs key=id, for example --choice tone=dusk")
         choices = pipeline.pick_choices(dict(p.split("=", 1) for p in pairs))
+        told = [argv[i + 1].partition("=") for i, a in enumerate(argv[:-1]) if a == "--answer"]
+        answers = pipeline.clean_answers([{"id": k.strip(), "a": v} for k, _, v in told])
+        if len(answers) != len(told):
+            raise pipeline.PipelineError('--answer needs id="text", each id once, at most %d; ids: %s' % (
+                pipeline.MAX_ANSWERS, ", ".join(pipeline.film_questions())))
     except pipeline.PipelineError as e:
         sys.exit("%s (python3 make_dream.py --list-options)" % e)
     dream = open(df, encoding="utf-8").read().strip()
@@ -64,6 +74,8 @@ def main(argv):
         print("dreamer lives in: %s" % arg(argv, "--place"))
     print("film style: %s   people: %s   other choices: %s" % (style or "auto", people or "auto",
                                                               ", ".join("%s=%s" % kv for kv in choices.items()) or "none"))
+    for x in answers:
+        print("the dreamer answered %s: %s" % (x["id"], x["a"]))
     for k, v in pipeline.estimate().items():
         print("  %-48s %s" % (k, v))
     if "--yes" not in argv:
@@ -76,7 +88,7 @@ def main(argv):
     try:
         state = pipeline.run(dream, name, root, cap, steps=steps, place=arg(argv, "--place"), retry_failed="--retry-failed" in argv,
                              style=style, people=people, choices=choices, note=arg(argv, "--note"),
-                             max_director_rounds=d_rounds, redo=[argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--redo-clip"])
+                             max_director_rounds=d_rounds, answers=answers, redo=[argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--redo-clip"])
     except pipeline.PipelineError as e:
         print("STOPPED: %s" % e)
         return 2
