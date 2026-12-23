@@ -31,6 +31,14 @@ style on `dream_films.style` (anyone who can see the film may see it) and the pe
 them to the pipeline. A retry keeps the first choices. After adding a choice to the JSON file, `git pull` on the worker's
 computer too: a film with a choice the worker doesn't know fails before any paid step (and can be tried again free).
 
+## The dreamer's answers
+
+The film card also asks 3 short questions about the dream. The website saves the answers in `film_picks.answers`
+(only the dreamer can read them), and the worker reads them itself just before the storyboard, so the request and claim
+functions did not change. The log shows only which questions were answered, never the words. When the column does not exist yet,
+the worker makes the film without answers. When reading them fails for another reason, the film stops before any paid step.
+A redraw uses the answers as they are at that moment.
+
 ## Money safety
 
 | Guard | Where | Default |
@@ -80,3 +88,4 @@ chmod 600 ~/.config/onedream/*
 `web/tests/films.test.mjs` (in `npm run test:db`) and `web/tests/e2e-films.cjs` run the worker with `--fake` against a
 local Supabase in Docker (`web/tests/local-supabase/start.sh`): the queue, credits, limits, retries, the daily cap,
 private storage and signed links, and the browser flow. They never call an AI service.
+`python3 -m unittest test_answers` checks how the worker reads the answers.

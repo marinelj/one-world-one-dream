@@ -100,6 +100,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     qwen_replies = []
     critic_replies = []
     vision_replies = []
+    title_reply = '{"title": "Running from no face"}'
 
     def log_message(self, *a):
         pass
@@ -118,6 +119,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
             assert self.headers["Authorization"] in ("Bearer sk-fake-ms", "Bearer sk-sp-fake")
             sys_msg = ((body.get("messages") or [{}])[0].get("content") or "")
             is_critic = "[STORYBOARD_QUALITY_CRITIC]" in sys_msg
+            if "[DREAM_TITLE]" in sys_msg:
+                Fake.log.append(("qwen-title", body))
+                return self._send(200, {"choices": [{"message": {"content": Fake.title_reply}}], "usage": {"prompt_tokens": 200, "completion_tokens": 12}})
             if Fake.qwen_reject_json_mode and "response_format" in body and not is_critic:
                 Fake.log.append(("qwen-400", None))
                 return self._send(400, {"code": "InvalidParameter", "message": "response_format not supported"})
@@ -620,6 +624,9 @@ class Run(unittest.TestCase):
         self.assertIn('"coverage":[', pipeline.DIRECTOR_SYSTEM)
         p = pipeline.normalize(dict(GOOD_PLAN, coverage=[{"item": "boyfriend in adjacent seat", "still": "still1"}]))
         self.assertEqual(p["coverage"], [{"item": "boyfriend in adjacent seat", "still": "still1"}])
+        # a moment after the cut inside clip 4: the real director wrote "clip4" four times, and the film was stopped for it
+        p = pipeline.normalize(dict(GOOD_PLAN, coverage=[{"item": "walking on the beach", "still": "clip4"}, {"item": "x", "still": "clip9"}]))
+        self.assertEqual([c["still"] for c in p["coverage"]], ["still4", "clip9"])
         for i in range(5):
             txt = pipeline.still_text(p, i)
             self.assertIn("Consistent visual look across all scenes: photoreal", txt)
@@ -1197,7 +1204,7 @@ class Run(unittest.TestCase):
         self.assertIn("needs a 'feeling' and a 'see'", " ".join(audit([self.FELT[0], dict(self.FELT[1], see="", hear="steps")])))
         Fake.qwen_replies = [GOOD_PLAN] * 5
         st = pipeline.run(DREAM, "forgot", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
-        self.assertEqual(st["plan"]["title"], "Chase, flight, waking")
+        self.assertEqual(len(st["plan"]["stills"]), 5)
         self.assertEqual(len([1 for k, _ in Fake.log if k == "qwen"]), 5)
 
     def test_one_corrected_answer_keeps_the_other_ones(self):
@@ -1207,17 +1214,28 @@ class Run(unittest.TestCase):
                          [("feel", "still4", "only the spl"), ("stranger", "still1", "he looks awa")])
 
     def test_what_a_private_answer_tells_never_gets_public(self):
-        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT, title="Uncle Ernesto in the forest")] * 5
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT, title="The uncle who never came back")]
         st = pipeline.run(DREAM, "private", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
-        self.assertIn("title is public", " ".join(st["storyboard_reviews"][0]["issues"]))
-        self.assertEqual(st["plan"]["title"], "A dream")  # the director did not listen, so the code takes the name out
+        self.assertEqual(st["plan"]["title"], "Running from no face")
+        asked = json.dumps([b for k, b in Fake.log if k == "qwen-title"][0], ensure_ascii=False)
+        self.assertIn(DREAM[:40], asked)
+        for x in self.ANSWERS:
+            self.assertNotIn(x["a"][:20], asked)  # the writer of the title never sees an answer
         st["plan"]["shots"][0]["picture"] = "Uncle Ernesto runs behind"
         st["plan"]["coverage"][0]["item"] = "Uncle Ernesto"
         public = json.dumps(pipeline.storyboard_summary(st["plan"], st), ensure_ascii=False)
         for word in ("Ernesto", "left behind", "split pine"):
             self.assertNotIn(word, public)
         self.assertIn("Alguien sin cara me perseguía", public)  # the dream's own words are still there
-        self.assertEqual(pipeline.private_words("Empty forest", "an empty forest", [{"a": "the empty forest"}]), [])
+
+    def test_a_title_that_can_not_be_made_does_not_stop_the_film(self):
+        good, Fake.title_reply = Fake.title_reply, "sorry"
+        try:
+            Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT)]
+            st = pipeline.run(DREAM, "untitled", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        finally:
+            Fake.title_reply = good
+        self.assertEqual(st["plan"]["title"], "A dream")
 
     def test_an_answer_may_name_a_thing_that_the_dream_does_not(self):
         plan = pipeline.normalize(dict(GOOD_PLAN, felt=[dict(self.FELT[0], see="his old headphones hang on the split pine")]))
