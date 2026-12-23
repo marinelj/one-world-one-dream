@@ -139,12 +139,14 @@
   const FILM_STEPS = {
     director: 'Writing & auditing the storyboard (step 1 of 4)',
     stills: 'Drawing & checking the 5 key stills (step 2 of 4)',
-    review: 'Key stills ready — waiting for your confirmation',
+    review: 'Waiting for your yes',
     clips: 'Filming the video clips (step 3 of 4, the longest)',
     join: 'Putting the clips together (step 4 of 4)',
     upload: 'Almost there: saving your film'
   };
   const filmOf = d => (onSite() && d && (Store.state.films || []).find(f => f.dreamId === d.id)) || null;
+  // Which step waits for the dreamer in a list: the storyboard (no pictures exist yet) or the pictures.
+  const filmWaits = f => (f.storyboard || {}).stage === 'storyboard' ? 'Read your storyboard' : 'Check your pictures';
   const studioResting = () => { const w = (Store.state.filmSettings || {}).workerSeenAt; return !w || Date.now() - Date.parse(w) > 10 * 60000; };
   // The dreamer's film choices (data/film-options.json, shared with the film director): film style, how the people
   // look, where it takes place, light and mood, the language of the voices, whether it keeps coming back, and the
@@ -500,9 +502,9 @@
     const s = shown(d);
     const hs = Match.health(d);
     const sym0 = (d.symbols || [])[0];
-    const fst = (filmOf(d) || {}).status;
+    const film = filmOf(d), fst = (film || {}).status;
     const ftag = fst === 'done' ? '<span style="color:var(--teal)">▶ film</span>'
-      : d.mine && fst === 'review' ? '<span style="color:var(--gold)">✦ confirm the stills</span>'
+      : d.mine && fst === 'review' ? `<span style="color:var(--gold)">✦ ${filmWaits(film)}</span>`
       : d.mine && (fst === 'queued' || fst === 'running') ? '<span style="color:var(--teal)">⏱ making film</span>' : '';
     return `<div class="card click li" data-open="${esc(d.id)}" tabindex="0" role="button">${sym0 ? Toons.dreamling(sym0, 46, { still: true }) : Toons.avatar(d.author, 46)}<div class="body">
       <div class="meta">${flagTag(d.country)}${esc(d.city)}, ${esc(d.country)} · ${esc(ago(d.ts))} · ${esc(P.LANG_NAMES[d.lang] || d.lang || '')}${score != null ? ` · <span class="score">${Math.round(score * 100)}% same</span>` : ''}${extra || ''}${d.mine ? ' · <b style="color:var(--gold)">yours</b>' : ''}</div>
@@ -943,7 +945,7 @@
         <p class="note" style="margin:10px 0 0"><a href="/privacy">Privacy</a> · <a href="/account/delete">Delete my account</a></p></div>` : ''}
       ${myFilms.length ? `<h3 style="margin:16px 0 6px">Your dream films (${myFilms.length})</h3>${myFilms.map(([d, f]) => {
         const badge = f.status === 'done' ? '<span style="color:var(--teal)">▶ Watch 20 s film</span>'
-          : f.status === 'review' ? '<span style="color:var(--gold)">✦ Confirm the key stills</span>'
+          : f.status === 'review' ? `<span style="color:var(--gold)">✦ ${filmWaits(f)}</span>`
           : f.status === 'failed' ? '<span style="color:var(--rose)">Retry film</span>'
           : '<span style="color:var(--teal)">⏱ In progress</span>';
         return `<div class="card click" data-open="${esc(d.id)}" tabindex="0" role="button"><div class="meta" style="display:flex;justify-content:space-between;gap:8px"><b>${esc(f.title || shown(d).text.slice(0, 48))}</b>${badge}</div><div class="meta" style="margin-top:4px">${esc(shown(d).text.slice(0, 80))}${shown(d).text.length > 80 ? '…' : ''}</div></div>`;
