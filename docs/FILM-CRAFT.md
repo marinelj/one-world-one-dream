@@ -100,7 +100,7 @@ The place comes first. Then the code picks the picture that shows most of what i
 5. **Film check** (`filmcheck.py`), when the film is finished:
    - **Measured, free:** frozen parts, black or white parts, speckles in a scene change, a picture that never appears, a
      written cut that does not come, a wrong length, no sound. A film with such a fault never goes online by itself.
-   - **Looked at, about 0.2 CNY:** one Gemini writes down what it sees in each view and what it hears, and does not know
+   - **Looked at, about 0.35 CNY:** one Gemini writes down what it sees in each view and what it hears, and does not know
      the story. It also compares the places and things, two pictures at a time. A second question then compares these words
      with the dream, and has to quote them for each moment. This part only gives hints, it never stops a film.
 
