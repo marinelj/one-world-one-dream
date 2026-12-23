@@ -157,8 +157,8 @@ Only Claude can republish these. Don't edit them; change the code in git instead
   matching. "Faces and people" is server-only data.
 
 **Open decisions (the user's to make, don't decide them):** which business sells through Stripe (US via Atlas, or Hong
-Kong / Singapore); a domain (works better in China than `*.vercel.app` / `*.workers.dev`); minimum age (14 suggested
-under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed.
+Kong / Singapore); a domain (works better in China than `*.vercel.app` / `*.workers.dev`); Beijing vs Singapore video
+region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed.
 
 ## 7. Where things stand (2026-12-22)
 
@@ -182,7 +182,7 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 | Dream films (3-gate quality pipeline + Gate 3 UI) | Live, with 5 pictures and 5 clips since 23 Dec (PR #42). The beach party film on the site was replaced by one made with the new rules | **The user**: names a dream, then a yes for each paid step (step 15) |
 | 3 short questions before a film (what it felt like, what felt wrong, and one from the dream's own words) | Built 23 Dec. The answers go into the storyboard, the pictures and the clips (`docs/FILM-CRAFT.md`, rule F11). The site shows the questions only when the database can save the answers | **The user**: run one SQL file (step 5b) |
 | "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
-| Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request (#41) | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
+| Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request (#41) | **The user**: approve the text. Contact address and minimum age (14) are decided (23 Dec) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
 | Apple sign-in | Built, hidden | The user's later yes (99 USD a year), steps 26-33 |
 | Stripe real payments | Test mode done on Cloudflare | **The user**: steps 42 (business) and 43 (yes) |
