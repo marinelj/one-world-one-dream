@@ -637,9 +637,9 @@ Vercel, GitHub.
   1. **The dreamer's answers shape the feeling of the film.** Its pictures and video follow all three of them.
   2. **When the place and the camera stay the same, start a scene on the last frame of the scene before.** With its own picture the
      group suddenly had more people at the cut. With the last frame it stayed the same group.
-  3. **Name the thing in the picture that the hand takes.** "The trunk at the right" let the video model fade in a new trunk. "The
-     trunk that already stands at the right edge comes nearer until it is within reach" used the one in the picture.
-  4. **A repair can lose something else.** The last version has the right hands and trees, but the trees lean only a little and no
-     longer bend down to the ground. Compare each new version with the dream again, not only with the list of faults.
+  3. **Name the thing in the picture that the hand takes.** "The one at the right" let the video model fade in a new
+     one. "The one that already stands at the right edge comes nearer until it is within reach" used the one in the picture.
+  4. **A repair can lose something else.** The last version has no known fault, but its main action became much weaker than in
+     the version before. Compare each new version with the dream again, not only with the list of faults.
   5. **Look for a free cut first.** A group vanished in the last frames of a scene. Cutting off 5 frames (0.2 s) fixed it for nothing.
 - **Proof:** seen frame by frame in versions 1 to 4. Lesson 2 was done by hand for one scene; the film maker doesn't do it by itself yet.
