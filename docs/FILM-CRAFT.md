@@ -22,19 +22,26 @@ dream's own words win.
 | F8 | **Sound carries the mood.** Near silence for eerie moments | What we hear tells us how to feel about what we see | Each clip has its own `sound`, so party noise no longer plays in the empty house |
 | F9 | **Dreams stay a little wrong.** Keep the strange details, never explain them | It is what makes it a dream and not a story | The director may not explain or add strangeness, and both checkers are told that it is not a mistake |
 | F10 | **Rhythm.** Shorter shots while the tension grows, the longest one for the change | The viewer needs time to see what is different | Clips last 3 seconds or more. The free check sends the storyboard back when the "after" is not the longest clip |
-| F11 | **A feeling needs a cause in the picture.** Name the thing to see or hear that makes us feel it | "Eerie" is a word, not a picture. Mark Fisher says a place is eerie when something is there that should not be, or when nothing is there and something should be ([source](https://thequietus.com/?p=21524)) | The director turns each answer of the dreamer into `felt`: one still, something to see and something to hear. The code copies it into that still and its clip. See "Three questions before the film" |
+| F11 | **A feeling needs a cause in the picture.** Name the thing to see or hear that makes us feel it | "Eerie" is a word, not a picture. Mark Fisher says a place is eerie when something is there that should not be, or when nothing is there and something should be ([source](https://thequietus.com/?p=21524)) | The director turns each answer of the dreamer into `felt`: one still, something to see and something to hear. The code copies it into that still and its clip. See "The director asks first" |
 
-## Three questions before the film
+## The director asks first
 
 A dream text says what happened. It often leaves out how it felt, and a clean, bright room is only
-[eerie](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4487-eerie) to the person who knows why. So the film card asks:
+[eerie](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4487-eerie) to the person who knows why. So the director (Qwen4-Max) starts work before the film: it reads the dream and asks the
+dreamer 3 questions, **one at a time**. This is how a dreamer shapes the film. They do not edit the storyboard.
 
-1. **What was the strongest moment, and what did you feel?**
-2. **What felt wrong or strange, even if it looked normal?**
-3. **One question from the dream's own words**, for example "Who was “the tall man” to you?" or "What was the place like?".
-   Plain rules in `js/questions.js` pick it, with no AI call.
+1. **Question 1 comes from the dream's own words.** The director looks for the guess that would hurt the film most if it were wrong.
+2. **Questions 2 and 3 come from the newest answer.** They take up a detail that the dreamer has just given.
+3. **Every time, the director writes its own notes** (`film_picks.brief`): the moment the film is built around, the feeling, and
+   what causes it. The storyboard starts from these notes.
 
-Every question can be skipped. What happens with an answer:
+How it asks (`SYSTEM` in `web/lib/director-questions.ts`): one short open question about one thing, never an answer to choose
+from, never "why did you dream this", never a measure such as "how far", and gently when the dream is about a loss. A wrong
+question does harm, because people start to remember what they are asked about.
+
+Every question can be skipped. When Qwen can't answer (no key, the daily limit, an error), the site
+[falls back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) its fixed questions, also one at a time: the strongest moment, what felt wrong, and one picked by
+plain rules from the dream's words (`js/questions.js`). What happens with an answer:
 
 | Step | What it does with the answer |
 |---|---|
@@ -45,7 +52,8 @@ Every question can be skipped. What happens with an answer:
 | Picture check | Looks for the thing to see. Defect 10 is "the feeling is missing" |
 | Film check | Tells the judge of the finished film what the dreamer felt in that view (`filmcheck.judge_text`) |
 
-The answers are private. They are kept in `film_picks.answers`, which only the dreamer can read. They go to the AI that makes
+The talk is private. The questions, answers and notes are kept in `film_picks`, which only the dreamer can read. When an
+answer is changed or emptied, the notes made from it are deleted. They go to the AI that makes
 the film, together with the dream. The part of the storyboard that other people can see holds only the dream's own words, and
 the title is written in a separate call that never sees the answers (`public_title`).
 

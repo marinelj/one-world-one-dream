@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { socialProviders } from '@/lib/auth-providers';
 import { hasSupabase, secretKey, SUPABASE_URL } from '@/lib/env';
+import { qwenAccess } from '@/lib/director-questions';
 import { stripeMode, webhookSecret } from '@/lib/stripe';
 import { createClient } from '@/lib/supabase/server';
 import SeedButton from './SeedButton';
@@ -106,6 +107,13 @@ export default async function SetupPage() {
       );
     }
   }
+
+  // The film director's live questions (lib/director-questions.ts).
+  checks.push(
+    qwenAccess(process.env)
+      ? { state: 'yes', title: 'The film director has its key', detail: 'It can ask its own questions about a dream, one at a time.' }
+      : { state: 'wait', title: 'The film director has no key yet', detail: <>Dreamers get the fixed questions. Add the secret <code>QWEN_API_KEY</code> in Cloudflare: <code>docs/OWNER-STEPS.md</code>, step 5c.</> }
+  );
 
   // Dream packs (Stripe): the 4th SQL file, the two keys, and test or live mode.
   if (hasSupabase && tablesOk) {

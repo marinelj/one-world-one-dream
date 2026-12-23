@@ -19,7 +19,7 @@ export default function PrivacyPage() {
           <li><b>About you, only if you fill it in:</b> birth year, gender and work. Your dreams show an age range, never your birth year.</li>
           <li><b>What you do here:</b> likes, comments, messages, connections, and which dreams you open. We use this to find people who had the same dream.</li>
           <li><b>Film choices:</b> such as the style and how the people in the film look. Other people cannot see how you asked the people to look.</li>
-          <li><b>Answers before a film:</b> what you write if you answer our short questions about how a dream felt. Other people cannot read your answers, but the film may show what you told us. They are deleted with the dream.</li>
+          <li><b>Your talk with the film director:</b> the questions our AI director asks about a dream, what you answer, and the notes it makes for the film. Other people cannot read any of it, but the film may show what you told us. It is deleted with the dream.</li>
           <li><b>Payments, if you buy dreams:</b> the pack, the price and Stripe&apos;s payment number. We never see your card number.</li>
         </ul>
 
@@ -39,7 +39,8 @@ export default function PrivacyPage() {
           <li><b>Stripe</b> takes payments and gets your email when you buy.</li>
           <li><b>Google</b> or <b>Apple</b> tells us your email if you use their sign-in button.</li>
         </ul>
-        <p><b>Only when you ask for a film</b>, we send that dream&apos;s words, its city, your film choices and your answers to <b>Alibaba Cloud</b> (Beijing, China), which writes the storyboard and makes the video, and the dream&apos;s words, the picture descriptions and the finished film to <b>Google</b> (Gemini), which draws the pictures and checks the result. The descriptions can use what you answered. We don&apos;t send your email or your dream name. If you never make a film, neither of them gets your dream.</p>
+        <p><b>Only when you tap the button for the director&apos;s first question</b>, that dream&apos;s words and then your answers can go to Qwen, an AI by <b>Alibaba Cloud</b> (Beijing, China), which writes the next question.</p>
+        <p><b>Only when you ask for a film</b>, we send that dream&apos;s words, its city, your film choices, your answers and the director&apos;s notes to <b>Alibaba Cloud</b> (Beijing, China), which writes the storyboard and makes the video, and the dream&apos;s words, the picture descriptions and the finished film to <b>Google</b> (Gemini), which draws the pictures and checks the result. The descriptions can use what you answered. We don&apos;t send your email or your dream name. If you never tap one of these two buttons, neither company gets your dream.</p>
         <p>We don&apos;t sell your data, and we don&apos;t show ads.</p>
 
         <h2>In your browser</h2>

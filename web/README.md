@@ -42,7 +42,7 @@ changes. Cloudflare builds from GitHub (Workers Builds) on every merge to `main`
 | Build command | `npx opennextjs-cloudflare build` |
 | Deploy command | `npx opennextjs-cloudflare deploy` (other branches: `npx opennextjs-cloudflare upload`) |
 | Build variables | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
-| Worker secrets | `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| Worker secrets | `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `QWEN_API_KEY` (the film director's questions; without it the site asks its fixed ones) |
 
 `scripts/site-setup/setup_cloudflare.py` sets the variables, secrets, Stripe webhook and sign-in links (owner steps:
 `docs/OWNER-STEPS.md` part K). Try the Worker on your computer with `npm run cf:preview` (put the server values in
@@ -67,8 +67,8 @@ count) and 10 ms of CPU per request; `setup_cloudflare.py --check` shows the CPU
    (the film card remembers each dreamer's choices), and then with
    [`supabase/migrations/20261215160000_dream_packs.sql`](../supabase/migrations/20261215160000_dream_packs.sql)
    (dream packs bought with Stripe). Any other new file in that folder runs the same way, in name order; the newest is
-   [`supabase/migrations/20261223090000_film_answers.sql`](../supabase/migrations/20261223090000_film_answers.sql)
-   (the 3 questions before a film).
+   [`supabase/migrations/20261223120000_film_questions.sql`](../supabase/migrations/20261223120000_film_questions.sql)
+   (the film director's live questions).
 4. Open **Settings > API Keys** and keep this tab open. You need the **publishable key** (starts with `sb_publishable_`)
    and a **secret key** (starts with `sb_secret_`). If you only see `anon` and `service_role`, use those instead.
    The **Project URL** (`https://xxxx.supabase.co`) is in the **Connect** dialog at the top of the project page.
@@ -117,6 +117,11 @@ AI keys, with the locked pipeline (Qwen4-Max, Nano Banana 3, HappyWan). Vercel n
 3. When you are ready to pay for AI calls (about 7.7 CNY per film): Supabase > Table Editor > `film_settings` >
    `films_open` = true. Set it back to false to stop new films at once.
 
+**The director's questions.** On your own dream's film card, `POST /api/dreams/<id>/question` asks Qwen4-Max for the next
+question (`lib/director-questions.ts`). It runs only when the dreamer taps the button. Limits: 3 questions a dream, 30 a day for
+one person, and `film_settings.questions_daily_limit` (200) a day for the site; 0 stops them all. It reads `QWEN_API_KEY`. With a
+personal plan key it asks only the people in the table `film_question_dreamers`; everybody else gets the fixed questions.
+
 Before inviting friends: add your own email service (for example Resend's free plan) under
 **Authentication > Emails > SMTP Settings**, so sign-up emails reach everyone.
 
@@ -143,9 +148,10 @@ Before inviting friends: add your own email service (for example Resend's free p
 | `credit_ledger` | dream credits: +1 free at sign-up, +5 or +8 per pack, -1 per dream video, - unspent dreams on a refund | the owner |
 | `orders` | dream packs bought with Stripe (5 for $6.99, 8 for $9.99): pending, paid, failed or refunded | the owner |
 | `dream_films` | one film per dream: in line, being made (which step), done (paths in the private `films` bucket), failed | whoever can see the dream |
-| `film_picks` | the last film choices of each dreamer for each dream, and their answers to the 3 questions before a film | the owner |
+| `film_picks` | the last film choices of each dreamer for each dream, and the talk with the film director: its questions, their answers and its notes | the owner |
 | `film_settings` | one row: films open or closed, daily limits, when the worker last checked in | everyone (only the owner changes it) |
 | `film_jobs`, `cost_ledger` | the worker's lock and last error; every AI cost in CNY | the server only |
+| `film_question_calls`, `film_question_dreamers` | one row per live question, with its cost and no words; whose dreams a personal plan key may ask about | the server only |
 
 Row Level Security is on for every table. Triggers fill in who posted, the dream name and the dates, so a browser cannot
 fake them. Credits can only change on the server: `spend_dream_credit(dream_id)` (secret key only) charges a dream once,

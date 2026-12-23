@@ -47,6 +47,8 @@ MIGRATIONS = [
      "select to_regprocedure('public.confirm_dream_film(text)') is not null as done"),
     ('20261223090000_film_answers.sql',
      "select to_regprocedure('public.save_film_answers(text, jsonb)') is not null as done"),
+    ('20261223120000_film_questions.sql',
+     "select to_regprocedure('public.start_film_question(uuid, text, integer, boolean)') is not null as done"),
 ]
 
 # The SQL files expect Supabase's usual setup, where new tables in `public` can be reached by the

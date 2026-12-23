@@ -36,7 +36,8 @@ computer too: a film with a choice the worker doesn't know fails before any paid
 
 ## The dreamer's answers
 
-The film card also asks 3 short questions about the dream. The website saves the answers in `film_picks.answers`
+The film director asks up to 3 questions about the dream on the film card. The website saves the answers in `film_picks.answers`
+and the director's notes from that talk in `film_picks.brief`
 (only the dreamer can read them), and the worker reads them itself just before the storyboard, so the request and claim
 functions did not change. The log shows only which questions were answered, never the words. When the column does not exist yet,
 the worker makes the film without answers. When reading them fails for another reason, the film stops before any paid step.

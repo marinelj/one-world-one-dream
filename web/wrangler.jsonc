@@ -8,8 +8,9 @@
 //
 // Values the site needs (never written here):
 //   Build variables  NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (built into the pages)
-//   Worker secrets   SUPABASE_SECRET_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (read at run time)
-// scripts/site-setup/setup_cloudflare.py sets all five from ~/.config/onedream on the owner's Mac.
+//   Worker secrets   SUPABASE_SECRET_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, QWEN_API_KEY (read at run time)
+// scripts/site-setup/setup_cloudflare.py sets the first five from ~/.config/onedream on the owner's Mac; QWEN_API_KEY is added
+// by hand in the dashboard (docs/OWNER-STEPS.md, step 5c).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "onedream",
