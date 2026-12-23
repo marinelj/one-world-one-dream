@@ -643,3 +643,23 @@ Vercel, GitHub.
      the version before. Compare each new version with the dream again, not only with the list of faults.
   5. **Look for a free cut first.** A group vanished in the last frames of a scene. Cutting off 5 frames (0.2 s) fixed it for nothing.
 - **Proof:** seen frame by frame in versions 1 to 4. Lesson 2 was done by hand for one scene; the film maker doesn't do it by itself yet.
+
+#### 2026-12-23: Good pictures in a row are not a story
+- **What happened:** the owner watched two finished films and said: no transitions, it feels like flipping through a slide show, there
+  is no story and no throughline. True, and it was our design: 5 separate clips, each with its own sound, and director rules that asked for
+  plain cuts. The dream's own linking actions (climb in, follow somebody, run back) fell into the cuts, so nobody ever saw them.
+  All our checks had passed: each of them looked at one picture or one scene, none asked if the film holds together.
+- **Lesson:**
+  1. **Film the dream as one unbroken shot.** The same 5 pictures went into one 20-second video as keyframes, with a text that tells one
+     journey second by second. Same price as 5 clips (6.00 CNY). No cuts, and one sound from start to end.
+  2. **The verbs between the scenes are the story.** Write them first, and give each of them its own seconds on screen.
+  3. **The video model passes through every keyframe exactly.** When there is no way from one picture to the next, it melts them together, even
+     when the text forbids it. This happened twice: from the inside of a room to its outside, and from an empty place to the same view with a
+     person in it. Don't give it such neighbours (rule 10b).
+  4. **A bad passage can be mended for a third of the price.** One new 7-second clip (2.10 CNY) from a good frame before it to a good frame after it,
+     with every step of the way written out, one by one. Both joins can't be seen.
+  5. **A fade can be measured for free.** In a fade, the middle picture is a mix of the pictures before and after it. `melts` in
+     `filmcheck.py` found the person who faded in and one older dissolve, with no false alarm on two good films. It missed the
+     melt during a camera move, so a person still looks at every scene.
+- **Proof:** `class OneShot` in `test_pipeline.py`, `class OneShotFilm` in `test_filmcheck.py`. **Not proven yet:** that a film whose pictures
+  follow rule 10b from the start needs no mending. The next real film shows it.

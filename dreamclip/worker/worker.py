@@ -162,7 +162,7 @@ FAKE_PLAN = {
                for i, (color, place, size) in enumerate((("red", "forest", "wide"), ("green", "sky", "medium"), ("blue", "roof", "close"),
                                                          ("violet", "forest", "wide"), ("gold", "bedroom", "medium")))],
     "clips": [{"id": "clip%d" % (i + 1), "last_still": "still2" if i == 0 else None, "duration": 4, "covers_shots": [i + 1],
-               "prompt": "0-4 s: beat %d" % (i + 1)} for i in range(5)],
+               "prompt": "0-4 s: beat %d" % (i + 1), "link": "walk on to the next place" if i < 4 else ""} for i in range(5)],
 }
 FAKE_CNY = {"director": 0.1, "still": 0.5, "clip_per_s": 0.3}
 
@@ -210,7 +210,7 @@ def install_fakes():
     def clips(plan, out, ledger, state, save, log=print, retry_failed=False, **kw):
         os.makedirs(os.path.join(out, "clips"), exist_ok=True)
         tasks, results = state.setdefault("clip_tasks", {}), state.setdefault("clip_results", {})
-        for c in plan["clips"]:
+        for c in pipeline.video_clips(plan):
             if results.get(c["id"], {}).get("status") == "SUCCEEDED":
                 continue
             f = os.path.join(out, "clips", c["id"] + ".mp4")
@@ -456,7 +456,7 @@ class Worker:
 
     def watch_film(self, fid, out, dream, job_cap, place, style, people, choices):
         """Watch the finished film (free, plus a look by Gemini for about 0.2 CNY). A broken film never goes online: it
-        fails here, and the next try makes the broken clip again. Smaller problems are only written in the log."""
+        fails here. In an older film the next try makes the broken clip again; a one-shot film waits for the owner. Smaller problems are only written in the log."""
         try:
             state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m), steps=("check",), place=place,
                                  style=style, people=people, choices=choices)
