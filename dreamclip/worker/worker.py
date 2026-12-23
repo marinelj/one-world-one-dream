@@ -27,6 +27,7 @@ import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "auto"))
+import filmcheck  # noqa: E402
 import pipeline  # noqa: E402
 
 BUCKET = "films"
@@ -316,7 +317,7 @@ class Worker:
                     stale = os.path.join(out, "stills", "still%d%s" % (i, suffix))
                     if os.path.isfile(stale):
                         os.remove(stale)
-            for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews",
+            for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews", "film_check", "clip_redone",
                       "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices", "answers"):
                 st.pop(k, None)
             st["redraws"] = redraws
@@ -354,6 +355,19 @@ class Worker:
             except Exception as e:  # noqa: BLE001
                 log("  still%d upload skipped: %s" % (i, e))
 
+    def watch_film(self, fid, out, dream, job_cap, place, style, people, choices):
+        """Watch the finished film (free, plus a look by Gemini for about 0.2 CNY). A broken film never goes online: it
+        fails here, and the next try makes the broken clip again. Smaller problems are only written in the log."""
+        try:
+            state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m), steps=("check",), place=place,
+                                 style=style, people=people, choices=choices)
+        finally:
+            self.record_costs(fid, out)
+        res = state.get("film_check") or {}
+        if res.get("broken"):
+            raise pipeline.PipelineError("the finished film is broken: %s" % filmcheck.in_words(res, only_broken=True))
+        return state
+
     def make_film(self, job):
         fid, dream = job["film_id"], job["dream_text"]
         place = ", ".join(x for x in (job.get("city"), job.get("country")) if x)
@@ -386,6 +400,8 @@ class Worker:
                     self.record_costs(fid, out)
                 if step == "stills":
                     self._upload_stills(fid, out)
+                if step == "join" and not self.fake:
+                    state = self.watch_film(fid, out, dream, job_cap, place, style, people, choices)
 
             sp = os.path.join(out, "state.json")
             if os.path.isfile(sp):
@@ -427,7 +443,8 @@ class Worker:
                                 "seconds": plan.get("seconds"), "video_path": fid + "/film.mp4",
                                 "poster_path": fid + "/poster.jpg" if poster else None, "finished_at": now_iso()})
             self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": None})
-            log("film %s: done (%s s, %.2f CNY)" % (fid, plan.get("seconds") or 20, state.get("total_cny") or 0))
+            log("film %s: done (%s s, %.2f CNY)%s" % (fid, plan.get("seconds") or 20, state.get("total_cny") or 0,
+                                                     " LOOK AT IT: " + filmcheck.in_words(state["film_check"]) if (state.get("film_check") or {}).get("problems") else ""))
         except Gone:
             log("film %s: its dream was deleted, stopped" % fid)
         except Exception as e:  # noqa: BLE001  (any failure: mark it, keep the worker running)

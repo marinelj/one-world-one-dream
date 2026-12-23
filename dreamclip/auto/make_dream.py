@@ -5,7 +5,7 @@
   python3 make_dream.py --dream-file dreams/m0597.txt --yes --max-cny 11.5
                                                                        the paid run (stops before any step that
                                                                        could take the total over --max-cny)
-  python3 make_dream.py --dream-file ... --only director               run only some steps (director,stills,clips,join)
+  python3 make_dream.py --dream-file ... --only director               run only some steps (director,stills,clips,join,check)
   --place "Havana, Cuba"     where the dreamer lives; the director uses it when the dream names no place
   --style painted_fantasy    film style (see --list-options; default auto = real-looking unless the dream asks)
   --people east_asia         how the people look (see --list-options; default auto = like where the dreamer lives)
@@ -14,9 +14,12 @@
   --answer feel="..."        what the dreamer answers to a question before the film (rule 9e); repeat it, at most 3. Ids:
                              feel, odd, known, stranger, person, where (see --list-options)
   --list-options             print every film choice (data/film-options.json) and stop
-  --retry-failed             make clips again that HappyWan failed (failed tasks are not billed)
+  --retry-failed             make clips again that HappyWan failed (failed tasks are not billed), and clips that the film
+                             check found broken (each one once, paid)
+  --redo-clip clip4          make this finished clip again (paid, 0.30 CNY a second), with the correction from the film
+                             check; repeat it for more clips. The rest of the film stays.
 
-Output: out/<name>/ (state.json with every cost, director.json, stills/, clips/, <name>.mp4).
+Output: out/<name>/ (state.json with every cost, director.json, stills/, clips/, <name>.mp4, film-check.json/.jpg).
 Running the same command again continues where it stopped and never pays for a finished step twice.
 """
 import os, sys
@@ -64,7 +67,7 @@ def main(argv):
     dream = open(df, encoding="utf-8").read().strip()
     name = arg(argv, "--name") or pipeline.slug(os.path.splitext(os.path.basename(df))[0])
     root = arg(argv, "--out", os.path.join(HERE, "out"))
-    steps = tuple((arg(argv, "--only") or "director,stills,clips,join").split(","))
+    steps = tuple((arg(argv, "--only") or "director,stills,clips,join,check").split(","))
     print("dream (%d chars): %s" % (len(dream), dream[:160] + ("..." if len(dream) > 160 else "")))
     print("name: %s   steps: %s   output: %s" % (name, ", ".join(steps), os.path.join(root, name)))
     if arg(argv, "--place"):
@@ -85,7 +88,7 @@ def main(argv):
     try:
         state = pipeline.run(dream, name, root, cap, steps=steps, place=arg(argv, "--place"), retry_failed="--retry-failed" in argv,
                              style=style, people=people, choices=choices, note=arg(argv, "--note"),
-                             max_director_rounds=d_rounds, answers=answers)
+                             max_director_rounds=d_rounds, answers=answers, redo=[argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--redo-clip"])
     except pipeline.PipelineError as e:
         print("STOPPED: %s" % e)
         return 2

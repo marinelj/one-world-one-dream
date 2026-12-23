@@ -57,6 +57,7 @@ N_STILLS = 5                              # pictures and clips in a new film; fi
 SECONDS = 20
 MIN_CLIP_S = 3
 SHOT_SIZES = ("wide", "medium", "close")
+FILM_CHECK_CNY = 0.20                      # typical cost of the look at the finished film (filmcheck.py)
 MIN_CUT_PART_S = 1.5                      # with a cut inside a clip, each side of the cut lasts at least this long
 
 QWEN_URL = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/") + "/chat/completions"
@@ -648,7 +649,8 @@ def estimate():
         "director and its critic (Qwen4-Max)": "about 0.3 CNY a round, usually 1-2 rounds, at most %d" % MAX_DIRECTOR_ROUNDS,
         "stills (Nano Banana 3, %d x 2K)" % N_STILLS: "%.2f CNY typical, %.2f worst" % (N_STILLS * BANANA_PLAN_USD * FX_CNY_PER_USD, N_STILLS * BANANA_WORST_USD * FX_CNY_PER_USD),
         "clips (HappyWan %s, %d s)" % (VIDEO_RES, SECONDS): "%.2f CNY" % (SECONDS * VIDEO_CNY_PER_S),
-        "typical total": "%.2f CNY" % planned({"director", "stills", "clips"}),
+        "film check (Gemini looks at the finished film)": "about %.2f CNY" % FILM_CHECK_CNY,
+        "typical total": "%.2f CNY" % (planned({"director", "stills", "clips"}) + FILM_CHECK_CNY),
     }
 
 
@@ -1476,6 +1478,10 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             return
 
         vrev = critique_stills(dream or state.get("dream", ""), plan, out, key, ledger, later, round_idx + 1, log=log)
+        if not vrev.get("skipped"):
+            # One big question misses another house or room, so the pictures are also compared two by two, without the story.
+            import filmcheck
+            vrev = filmcheck.add_pairs(vrev, filmcheck.compare_stills(plan, out, ledger, planned(later), log))
         reviews = state.setdefault("stills_reviews", [])
         reviews.append(dict(vrev, round=round_idx + 1))
         with open(os.path.join(out, "stills-review.json"), "w", encoding="utf-8") as f:
@@ -1608,7 +1614,25 @@ def storyboard_summary(plan, state=None):
 # ---------- step 3: clips ----------
 def clip_text(plan, c):
     """The exact text HappyWan gets for clip c: concrete timed motion first, then its style/light/sound block."""
-    return c["prompt"] + "\n\n" + clip_header(plan, c)
+    return c["prompt"] + ("\n\nThis must be right: " + c["fix"] if c.get("fix") else "") + "\n\n" + clip_header(plan, c)
+
+
+def redo_clip(plan, out, state, cid, fix="", log=print):
+    """Get one finished clip ready to be made again (paid by the next clips step). The old one stays as clip4-try1.mp4."""
+    c = next((c for c in plan["clips"] if c["id"] == cid), None)
+    if c is None:
+        raise PipelineError("there is no %s in this film (%s)" % (cid, ", ".join(c["id"] for c in plan["clips"])))
+    if cid in (state.get("clip_tasks") or {}) and cid not in (state.get("clip_results") or {}):
+        raise PipelineError("%s is still being made; run the same command again without --redo-clip to wait for it" % cid)
+    n = 1 + sum(1 for x in state.setdefault("clip_redone", []) if x["clip"] == cid)
+    src = os.path.join(out, "clips", cid + ".mp4")
+    if os.path.isfile(src):
+        os.replace(src, os.path.join(out, "clips", "%s-try%d.mp4" % (cid, n)))
+    state["clip_redone"].append({"clip": cid, "task": (state.get("clip_tasks") or {}).pop(cid, None), "result": (state.get("clip_results") or {}).pop(cid, None)})
+    state.pop("film_check", None)
+    if fix:
+        c["fix"] = " ".join(fix.split())
+    log("clips: %s will be made again, %.2f CNY%s" % (cid, c["duration"] * VIDEO_CNY_PER_S, " (%s)" % c["fix"] if c.get("fix") else ""))
 
 
 def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60, retry_failed=False):
@@ -1783,19 +1807,20 @@ def join_filter_graph(durations, transitions):
     return ";".join(parts)
 
 
-def freeze_seconds(path):
-    """Seconds of completely still picture (stretches of 1 s or more) in a video, from ffmpeg's freezedetect."""
+def freezes(path):
+    """[(start, end)] in seconds: completely still picture for 1 s or more in a video, from ffmpeg's freezedetect."""
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-vf", "freezedetect=n=0.0003:d=1",
                         "-an", "-f", "null", "-"], capture_output=True, text=True)
-    total, start = 0.0, None
+    out, start = [], None
     for kind, val in re.findall(r"freeze_(start|end): ([0-9.]+)", r.stderr):
         if kind == "start":
             start = float(val)
         elif start is not None:
-            total, start = total + float(val) - start, None
+            out.append((start, float(val)))
+            start = None
     if start is not None:  # still frozen when the video ends
-        total += max(0.0, probe_duration(path, start) - start)
-    return total
+        out.append((start, max(start, probe_duration(path, start))))
+    return out
 
 
 def run_join(plan, out, name, log=print):
@@ -1813,10 +1838,9 @@ def run_join(plan, out, name, log=print):
                         "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", dest], capture_output=True, text=True)
     problem = r.stderr[-200:].strip() or "ffmpeg error" if r.returncode != 0 else None
     if not problem:
-        # Watch the joined film once: a join must never add a frozen picture that the paid clips don't have.
-        added = freeze_seconds(dest) - sum(freeze_seconds(f) for f in files)
-        if added >= 1.0:
-            problem = "the joined film has %.1f s of frozen picture that the clips don't have" % added
+        # Watch the joined film once: a join must never add a fault that the paid clips don't have.
+        import filmcheck
+        problem = "; ".join(p["what"] for p in (filmcheck.measure(dest, plan, out) or {}).get("problems", []) if p["fix"] == "join")
     if problem:
         log("join: transitions failed (%s), falling back to plain concat" % problem)
         norm = "".join("[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1[v%d];[%d:a]aresample=48000[a%d];" % (i, i, i, i) for i in range(n))
@@ -1831,9 +1855,10 @@ def run_join(plan, out, name, log=print):
 
 
 # ---------- the whole run ----------
-def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join"), place=None, retry_failed=False,
-        style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None, answers=None):
-    """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again.
+def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join", "check"), place=None, retry_failed=False,
+        style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None, answers=None, redo=()):
+    """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again, and
+    clips that the film check found broken (each one once). redo: ids of finished clips to make again (paid).
     style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b).
     choices: {"place", "tone", "voice", "age", "gender", "job": id} from the same file (rule 9c).
     answers: the dreamer's answers, [{"id", "q", "a"}] (rule 9e). A finished storyboard keeps the ones it was made with."""
@@ -1885,9 +1910,21 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
             run_stills(plan, out, ledger, state, save, log, after=set(steps) & {"clips"},
                        dream=dream, max_redraws=max_still_redraws)
         if plan and "clips" in steps:
+            if redo or (retry_failed and state.get("film_check")):
+                import filmcheck
+                todo = [(cid, filmcheck.correction(state, cid)) for cid in redo or filmcheck.broken_clips(state)]
+                for cid, fix in todo:
+                    redo_clip(plan, out, state, cid, fix, log)
+                save()
             run_clips(plan, out, ledger, state, save, log, retry_failed=retry_failed)
         if plan and "join" in steps and len(state.get("clip_results", {})) == len(plan["clips"]):
             state["film"] = run_join(plan, out, name, log)
+        if plan and "check" in steps and state.get("film") and os.path.isfile(state["film"]):
+            import filmcheck
+            if filmcheck.looked_at(state):
+                log("film check: already done")
+            else:
+                state["film_check"] = dict(filmcheck.check_film(state["film"], plan, out, dream, ledger, log), tasks=filmcheck.clip_tasks(state))
     finally:
         save()
     log("total spent: %.2f CNY (of which %.2f count toward the cap of %.2f)" % (ledger.total, ledger.counted, cap))

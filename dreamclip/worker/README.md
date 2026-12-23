@@ -5,6 +5,9 @@ Supabase spends 1 dream credit and puts the film in line (`request_dream_film`).
 holds the AI keys (for now the Mac Studio), takes the oldest film in line, runs the locked pipeline
 (`../auto/pipeline.py`: Qwen4-Max director, Nano Banana 3 stills, HappyWan clips, ffmpeg join), uploads the film and
 its poster to the private Supabase Storage bucket `films`, and marks it done. The dream page shows it right away.
+Before the upload it checks the finished film (`../auto/filmcheck.py`). A broken film (frozen, empty or speckled parts, a
+picture that never appears, no sound) is not uploaded: the try fails, and the next try makes the broken clip again, once.
+Softer doubts, such as another room, are only written in the log ("LOOK AT IT"), and the film goes online.
 
 ```
 browser ──request_dream_film──▶ Supabase (dream_films: queued) ◀──claim_dream_film── worker (Mac Studio)
