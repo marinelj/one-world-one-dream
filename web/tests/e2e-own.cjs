@@ -58,6 +58,15 @@ const step = s => console.log('STEP', s);
   await open();
   assert.match(await page.textContent('#askState'), /That was the last question\.[^]*nothing more to do now/, 'a visitor learns what comes next');
 
+  // The lists say which step waits. Then the dream is opened again.
+  const waits = async label => {
+    await page.click('.tabs button[data-v=me]');
+    await page.waitForFunction(t => document.querySelector('#v-me').innerText.includes(t), '✦ ' + label, { timeout: 20000 });
+    assert.doesNotMatch(await page.$eval('#v-me', el => el.innerText), /key stills/);
+    await page.evaluate(i => document.querySelector('#v-me [data-open="' + i + '"]').click(), id);
+    await page.waitForSelector('#filmConfirm');
+  };
+
   step('2 the owner sees the 3 steps, all film options and the start button');
   assert.equal((await admin.from('film_question_dreamers').insert({ user_id: uid })).error, null);
   await open();
@@ -87,6 +96,7 @@ const step = s => console.log('STEP', s);
   assert.equal(await page.textContent('#filmConfirm'), 'Draw the 5 pictures: about 2.48 CNY');
   assert.match(await card(), /Nothing is paid yet[^]*stops at 5\.20 CNY at the latest/);
   await shot('own-2-storyboard.png');
+  await waits('Read your storyboard');
   await page.click('#filmConfirm');
   await page.waitForFunction(() => /in line to draw your 5 pictures/.test(document.querySelector('#filmBox').innerText), null, { timeout: 20000 });
 
@@ -97,6 +107,7 @@ const step = s => console.log('STEP', s);
   assert.match(await card(), /This costs about 6\.20 CNY\./);
   assert.doesNotMatch(await card(), /for free/, 'an owner pays for new pictures, so the card does not call them free');
   await shot('own-3-pictures.png');
+  await waits('Check your pictures');
   await page.click('#filmConfirm');
   await page.waitForFunction(() => /in line to film/.test(document.querySelector('#filmBox').innerText), null, { timeout: 20000 });
   worker();
