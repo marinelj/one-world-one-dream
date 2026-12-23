@@ -114,7 +114,8 @@ export async function askQwen(t: Talk, access: QwenAccess, log: (msg: string) =>
         body: JSON.stringify({
           model: QWEN_MODEL,
           messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: questionMessage(t) }],
-          response_format: { type: 'json_object' },
+          // No response_format: with JSON mode, Qwen4-Max put its answer in a list 7 times out of 12 and sometimes went on
+          // writing until it was cut off. Without it, 12 of 12 were right (23 Dec 2026).
           enable_thinking: false,
           max_tokens: 500,
           temperature: 0.7
