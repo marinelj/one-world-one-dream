@@ -1106,6 +1106,13 @@ class Run(unittest.TestCase):
             self.assertIn(words, issues[0])
         self.assertNotIn("S4", " ".join(audit("0-3 s: running. At 3 s, hard cut to: a road, 3-6 s: on.", duration=6)[1]))
 
+    def test_a_sound_that_cuts_to_silence_is_not_a_scene_cut(self):
+        for text in ("4-5 s: the image fades to white, a low hum rises then cuts to silence.", "3 s: the music cuts to a heartbeat.",
+                     "2-4 s: the party noise cuts to near silence.", "The sound suddenly cuts to a quiet room."):
+            self.assertEqual(pipeline.mid_clip_cuts(text), [], text)
+        for text in ("0-2 s: loud music. At 2 s, hard cut to: the quiet beach.", "0-2 s: voices sing, 2-4 s: cut to the silent beach at night."):
+            self.assertEqual([at for _, at in pipeline.mid_clip_cuts(text)], [2.0], text)
+
     def test_audit_asks_for_place_light_job_size_and_turn(self):
         def audit(change):
             p = json.loads(json.dumps(GOOD_PLAN))

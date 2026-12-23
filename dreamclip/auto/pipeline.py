@@ -350,6 +350,9 @@ def to_jpeg(src, dest, max_px=None):
 
 # ---------- the plan the director must return ----------
 CUT = re.compile(r"\b(?:hard|jump|smash)\s+cut\b(?:\s+to\b)?|\bcuts?\s+to\b", re.I)
+# "a low hum rises, then cuts to silence" and "the music cuts to ..." are about the sound, not about the picture.
+_SOUND_CUT = (re.compile(r"\b(?:sounds?|audio|music|song|hum|noise|voices?)\s+(?:\w+ly\s+)?$", re.I),
+              re.compile(r"\s*(?:\w+\s+)?(?:silence|quiet|mute)\s*(?:[.,;:!?]|$|(?:and|then|as|while)\b)", re.I))
 _CUT_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:s\s*)?(?:[-\u2013\u2014]|to)\s*(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?\b", re.I)
 _CUT_AT = re.compile(r"\bat\s+(?:second\s+)?(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?\b)?", re.I)
 
@@ -360,6 +363,8 @@ def mid_clip_cuts(prompt):
     out = []
     for m in CUT.finditer(prompt):
         before, at = prompt[:m.start()], None
+        if m.group(0).lower().startswith("cut") and (_SOUND_CUT[0].search(before) or _SOUND_CUT[1].match(prompt[m.end():])):
+            continue
         marks = [(x.start(), x.end(), x) for x in _CUT_RANGE.finditer(before)]
         marks += [(x.start(), x.end(), x) for x in _CUT_AT.finditer(before)]
         if marks:
@@ -772,9 +777,9 @@ Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
 2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks or castles, or by regional stereotypes that the dreamer did not choose? Are the dream's strange details kept as told, without an explanation?
 3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
 4. pov_and_wardrobe: Clean first-person eye-level POV (ZERO disembodied hands pinned to the bottom edge unless actively gripping/pushing an object in that exact beat) and authentic everyday clothes matching the dream scene (ZERO unrequested robes/cloaks/uniforms)?
-5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; it must never cut to a place that has its own still.
+5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; such a moment needs no still and no last_still, so never ask for one. It must never cut to a place that has its own still. last_still is only the id of the next still, or null.
 6. style_harmony: Does the visual look/style enhance lens and rendering texture WITHOUT hijacking the dream's plot, architecture, or clothing?
-7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? Is every person, piece of furniture, object and building (seen from outside) that is in more than one still in "fixed", and in "shows" of each of these stills (a house seen from the beach and later from its own deck is the same house)? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
+7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? "same_place_as" is only for the same room or the same spot. A house seen from the beach, its deck and its rooms are different spots, so there it stays null, and "shows" joins them. Is every person, piece of furniture, object and building (seen from outside) that is in more than one still in "fixed", and in "shows" of each of these stills (a house seen from the beach and later from its own deck is the same house)? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
 8. turn_and_shots: Does "turn" name the moment that really changes the dream? Does the "before" still show the thing that will change large and clear, so that the "after" still surprises? Is an object that the dream leaves behind or comes back for visible where it was left? Does every still give one new fact or feeling, at a distance that fits it (wide for a place or loneliness, close for a feeling or a threat)?
 
 Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues" (at most 5, one sentence each), and write exact surgical fixes in "rewrite_instructions" (at most 150 words). The fixes must fit 5 stills, 5 clips and at most one cut inside a clip.
