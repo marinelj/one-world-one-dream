@@ -661,5 +661,8 @@ Vercel, GitHub.
   5. **A fade can be measured for free.** In a fade, the middle picture is a mix of the pictures before and after it. `melts` in
      `filmcheck.py` found the person who faded in and one older dissolve, with no false alarm on two good films. It missed the
      melt during a camera move, so a person still looks at every scene.
+  6. **The writer and its critic need the same list of what is allowed.** The new rules let the view pass through darkness between two places.
+     The critic did not know that and refused a dream five times, so no film could start. Now both read `WAYS`. After that 4 of 4
+     test storyboards passed, in round 1 or 2, and each has a way from every picture to the next.
 - **Proof:** `class OneShot` in `test_pipeline.py`, `class OneShotFilm` in `test_filmcheck.py`. **Not proven yet:** that a film whose pictures
   follow rule 10b from the start needs no mending. The next real film shows it.
