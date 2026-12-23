@@ -111,3 +111,9 @@ test('Qwen is asked again once when its answer can\'t be used, never when the ke
   assert.match(log.join('\n'), /HTTP 401 invalid_api_key/);
   assert.doesNotMatch(log.join('\n'), /mask/);
 });
+
+test('an answer pasted from a chat loses its Markdown and nothing else', async () => {
+  const { plainText } = await import('../lib/plain-text.ts');
+  assert.equal(plainText('*It* **was** ***so cold***, [like ice](https://a.b/c#d) (blue)'), 'It was so cold, like ice (blue)');
+  for (const same of ['2 * 3 * 4', '5* hotel', '* a list', '']) assert.equal(plainText(same), same);
+});

@@ -151,6 +151,12 @@ def question_use(qid):
     return ASKED_USE if qid in ASKED_IDS else film_questions()[qid]["director"]
 
 
+def plain_text(s):
+    """Text pasted from a chat can bring its Markdown along: *stars* and [links](...). Only the words count."""
+    s = re.sub(r"\[([^\[\]]+)\]\([^()\s]*\)", r"\1", str(s or ""))
+    return re.sub(r"(\*{1,3})(?=\S)([^*]*?\S)\1(?!\*)", r"\2", s)
+
+
 def clean_answers(answers):
     """The dreamer's answers as [{"id", "q": the question as it was asked, "a": the answer}], at most MAX_ANSWERS.
     What can't be used is left out: an answer helps the film, so a bad one must never stop it."""
@@ -158,7 +164,7 @@ def clean_answers(answers):
     for x in answers if isinstance(answers, list) else []:
         if not isinstance(x, dict) or x.get("id") not in ASKED_IDS + tuple(film_questions()) or x["id"] in {y["id"] for y in out}:
             continue
-        a = line(x.get("a"), MAX_ANSWER_CHARS)
+        a = line(plain_text(x.get("a")), MAX_ANSWER_CHARS)
         fixed = film_questions().get(x["id"], {}).get("ask", "").replace("{who}", "this person")
         q = line(x.get("q"), MAX_QUESTION_CHARS) or fixed  # one of the director's own questions says nothing without its words
         if a and q:
@@ -903,7 +909,7 @@ def choices_head(place=None, style=None, people=None, choices=None, note=None, a
     """What the dreamer chose, for the director and for its critic: where the dreamer lives (rule 1a), the film style
     (9a), how the people look (9b), the dreamer's other choices (9c), their answers (9e) and the revision note."""
     head = ""
-    if place and place.strip():
+    if place and place.strip() and not (people and (choices or {}).get("place")):  # their own choices win over where they live
         head += "The dreamer lives in %s.\n" % place.strip()
     if style:
         head += "Film style: %s\n" % style_text(style)

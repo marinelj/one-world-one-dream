@@ -3,6 +3,7 @@
 // the game's Store reads and writes the shared database instead of the browser.
 // Row Level Security in the database decides what each visitor can see and do.
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
+import { plainText } from './plain-text';
 
 type Row = Record<string, unknown>;
 type GameDream = Row & { id: string; mock?: boolean; likes?: number; count?: number };
@@ -377,7 +378,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
   function saveFilmAnswers(dreamId: string, answers: FilmAnswer[]): Promise<void> {
     me();
     const clean = (answers || [])
-      .map(x => ({ id: x.id, q: String(x.q).trim().slice(0, MAX_QUESTION_CHARS), a: String(x.a).trim().slice(0, MAX_ANSWER_CHARS).trim() }))
+      .map(x => ({ id: x.id, q: String(x.q).trim().slice(0, MAX_QUESTION_CHARS), a: plainText(String(x.a)).trim().slice(0, MAX_ANSWER_CHARS).trim() }))
       .filter(x => x.a)
       .slice(0, MAX_ANSWERS);
     const s = state!;

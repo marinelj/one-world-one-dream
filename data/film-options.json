@@ -46,6 +46,24 @@
       "director": "East Asian people, as in China, Japan, Korea or Mongolia"
     },
     {
+      "id": "japan",
+      "label": "Japan",
+      "hint": "People look like everyday people in Japan.",
+      "director": "Japanese people, as you meet them in Japan today"
+    },
+    {
+      "id": "china",
+      "label": "China",
+      "hint": "People look like everyday people in China.",
+      "director": "Chinese people, as you meet them in China today"
+    },
+    {
+      "id": "south_korea",
+      "label": "South Korea",
+      "hint": "People look like everyday people in South Korea.",
+      "director": "Korean people, as you meet them in South Korea today"
+    },
+    {
       "id": "southeast_asia",
       "label": "Southeast Asia",
       "hint": "For example Vietnam, Thailand, Indonesia, the Philippines.",
@@ -171,6 +189,27 @@
       "from": [
         "East Asia"
       ],
+      "still": ""
+    },
+    {
+      "id": "japan",
+      "label": "Japan",
+      "hint": "Quiet lanes, tiled roofs and low apartment blocks like everyday Japan.",
+      "director": "The dream takes place in Japan: narrow clean streets with overhead wires, low concrete apartment blocks with outside corridors and balconies, wooden houses with grey tiled roofs, small shops, hedges, cedar, pine and cherry trees, as in Tokyo's suburbs, Kyoto, Osaka or Sendai, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
+      "still": ""
+    },
+    {
+      "id": "china",
+      "label": "China",
+      "hint": "Residential compounds, plane trees and small shops like everyday China.",
+      "director": "The dream takes place in China: residential compounds with apartment blocks and enclosed balconies, streets lined with plane trees, small shops, bicycles and e-bikes, as in Beijing, Shanghai, Chengdu or Wuhan, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
+      "still": ""
+    },
+    {
+      "id": "south_korea",
+      "label": "South Korea",
+      "hint": "Hillside lanes, brick villas and apartment towers like everyday Korea.",
+      "director": "The dream takes place in South Korea: hillside lanes with low red-brick villas, apartment towers, small shops, pine and ginkgo trees and mountains behind the city, as in Seoul, Busan or Daegu, ordinary and lived-in, not like a postcard, unless the dream names another place. Use this regional flavour subtly ONLY for unspecified background atmosphere; NEVER replace a setting explicitly named in the dream (such as a beachfront mansion, park, bus or station) and NEVER add unmentioned motorbikes, stalls or buildings.",
       "still": ""
     },
     {
