@@ -8,33 +8,41 @@ import worker  # noqa: E402
 
 
 class FakeDb:
-    def __init__(self, code, rows):
-        self.code, self.rows, self.paths = code, rows, []
+    """A film_picks table that knows only these columns; asking for another one is Postgres error 42703."""
+    def __init__(self, columns=("answers", "brief"), rows=(), broken=None):
+        self.columns, self.rows, self.broken, self.asked = columns, rows, broken, []
 
     def req(self, method, path, **kw):
-        self.paths.append(path)
-        return self.code, self.rows
+        self.asked.append(path)
+        if self.broken:
+            return self.broken
+        cols = path.split("select=")[1].split("&")[0].split(",")
+        if set(cols) - set(self.columns):
+            return 400, {"code": "42703", "message": "column film_picks.%s does not exist" % cols[-1]}
+        return 200, [{c: r.get(c) for c in cols} for r in self.rows]
 
 
 class Answers(unittest.TestCase):
-    def ask(self, code, rows, dream="d 1&x"):
-        db = FakeDb(code, rows)
-        got = worker.Worker(db, "", 0, 0, "test").dream_answers(dream)
-        self.assertEqual(db.paths, ["/rest/v1/film_picks?select=answers&dream_id=eq.d%201%26x"])
-        return got
+    ROW = {"answers": [{"id": "askone", "q": "What did the light do?", "a": "cold"}, {"id": "bad", "a": "x"}], "brief": "The dreamer said: cold."}
+    TOLD = [{"id": "askone", "q": "What did the light do?", "a": "cold"}]
 
-    def test_reads_and_cleans_the_answers_of_the_dream(self):
-        self.assertEqual(self.ask(200, [{"answers": [{"id": "feel", "q": "Q?", "a": "cold"}, {"id": "bad", "a": "x"}]}]),
-                         [{"id": "feel", "q": "Q?", "a": "cold"}])
-        self.assertEqual(self.ask(200, []), [])
-        self.assertEqual(self.ask(200, [{"answers": []}]), [])
+    def ask(self, db, dream="d 1&x"):
+        return worker.Worker(db, "", 0, 0, "test").dream_answers(dream)
 
-    def test_a_database_without_the_answers_still_makes_films(self):
-        self.assertEqual(self.ask(400, {"code": "42703", "message": "column film_picks.answers does not exist"}), [])
+    def test_reads_the_answers_and_the_directors_notes_of_the_dream(self):
+        db = FakeDb(rows=[self.ROW])
+        self.assertEqual(self.ask(db), (self.TOLD, "The dreamer said: cold."))
+        self.assertEqual(db.asked, ["/rest/v1/film_picks?select=answers,brief&dream_id=eq.d%201%26x"])
+        self.assertEqual(self.ask(FakeDb()), ([], None))
+        self.assertEqual(self.ask(FakeDb(rows=[{"answers": []}])), ([], None))
+
+    def test_a_database_without_the_columns_still_makes_films(self):
+        self.assertEqual(self.ask(FakeDb(columns=("answers",), rows=[self.ROW])), (self.TOLD, None))
+        self.assertEqual(self.ask(FakeDb(columns=())), ([], None))
 
     def test_a_failed_read_stops_before_money_is_spent(self):
         with self.assertRaises(RuntimeError):
-            self.ask(0, "curl error 28")
+            self.ask(FakeDb(broken=(0, "curl error 28")))
 
 
 if __name__ == "__main__":

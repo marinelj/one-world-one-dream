@@ -1,5 +1,5 @@
 // Remembered film card choices (supabase/migrations/20261215140000_film_picks.sql) and the answers to the questions
-// before a film (20261223090000_film_answers.sql), against a local Supabase only.
+// before a film (20261223090000_film_answers.sql, 20261223120000_film_questions.sql), against a local Supabase only.
 //
 //   bash tests/local-supabase/start.sh && set -a && source /tmp/onedream-local.env && set +a && npm run test:db
 import { test, before, after } from 'node:test';
@@ -134,6 +134,81 @@ test('too many, too long, doubled or odd answers are refused', async () => {
   assert.deepEqual((await answersOf(users.a))[0].answers, told.slice(0, 1));
   assert.equal((await answer(users.a, users.a.dream, [{ ...one, a: 'a'.repeat(240) }])).error, null, '240 characters are fine');
   assert.equal((await answer(users.a, users.a.dream, [])).error, null, 'an empty list deletes them all');
+});
+
+const start = (u, have = 0, plan = false, dream = u.dream) => admin.rpc('start_film_question', { p_user: u.id, p_dream_id: dream, p_have: have, p_plan: plan });
+const keep = (u, call, question, extra = {}) => admin.rpc('save_film_question', { p_user: u.id, p_dream_id: u.dream, p_call: call, p_question: question, p_brief: null, p_answers: [], p_cny: 0.0201, ...extra });
+const talkOf = async u => (await admin.from('film_picks').select('asked,answers,brief,brief_from').eq('dream_id', u.dream).single()).data;
+
+test('only the website server may start or save a live question, and only about the dreamer\'s own dream', async () => {
+  const args = { p_user: users.a.id, p_dream_id: users.a.dream, p_have: 0, p_plan: false };
+  assert.ok((await users.a.client.rpc('start_film_question', args)).error, 'not from a browser');
+  assert.ok((await anon.rpc('start_film_question', args)).error, 'not from a visitor');
+  assert.ok((await users.a.client.rpc('save_film_question', { p_user: users.a.id, p_dream_id: users.a.dream, p_call: 1, p_question: 'x?', p_brief: null, p_answers: [], p_cny: 0 })).error);
+  assert.equal((await start(users.b, 0, false, users.a.dream)).error?.hint, 'not_your_dream');
+  for (const table of ['film_question_calls', 'film_question_dreamers']) {
+    const r = await users.a.client.from(table).select('*');
+    assert.ok(r.error || !r.data.length, table + ' is for the server only');
+  }
+});
+
+test('a personal plan key asks only the people on its list', async () => {
+  assert.equal((await start(users.b, 0, true)).data.state, 'limit');
+  assert.equal((await start(users.b, 0, null)).data.state, 'limit', 'when in doubt: no');
+  assert.equal((await admin.from('film_question_dreamers').insert({ user_id: users.b.id })).error, null);
+  const r = await start(users.b, 0, true);
+  assert.equal(r.data.state, 'ask');
+  await keep(users.b, r.data.call, null);
+  assert.deepEqual((await talkOf(users.b)).asked, [], 'a failed call leaves no question');
+});
+
+test('questions come one at a time, build on the answers, and stop at 3', async () => {
+  const a = users.a;
+  let r = await start(a);
+  assert.equal(r.data.state, 'ask');
+  assert.match(r.data.text, /city of lanterns/);
+  assert.equal((await start(a)).data.state, 'busy', 'a double tap pays once');
+  r = await keep(a, r.data.call, 'What light did the lanterns give?', { p_brief: 'My idea: the lanterns.' });
+  assert.deepEqual(r.data, [{ id: 'askone', q: 'What light did the lanterns give?' }]);
+  assert.equal((await start(a, 0)).data.state, 'have', 'a second tab gets the waiting question');
+
+  const one = { id: 'askone', q: 'What light did the lanterns give?', a: 'Cold and green.' };
+  assert.equal((await answer(a, a.dream, [one])).error, null);
+  r = await start(a, 1);
+  assert.deepEqual([r.data.state, r.data.answers, r.data.brief], ['ask', [one], 'My idea: the lanterns.']);
+  await keep(a, r.data.call, 'Where was the green light the strongest?', { p_brief: 'The dreamer said: cold and green.', p_answers: [one] });
+  assert.equal((await talkOf(a)).brief, 'The dreamer said: cold and green.');
+
+  // Another answer is added: the notes stay. The answer they were made from changes: they are deleted with it.
+  await answer(a, a.dream, [one, { id: 'asktwo', q: 'Where was the green light the strongest?', a: 'Under the bridge.' }]);
+  assert.equal((await talkOf(a)).brief, 'The dreamer said: cold and green.');
+  await answer(a, a.dream, [{ ...one, a: 'Warm.' }]);
+  const now = await talkOf(a);
+  assert.deepEqual([now.brief, now.brief_from, now.asked.length], [null, [], 2]);
+
+  r = await start(a, 2);
+  await answer(a, a.dream, []); // emptied while Qwen was thinking: notes from the old answer are not kept
+  r = await keep(a, r.data.call, 'What did you hear at the end?', { p_brief: 'The dreamer said: warm.', p_answers: [{ ...one, a: 'Warm.' }] });
+  assert.deepEqual(r.data.map(x => x.id), ['askone', 'asktwo', 'askthree']);
+  assert.equal((await talkOf(a)).brief, null);
+  assert.equal((await start(a, 3)).data.state, 'done');
+  const mineNow = await a.client.from('film_picks').select('asked');
+  assert.equal(mineNow.data[0].asked.length, 3, 'the dreamer reads their questions back');
+  assert.deepEqual((await users.b.client.from('film_picks').select('asked').eq('dream_id', a.dream)).data, [], 'nobody else does');
+});
+
+test('answers to fixed questions count, and the daily limits hold', async () => {
+  const b = users.b, set = n => admin.from('film_settings').update({ questions_daily_limit: n }).eq('id', true);
+  await answer(b, b.dream, told.concat({ id: 'odd', q: 'What felt wrong?', a: 'Nothing.' }));
+  assert.equal((await start(b)).data.state, 'done');
+  await answer(b, b.dream, told.slice(0, 1));
+  await set(0);
+  assert.equal((await start(b)).data.state, 'limit', '0 stops all live questions');
+  await set(200);
+  await admin.from('film_question_calls').insert(Array.from({ length: 30 }, () => ({ user_id: b.id, cny: 0 })));
+  assert.equal((await start(b)).data.state, 'limit', '30 in 24 hours for one person');
+  await admin.from('film_question_calls').delete().gte('id', 0);
+  assert.equal((await start(b)).data.state, 'ask');
 });
 
 test('deleting the dream deletes its saved choices and answers', async () => {

@@ -86,6 +86,9 @@ OPTIONS_FILE = os.environ.get("FILM_OPTIONS_FILE") or os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "film-options.json")
 _options = None
 MAX_ANSWERS, MAX_ANSWER_CHARS, MAX_QUESTION_CHARS = 3, 240, 200  # the same limits as save_film_answers in the database
+MAX_BRIEF_CHARS = 1200                                           # and as save_film_question
+ASKED_IDS = ("askone", "asktwo", "askthree")  # the questions the director asked itself on the website (web/lib/director-questions.ts)
+ASKED_USE = "You asked this because the film needs it: the still where it belongs must look, and its clip must sound, like this answer."
 
 
 # The other choices: the key the website and database use (film_jobs.choices) -> the list in film-options.json, and the
@@ -143,16 +146,22 @@ def film_questions():
     return film_options()["questions"]
 
 
+def question_use(qid):
+    """What the director does with the answer to this question."""
+    return ASKED_USE if qid in ASKED_IDS else film_questions()[qid]["director"]
+
+
 def clean_answers(answers):
     """The dreamer's answers as [{"id", "q": the question as it was asked, "a": the answer}], at most MAX_ANSWERS.
     What can't be used is left out: an answer helps the film, so a bad one must never stop it."""
     out, line = [], lambda v, n: " ".join(str(v or "").split())[:n].strip()
     for x in answers if isinstance(answers, list) else []:
-        if not isinstance(x, dict) or x.get("id") not in film_questions() or x["id"] in {y["id"] for y in out}:
+        if not isinstance(x, dict) or x.get("id") not in ASKED_IDS + tuple(film_questions()) or x["id"] in {y["id"] for y in out}:
             continue
         a = line(x.get("a"), MAX_ANSWER_CHARS)
-        if a:
-            q = line(x.get("q"), MAX_QUESTION_CHARS) or film_questions()[x["id"]]["ask"].replace("{who}", "this person")
+        fixed = film_questions().get(x["id"], {}).get("ask", "").replace("{who}", "this person")
+        q = line(x.get("q"), MAX_QUESTION_CHARS) or fixed  # one of the director's own questions says nothing without its words
+        if a and q:
             out.append({"id": x["id"], "q": q, "a": a})
     return out[:MAX_ANSWERS]
 
@@ -226,7 +235,7 @@ Storyboard rules
 9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that: real, dignified, individual faces with natural variety of ages and builds, wearing ordinary modern clothes appropriate to the dream's scene (beachwear/casual clothes at a beach party, commuters on a bus, etc.). No caricature, no matching uniforms/costumes unless the dream specifies them. Write each person's look into "fixed" (rule F5), or into the still when they are in only one. What the dream says about a person always wins.
 9c. Dreamer's choices: treat them as subtle flavour that NEVER fights the dream's story. "Where" gives gentle regional atmosphere ONLY where the dream leaves the location unspecified (an explicitly named place like a beachfront mansion always wins). "Light and mood" sets light, colour and pace when given. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote spoken words in that language). Age, gender and work are background context ONLY — NEVER put unmentioned hands, hoodie sleeves, cables, headphones or work tools on screen.
 9d. Light follows the story: every still has its own "light", one sentence with the light source, the time of day, the main colours, the contrast and the feeling at THIS moment. When the mood turns, the light must visibly turn with it: warm lamps and moving coloured light while a party is wild, hard cold light when someone starts to shout, flat pale light without shadows in a room that is clean when it should not be. Never give every scene the same light. Two stills joined by "last_still" keep the same light. When the message gives a "Light and mood" choice, stay inside it and change only brightness, direction and contrast. The still prompt and the clip prompt describe the same light as "light".
-9e. What the dreamer told us: when the message has the dreamer's answers, they decide how the film must FEEL. The dream still decides what happens: an answer never adds an event, a place or a person that the dream does not have. But a detail in an answer about how something looked, sounded or felt is as true as the dream itself. Give every answer one entry in "felt": "answer" is its id, "still" is the one still where it belongs most (the strongest moment is normally the "after" of the turn), "feeling" is that feeling in 2-5 English words, "see" says in 10-30 English words what in THIS picture causes it (rule F11), and "hear" what is heard in this still's clip that causes it, or "". The still prompt, its "light", and the clip's movement and "sound" agree with "see" and "hear". Who a person was to the dreamer is shown by how near they are, how they look at the dreamer and what they do, never told. Answers are private: never write what only an answer tells (a relation, a name, a reason, something from the dreamer's life) into "coverage" or "shots", and never show it as text or let anybody say it. Without answers, "felt" is [].
+9e. What the dreamer told us: when the message has the dreamer's answers, they decide how the film must FEEL. The dream still decides what happens: an answer never adds an event, a place or a person that the dream does not have. But a detail in an answer about how something looked, sounded or felt is as true as the dream itself. Give every answer one entry in "felt": "answer" is its id, "still" is the one still where it belongs most (the strongest moment is normally the "after" of the turn), "feeling" is that feeling in 2-5 English words, "see" says in 10-30 English words what in THIS picture causes it (rule F11), and "hear" what is heard in this still's clip that causes it, or "". The still prompt, its "light", and the clip's movement and "sound" agree with "see" and "hear". Who a person was to the dreamer is shown by how near they are, how they look at the dreamer and what they do, never told. Answers are private: never write what only an answer tells (a relation, a name, a reason, something from the dreamer's life) into "coverage" or "shots", and never show it as text or let anybody say it. When the message also has your own notes from the talk with the dreamer, begin the storyboard from them: the moment you planned the film around, its feeling and its cause. The dream and the answers win over the notes, and the last answer may be newer than the notes. The notes are private too. Without answers, "felt" is [].
 
 Film craft rules (for every dream; when a rule fights the dream's own words, the dream wins)
 F1. One turning point: find the moment after which the dream is not the same any more (someone comes, something appears, a place is suddenly different). Write it in "turn": what changes, the still that shows the world before it ("before") and the later still that shows it changed ("after"). Every other still leads to that moment or comes out of it. If nothing turns, "after" is the dream's strongest image and "before" is what leads to it.
@@ -706,6 +715,7 @@ _STOPWORDS = {
     "very", "then", "when", "that", "this", "they", "them", "their", "there", "where", "what", "while", "after",
     "before", "about", "around", "through", "inside", "outside", "dream", "dreamer", "scene", "still", "first",
     "second", "third", "final", "other", "another", "holding", "carrying", "standing", "sitting", "walking",
+    "being", "able", "unable", "cannot", "could",
 }
 
 # (label, regex_pattern) forbidden in generated prompts UNLESS the same pattern appears in the original dream text.
@@ -905,15 +915,18 @@ def choices_head(place=None, style=None, people=None, choices=None, note=None, a
         head += "The dreamer's choices (rule 9c), each must be visible or audible in the film:\n%s\n" % "\n".join(lines)
     if answers:
         head += "The dreamer's answers (rule 9e), in their own words. Each one needs its entry in \"felt\":\n%s\n" % "\n".join(
-            "- %s: %s Answer: \"%s\" %s" % (x["id"], x["q"], x["a"], film_questions()[x["id"]]["director"]) for x in answers)
+            "- %s: %s Answer: \"%s\" %s" % (x["id"], x["q"], x["a"], question_use(x["id"])) for x in answers)
     if note and str(note).strip():
         head += "Dreamer's revision note (must honour while staying true to the dream):\n%s\n" % str(note).strip()[:400]
     return head
 
 
-def director_message(dream, place=None, style=None, people=None, choices=None, note=None, answers=None):
-    """The director's user message: the dreamer's choices and answers, the dream, and the length."""
+def director_message(dream, place=None, style=None, people=None, choices=None, note=None, answers=None, brief=None):
+    """The director's user message: the dreamer's choices and answers, the director's own notes from asking them, the
+    dream, and the length."""
     head = choices_head(place, style, people, choices, note, answers)
+    if answers and brief:  # notes without an answer hold nothing that the dream does not say
+        head += "Your own notes from when you read the dream and asked these questions (rule 9e):\n<<<\n%s\n>>>\n" % brief
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the whole JSON object only: it begins with {\"title\" and ends with \"clips\". A list of stills alone can't be used." % (head, dream.strip(), SECONDS)
 
 
@@ -942,12 +955,15 @@ def parse_sse_chat(text):
     return {"choices": [{"message": {"content": "".join(parts)}}], "usage": usage}
 
 
-def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix, log):
-    """Call Qwen4-Max with JSON mode, HTTP 400 setting fallbacks, and SSE stream recovery on transient drops."""
-    body = {"model": QWEN_MODEL, "messages": messages, "response_format": {"type": "json_object"},
-            "enable_thinking": False, "max_tokens": max_tokens, "temperature": temperature}
-    fallbacks = [lambda b: b.pop("response_format", None),
-                 lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
+def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix, log, json_mode=False):
+    """Call Qwen4-Max, with an HTTP 400 setting fallback and SSE stream recovery on transient drops.
+    The storyboard is written without JSON mode (response_format): with it, Qwen put its answer in a list and only 3 of 6
+    first storyboards were whole. Without it, 6 of 6 were (23 Dec 2026). The prompt asks for JSON, and parse_json takes it
+    out of the text. The critic keeps JSON mode: without it, it is much stricter, and nobody has tested if it is also better."""
+    body = {"model": QWEN_MODEL, "messages": messages, "enable_thinking": False, "max_tokens": max_tokens, "temperature": temperature}
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    fallbacks = [lambda b: b.pop("response_format")] * json_mode + [lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
     t0 = time.time()
     code, text = post_model_studio(qwen_url, headers, body, 600, log_prefix, log)
     while code == 400 and fallbacks:
@@ -990,7 +1006,7 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
     content, u, secs = _qwen_chat(
         qwen_url, headers,
         [{"role": "system", "content": STORYBOARD_CRITIC_SYSTEM}, {"role": "user", "content": user_msg}],
-        QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log,
+        QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log, json_mode=True,
     )
     cny = (u.get("prompt_tokens", in_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", 250) * QWEN_OUT_CNY_PER_M) / 1e6
     ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs}, plan=on_token_plan(headers))
@@ -1056,11 +1072,11 @@ def public_title(dream, ledger, later, log=print):
 
 
 def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, after=None,
-                 max_rounds=None, note=None, reviews_out=None, answers=None):
+                 max_rounds=None, note=None, reviews_out=None, answers=None, brief=None):
     qwen_url, headers = qwen_access()
     rounds = max(1, int(MAX_DIRECTOR_ROUNDS if max_rounds is None else max_rounds))
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS, "n": N_STILLS}
-    base_user = director_message(dream, place, style, people, choices, note=note, answers=answers)
+    base_user = director_message(dream, place, style, people, choices, note=note, answers=answers, brief=brief)
     later = {"stills", "clips"} if after is None else set(after)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": base_user}]
     reviews = reviews_out if isinstance(reviews_out, list) else []
@@ -1890,12 +1906,14 @@ def run_join(plan, out, name, log=print):
 
 # ---------- the whole run ----------
 def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join", "check"), place=None, retry_failed=False,
-        style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None, answers=None, redo=()):
+        style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None, answers=None, brief=None,
+        redo=()):
     """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again, and
     clips that the film check found broken (each one once). redo: ids of finished clips to make again (paid).
     style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b).
     choices: {"place", "tone", "voice", "age", "gender", "job": id} from the same file (rule 9c).
-    answers: the dreamer's answers, [{"id", "q", "a"}] (rule 9e). A finished storyboard keeps the ones it was made with."""
+    answers: the dreamer's answers, [{"id", "q", "a"}] (rule 9e). A finished storyboard keeps the ones it was made with.
+    brief: the notes the director made while it asked its questions on the website."""
     style, people, choices = pick_option("styles", style), pick_option("people", people), pick_choices(choices)
     out = os.path.join(root, name)
     os.makedirs(out, exist_ok=True)
@@ -1928,9 +1946,11 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
             if "plan" not in state:
                 revs = state.setdefault("storyboard_reviews", [])
                 state["answers"] = clean_answers(answers) or None
+                state["brief"] = (str(brief or "").strip()[:MAX_BRIEF_CHARS] or None) if state["answers"] else None
                 plan = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people,
                                     choices=choices, after=set(steps) & {"stills", "clips"},
-                                    max_rounds=max_director_rounds, note=state.get("note"), reviews_out=revs, answers=state["answers"])
+                                    max_rounds=max_director_rounds, note=state.get("note"), reviews_out=revs, answers=state["answers"],
+                                    brief=state["brief"])
                 if state["answers"]:
                     plan["title"] = public_title(dream, ledger, set(steps) & {"stills", "clips"}, log)
                 state["plan"] = apply_choices(plan, style, people, choices)

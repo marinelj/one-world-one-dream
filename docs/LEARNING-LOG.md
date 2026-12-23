@@ -570,3 +570,24 @@ Vercel, GitHub.
   3. **Say why a step goes to the owner.** We had handed over a database file because an older note said that the key was dead,
      but we did not say so. The owner had to ask "why don't you execute it?".
 - **Proof:** all 9 SQL files are applied. Asked without signing in, the live database refuses both to read and to save answers.
+
+#### 2026-12-23: Let the director listen, and don't trust "JSON mode"
+- **What happened:** the owner tried the 3 fixed questions and wanted a real talk: the first question from the dream, the next ones
+  from the newest answer. Qwen4-Max now asks them on the website. We tested it with invented dreams and invented answers (text
+  only, no pictures). In one test the dreamer said "it felt like cold flour" and "they stepped back like dancers", and both
+  storyboards of that dream show the grey powder on the hand and the crowd stepping back in one movement.
+- **Lesson:**
+  1. **"JSON mode" can break JSON.** With this setting, Qwen put its reply in a list in 7 of 12 tests, and sometimes wrote on until
+     it was cut off. First storyboards were whole in only 3 of 6 tests, because half of them had pictures and no clips. Without the setting:
+     12 of 12 questions and 6 of 6 storyboards. We had seen "only a list of stills" before and tried to fix it with words. Look at
+     the raw reply first.
+  2. **Put the thing that matters last.** A rule in the middle of a long instruction ("build on the newest answer") was often
+     ignored. The same rule next to the answer, as the last line, worked much better.
+  3. **Send only what is needed.** The message also said where the dreamer lives. One English dream from Lyon then got a French
+     question. We took the city out: a better question, and less private data sent.
+  4. **Don't put words in the dreamer's mouth.** People start to remember what they are asked about. So: open questions, no
+     choices, and no measures such as "how far", which nobody remembers after waking.
+  5. **Notes must not outlive the answer.** When a dreamer changes or empties an answer, the database deletes the notes made from it.
+- **Proof:** `web/lib/director-questions.ts`, `web/tests/questions.unit.test.mjs`, `web/tests/film-picks.test.mjs`. Not proven yet:
+  that real pictures and video follow the talk. Also open: the storyboard critic now often rejects all 5 rounds, and the film then
+  uses the best one. We don't know yet if the critic is right or too strict.

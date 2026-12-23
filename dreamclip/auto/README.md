@@ -41,7 +41,8 @@ exact prompt differences for each choice, from a real storyboard and with no pai
 `--answer feel="..."` (repeat it, at most 3) adds what the dreamer answered to the questions before the film (rule 9e; ids:
 `feel`, `odd`, `known`, `stranger`, `person`, `where`). The director turns each answer into something to see and hear in one
 still, and the code adds that to the still and its clip. The answers stay out of the public title (written from the dream alone) and the public
-storyboard. `--answer` works with `--only director`, so you can compare storyboards before you pay for a picture.
+storyboard. On the website the director asks its own questions instead (`askone`, `asktwo`, `askthree`) and leaves notes, which
+`pipeline.run(brief=...)` gives to the storyboard. `--answer` works with `--only director`, so you can compare storyboards before you pay for a picture.
 `--place "Havana, Cuba"` tells the director where the dreamer lives (rule 1a: when the dream names no place,
 the streets and houses look like ordinary ones there). `--retry-failed` makes clips again that HappyWan failed
 (failed tasks are not billed). `--redo-clip clip4` makes one finished clip again (paid, 0.30 CNY a second), with the film
