@@ -23,7 +23,7 @@ Config (never in git)
   ~/.config/gemini/key              Gemini API key (Nano Banana 3), already used by the pipeline.
 Python 3.9+ and ffmpeg. Standard library only.
 """
-import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time
+import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "auto"))
@@ -165,13 +165,14 @@ def ffmpeg(*args):
 
 
 def install_fakes():
-    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, **kw):
-        plan = pipeline.normalize(json.loads(json.dumps(FAKE_PLAN)))
+    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, answers=None, **kw):
+        plan = pipeline.normalize(dict(json.loads(json.dumps(FAKE_PLAN)), felt=[
+            {"answer": x["id"], "still": "still4", "feeling": "quiet dread", "see": "an empty forest", "hear": ""} for x in answers or []]))
         plan["title"] = "Test film: " + " ".join(dream.split()[:4])[:60]
         plan["place"], plan["style"], plan["people"] = place, style, people
         # what the real director would be told (tests read it in director-message.txt)
         with open(os.path.join(out, "director-message.txt"), "w", encoding="utf-8") as f:
-            f.write(pipeline.director_message(dream, place, style, people, choices, note=note))
+            f.write(pipeline.director_message(dream, place, style, people, choices, note=note, answers=answers))
         if isinstance(reviews_out, list):
             reviews_out.append({"round": 1, "pass": True, "stage": "critic", "min_score": 5, "avg_score": 5.0, "issues": []})
         ledger.add("director", FAKE_CNY["director"], {"fake": True})
@@ -254,6 +255,19 @@ class Worker:
         rows = self.sb.rpc("claim_dream_film", {"p_worker": self.name, "p_lock_minutes": 60})
         return rows[0] if rows else None
 
+    def dream_answers(self, dream_id):
+        """What the dreamer answered on the film card (film_picks.answers, only their own dream's). A film is made without
+        them when there are none, or when the database does not have the column yet."""
+        q = "select=answers&dream_id=eq." + urllib.parse.quote(str(dream_id), safe="")
+        code, rows = self.sb.req("GET", "/rest/v1/film_picks?" + q)
+        if code != 200:
+            missing = code == 400 and "42703" in json.dumps(rows)
+            if not missing:
+                raise RuntimeError("Supabase film_picks: HTTP %s %s" % (code, str(rows)[:300]))
+            log("the dreamer's answers are not in this database yet (20261223090000_film_answers.sql)")
+            rows = []
+        return pipeline.clean_answers(rows[0].get("answers")) if rows else []
+
     def set_film(self, fid, values):
         rows = self.sb.patch("dream_films", "id=eq." + fid, values)
         if not rows:
@@ -300,7 +314,7 @@ class Worker:
                     if os.path.isfile(stale):
                         os.remove(stale)
             for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews",
-                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices"):
+                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices", "answers"):
                 st.pop(k, None)
             st["redraws"] = redraws
             with open(sp, "w", encoding="utf-8") as f:
@@ -354,6 +368,9 @@ class Worker:
             self._prepare_phase_disk(fid, dream, place, style, people, choices, phase, redraws, job.get("plan"))
             with open(os.path.join(out, DB_MARK), "w", encoding="utf-8") as f:
                 f.write(self.sb.url + "\n")
+            answers = self.dream_answers(job["dream_id"]) if phase != "clips" else []  # read just before the storyboard needs them
+            if answers:
+                log("  the dreamer answered: %s" % ", ".join(x["id"] for x in answers))  # never the words: they are private
             run_steps = ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
             for step in run_steps:
                 self.set_film(fid, {"step": step})
@@ -361,7 +378,7 @@ class Worker:
                 try:
                     state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
-                                         style=style, people=people, choices=choices, note=note)
+                                         style=style, people=people, choices=choices, note=note, answers=answers)
                 finally:
                     self.record_costs(fid, out)
                 if step == "stills":

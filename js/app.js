@@ -218,6 +218,52 @@
     for (const [key, , id] of FILM_CHOICES) { const el = $('#' + id); out[key] = el ? el.value : filmChoiceNow(d, key); }
     return out;
   }
+  // The questions before a film (js/questions.js): what only the dreamer knows, so the film can feel right and not only
+  // look right. Shown on your own dream as soon as it is written, also while films are closed: a dream fades fast.
+  // The answers are private and go to the film director only (film_picks.answers).
+  const filmTold = new Map();  // dream id -> { question id: text } typed on this page
+  let askTimer = 0, askDirty = null, renderAfterAsk = false;
+  const filmAsks = d => (S.filmAnswersReady && Store.saveFilmAnswers && filmOpts && window.FilmQuestions ? FilmQuestions.forDream(d.text, d.lang, filmOpts.questions) : []);
+  function answerNow(d, id) {
+    const typed = (filmTold.get(d.id) || {})[id];
+    if (typed !== undefined) return typed;
+    return (((savedPicks().find(p => p.dreamId === d.id) || {}).answers || []).find(x => x.id === id) || {}).a || '';
+  }
+  const answersNow = d => filmAsks(d).map(x => ({ id: x.id, q: x.q, a: answerNow(d, x.id).trim() })).filter(x => x.a);
+  function filmQuestions(d, lead) {
+    const asks = filmAsks(d);
+    if (!asks.length) return '';
+    return `<div id="filmAsk" role="group" aria-labelledby="filmAskT" style="margin-top:12px"><b id="filmAskT">${asks.length} short questions</b>
+      <p class="meta" style="margin:4px 0 0;font-size:13px">${lead}</p>
+      ${asks.map(x => `<label class="f" for="ask_${esc(x.id)}">${esc(x.q)}</label><textarea id="ask_${esc(x.id)}" data-ask="${esc(x.id)}" maxlength="240" rows="2" style="min-height:66px" placeholder="${esc(x.hint)}">${esc(answerNow(d, x.id))}</textarea>`).join('')}
+      <p class="note">Private: nobody else on OneDream sees your answers. They go to the AI that makes your film, together with your dream. <b id="filmAskSaved" role="status"></b></p></div>`;
+  }
+  // Saves what was typed. Throws when it did not work, so a film is never made without the answers on the screen.
+  async function saveAnswers() {
+    clearTimeout(askTimer);
+    const d = askDirty; if (!d) return;
+    askDirty = null;
+    const say = t => { const el = $('#filmAskSaved'); if (el && current && current.id === d.id) el.textContent = t; };
+    try { await Store.saveFilmAnswers(d.id, answersNow(d)); if (!askDirty) say('Saved.'); }
+    catch (e) { askDirty = askDirty || d; say('Not saved yet.'); throw e; }
+  }
+  // A re-render would take the text field away while you type in it, so other people's news waits until you are done.
+  const askingNow = () => { const el = document.activeElement; return !!(el && el.dataset && el.dataset.ask); };
+  function wireQuestions(d) {
+    const box = $('#filmAsk'); if (!box) return;
+    box.addEventListener('input', e => {
+      if (!e.target.dataset.ask) return;
+      if (askDirty && askDirty.id !== d.id) saveAnswers().catch(() => {});
+      filmTold.set(d.id, Object.assign({}, filmTold.get(d.id), { [e.target.dataset.ask]: e.target.value }));
+      askDirty = d; $('#filmAskSaved').textContent = '';
+      clearTimeout(askTimer); askTimer = setTimeout(() => saveAnswers().catch(() => {}), 900);
+    });
+    box.addEventListener('focusout', () => {
+      saveAnswers().catch(() => {});
+      // Not at once: the field may have lost the focus to a button that is being pressed right now.
+      setTimeout(() => { if (renderAfterAsk && !askingNow()) { renderAfterAsk = false; if (current && $('#v-dream').classList.contains('on')) renderDream(); } }, 500);
+    });
+  }
   let filmTick = 0;
   const fmtTimer = sec => {
     const s = Math.max(0, Math.floor(sec || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
@@ -249,6 +295,7 @@
         ${left > 0 ? `<details id="filmRedrawWrap" style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Something off in the stills? Redraw for free (${left} left)</summary>
           <label class="f" for="filmNote">What should change? (optional)</label>
           <textarea id="filmNote" maxlength="400" style="min-height:56px" placeholder="For example: keep the house completely clean in Act 5; show a modern beachfront mansion…"></textarea>
+          ${filmAsks(d).length ? `<details style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Your answers about the dream (${answersNow(d).length} of ${filmAsks(d).length})</summary>${filmQuestions(d, 'If the feeling is wrong, say more here. The new stills use it.')}</details>` : ''}
           <details style="margin-top:8px"><summary class="meta" style="font-size:13px;cursor:pointer">Change style or choices</summary>${filmChoices(d)}</details>
           <div class="row" style="margin-top:8px"><button class="btn sm ghost" id="filmRedraw">Redraw storyboard &amp; stills (${left} free left)</button></div>
         </details>` : `<p class="note" style="margin-top:8px">Both free redraws used on this film. Confirm above to film the 20-second video.</p>`}`);
@@ -260,12 +307,13 @@
     if (f && f.status === 'failed') return card(f.tries < 3
       ? '<b>This film did not work out</b><p class="note">Something went wrong while making it. Trying again is free: it does not use another dream video.</p><button class="btn sm" id="filmGo">Try again</button>'
       : '<b>This film did not work out</b><p class="note">It failed 3 times, so we stopped. Your dream video is kept on this dream while we look into it.</p>');
-    if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>');
+    if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>' + filmQuestions(d, 'Answer them now, while you still remember. Your film will use them to get the feeling right. Skip any you like, and write in any language.'));
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dreams left to make into films. <a href="/buy">Get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>');
-    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p>${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p>${filmQuestions(d, 'Only you know how it felt. Your answers help the film get the feeling right. Skip any you like, and write in any language.')}${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
     clearInterval(filmTick); filmTick = 0;
+    wireQuestions(d);
     const f = filmOf(d), go = $('#filmGo'), confBtn = $('#filmConfirm'), redrawBtn = $('#filmRedraw'), vid = $('#filmVid'), stillsBox = $('#filmStills'), stillsWrap = $('#filmStillsWrap'), timerEl = $('#filmTimer');
     if (timerEl && f && (f.status === 'queued' || f.status === 'running')) {
       const t0 = Date.parse(f.createdAt || '') || Date.now();
@@ -316,7 +364,7 @@
       if ($('#filmPlace')) opts.choices = filmChoicesPicked(d);
       redrawBtn.disabled = true;
       if (confBtn) confBtn.disabled = true;
-      try { await Store.redrawFilm(d.id, opts); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; redrawBtn.disabled = false; if (confBtn) confBtn.disabled = false; }
+      try { await saveAnswers(); await Store.redrawFilm(d.id, opts); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; redrawBtn.disabled = false; if (confBtn) confBtn.disabled = false; }
     };
     if (go) go.onclick = async () => {
       const a = acct(), retry = f && f.status === 'failed';
@@ -325,7 +373,7 @@
       const chosen = retry ? '' : `\nStyle: ${(optOf('styles', pick.style) || { label: '梦境自动判断' }).label}. Faces and people: ${(optOf('people', pick.people) || { label: 'Like where I live' }).label}.${named.length ? '\nAlso: ' + named.join(', ') + '.' : ''}`;
       if (!retry && !confirm(`Make a 20-second film of this dream?${chosen}\nFirst we draw 5 key stills for you to confirm, then animate the 20 s video. It uses 1 dream video (you have ${a ? a.credits : 0}).`)) return;
       go.disabled = true;
-      try { await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
+      try { await saveAnswers(); await Store.requestFilm(d.id, pick); } catch (e) { const el = $('#filmErr'); if (el) el.textContent = (e && e.userMessage) || 'That did not work. Please try again.'; go.disabled = false; }
     };
   }
 
@@ -869,7 +917,7 @@
       if (onSite()) { syncProfile(); renderSiteBox(); }
       const sig = S.dreams.length + '|' + S.dreams.map(d => d.id + (d.count || 1) + (d.isPublic ? 'p' : '')).join(',');
       if (sig !== lastSig) { lastSig = sig; rebuild(); }
-      if ($('#v-dream').classList.contains('on') && current) { current = byId.get(current.id) || current; renderDream(); }
+      if ($('#v-dream').classList.contains('on') && current) { current = byId.get(current.id) || current; if (askingNow()) renderAfterAsk = true; else renderDream(); }
       if ($('#v-me').classList.contains('on')) renderMe();
     });
     Store.connect((st, code) => {

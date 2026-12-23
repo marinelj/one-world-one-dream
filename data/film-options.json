@@ -625,5 +625,43 @@
       ],
       "still": ""
     }
+  ],
+  "questions": [
+    {
+      "id": "feel",
+      "ask": "What was the strongest moment, and what did you feel?",
+      "hint": "For example: when I came back, the house was spotless. I felt cold, as if nobody had ever lived there.",
+      "director": "This is the moment the film is made for, and the feeling it must leave behind."
+    },
+    {
+      "id": "odd",
+      "ask": "What felt wrong or strange, even if it looked normal?",
+      "hint": "For example: it was far too quiet, and every cushion lay in the same place.",
+      "director": "Show or let us hear exactly this, as if it were normal, and never explain it."
+    },
+    {
+      "id": "known",
+      "ask": "How did {who} seem in the dream?",
+      "hint": "For example: younger than now, and kind, but never looking at me.",
+      "director": "This decides how this person looks, stands and behaves toward the dreamer."
+    },
+    {
+      "id": "stranger",
+      "ask": "Who was {who} to you?",
+      "hint": "For example: a stranger, but I felt safe, like with my grandfather.",
+      "director": "This decides how near this person comes, how they look at the dreamer, and if they feel safe or dangerous."
+    },
+    {
+      "id": "person",
+      "ask": "Was somebody important in the dream? Who were they to you?",
+      "hint": "For example: a woman I did not know, but I trusted her. If there was nobody, leave this empty.",
+      "director": "This decides how near this person comes, how they look at the dreamer, and if they feel safe or dangerous."
+    },
+    {
+      "id": "where",
+      "ask": "Did the place remind you of somewhere you know?",
+      "hint": "For example: my old school, but empty, and the stairs were much longer.",
+      "director": "Take the shape, the light and the small everyday things of the place from this, as far as the dream itself does not say otherwise."
+    }
   ]
 }

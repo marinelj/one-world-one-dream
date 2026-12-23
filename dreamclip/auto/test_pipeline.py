@@ -1153,7 +1153,97 @@ class Run(unittest.TestCase):
         self.assertIn(note, c_user)
         self.assertEqual(st["note"], note)
 
+    ANSWERS = [{"id": "feel", "q": "What was the strongest moment, and what did you feel?", "a": "The forest was empty. I felt abandoned."},
+               {"id": "stranger", "q": "Who was the man to you?", "a": "My uncle Ernesto, who stopped talking to me."}]
+    FELT = [{"answer": "feel", "still": "still4", "feeling": "left behind", "see": "only the split pine stands in the wide pale clearing", "hear": "one branch creaks"},
+            {"answer": "stranger", "still": "still1", "feeling": "a threat I know", "see": "the pursuer keeps the same distance and never reaches out", "hear": ""}]
+
+    def test_the_dreamers_answers_reach_the_director_the_critic_the_pictures_and_the_clips(self):
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT)]
+        st = pipeline.run(DREAM, "told", self.root, 12, log=quiet, answers=self.ANSWERS + [{"id": "odd", "a": "  "}, {"id": "nope", "a": "x"}, "junk"])
+        self.assertEqual([x["id"] for x in st["answers"]], ["feel", "stranger"])  # empty and unknown ones are left out
+        sent = lambda kind: [b for k, b in Fake.log if k == kind]
+        for body in sent("qwen") + sent("qwen-critic"):
+            self.assertIn('Answer: "The forest was empty. I felt abandoned."', body["messages"][1]["content"])
+        self.assertEqual(len(sent("qwen")), 1)
+        self.assertIn('"feeling": "left behind"', sent("qwen-critic")[0]["messages"][1]["content"])
+        stills = [pipeline.still_text(st["plan"], i) for i in range(5)]
+        self.assertIn("What the dreamer feels in this picture, shown only by what is in it: left behind. What causes it: only the split pine", stills[3])
+        self.assertNotIn("creaks", stills[3])  # a picture has no sound
+        clips = [pipeline.clip_text(st["plan"], c) for c in st["plan"]["clips"]]
+        self.assertIn("What the dreamer feels here: left behind. What causes it: only the split pine", clips[3])
+        self.assertIn("Sound: near silence, one drop of water; one branch creaks", clips[3])
+        for t in (stills[1], stills[2], stills[4], clips[1], clips[2], clips[4]):
+            self.assertNotIn("What the dreamer feels", t)
+        self.assertIn("What the dreamer felt in still4: left behind.", json.dumps(sent("vision-critic")[0]))
+        for t in stills + clips:  # the image and video models get the picture of a feeling, never the private words
+            self.assertNotIn("Ernesto", t)
+
+    def test_without_answers_nothing_changes(self):
+        st = pipeline.run(DREAM, "silent", self.root, 12, log=quiet, steps=("director",))
+        self.assertIsNone(st["answers"])
+        self.assertEqual(st["plan"]["felt"], [])
+        head = [b for k, b in Fake.log if k == "qwen"][0]["messages"][1]["content"]
+        self.assertTrue(head.startswith("Dream:"))
+        self.assertTrue(all(sc["summary"] for sc in pipeline.storyboard_summary(st["plan"], st)["scenes"]))
+        old = {k: v for k, v in st["plan"].items() if k != "felt"}  # a storyboard from before 23 Dec 2026
+        self.assertEqual(pipeline.clip_text(old, old["clips"][3]), pipeline.clip_text(st["plan"], st["plan"]["clips"][3]))
+
+    def test_the_free_check_sends_back_a_forgotten_answer_but_never_stops_the_film(self):
+        audit = lambda felt, **kw: [x for x in pipeline.audit_storyboard(pipeline.normalize(dict(GOOD_PLAN, felt=felt, **kw)), DREAM, answers=self.ANSWERS)]
+        self.assertEqual(audit(self.FELT), [])
+        self.assertIn("answer 'stranger' has no entry", " ".join(audit(self.FELT[:1])))
+        self.assertIn("answer 'stranger' has no entry", " ".join(audit([self.FELT[0], dict(self.FELT[1], still="still9")])))
+        self.assertIn("needs a 'feeling' and a 'see'", " ".join(audit([self.FELT[0], dict(self.FELT[1], see="", hear="steps")])))
+        Fake.qwen_replies = [GOOD_PLAN] * 5
+        st = pipeline.run(DREAM, "forgot", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        self.assertEqual(st["plan"]["title"], "Chase, flight, waking")
+        self.assertEqual(len([1 for k, _ in Fake.log if k == "qwen"]), 5)
+
+    def test_one_corrected_answer_keeps_the_other_ones(self):
+        base = pipeline.normalize(dict(GOOD_PLAN, felt=self.FELT))
+        merged = pipeline.normalize(pipeline.parse_storyboard(json.dumps({"felt": [{"answer": "stranger", "see": "he looks away"}]}), base))
+        self.assertEqual([(f["answer"], f["still"], f["see"][:12]) for f in merged["felt"]],
+                         [("feel", "still4", "only the spl"), ("stranger", "still1", "he looks awa")])
+
+    def test_what_a_private_answer_tells_never_gets_public(self):
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT, title="Uncle Ernesto in the forest")] * 5
+        st = pipeline.run(DREAM, "private", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        self.assertIn("title is public", " ".join(st["storyboard_reviews"][0]["issues"]))
+        self.assertEqual(st["plan"]["title"], "A dream")  # the director did not listen, so the code takes the name out
+        st["plan"]["shots"][0]["picture"] = "Uncle Ernesto runs behind"
+        st["plan"]["coverage"][0]["item"] = "Uncle Ernesto"
+        public = json.dumps(pipeline.storyboard_summary(st["plan"], st), ensure_ascii=False)
+        for word in ("Ernesto", "left behind", "split pine"):
+            self.assertNotIn(word, public)
+        self.assertIn("Alguien sin cara me perseguía", public)  # the dream's own words are still there
+        self.assertEqual(pipeline.private_words("Empty forest", "an empty forest", [{"a": "the empty forest"}]), [])
+
+    def test_an_answer_may_name_a_thing_that_the_dream_does_not(self):
+        plan = pipeline.normalize(dict(GOOD_PLAN, felt=[dict(self.FELT[0], see="his old headphones hang on the split pine")]))
+        said = [{"id": "feel", "q": "?", "a": "His headphones were still hanging there. I missed him."}]
+        self.assertEqual([x for x in pipeline.audit_storyboard(plan, DREAM, answers=said) if x.startswith("S3")], [])
+        self.assertTrue([x for x in pipeline.audit_storyboard(plan, DREAM) if x.startswith("S3: felt")])
+
+    def test_a_finished_storyboard_keeps_its_answers(self):
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT)]
+        pipeline.run(DREAM, "keep", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        st = pipeline.run(DREAM, "keep", self.root, 99, log=quiet, steps=("stills",), answers=[{"id": "feel", "a": "something new"}])
+        self.assertEqual([x["a"] for x in st["answers"]], [x["a"] for x in self.ANSWERS])
+
+    def test_the_questions_are_short_and_clear(self):
+        qs = pipeline.film_questions()
+        self.assertEqual(list(qs), ["feel", "odd", "known", "stranger", "person", "where"])
+        for q in qs.values():
+            self.assertRegex(q["id"], r"^[a-z]{2,20}$")  # the same rule as save_film_answers
+            self.assertLess(len(q["ask"]), 70)
+            self.assertTrue(q["hint"].startswith("For example: ") and len(q["hint"]) < 120 and len(q["director"]) > 40, q["id"])
+        long = pipeline.clean_answers([{"id": "odd", "q": "q" * 999, "a": "a\n\n b " + "c" * 999}, {"id": "odd", "a": "again"}])
+        self.assertEqual((len(long), len(long[0]["q"]), len(long[0]["a"]), long[0]["a"][:4]), (1, 200, 240, "a b "))
+        self.assertEqual(pipeline.clean_answers([{"id": "known", "a": "kind"}])[0]["q"], "How did this person seem in the dream?")
+        for junk in (None, "x", {}, [None, 3, []]):
+            self.assertEqual(pipeline.clean_answers(junk), [])
+
 
 if __name__ == "__main__":
     unittest.main()
-
