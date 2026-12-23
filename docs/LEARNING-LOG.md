@@ -481,3 +481,21 @@ Vercel, GitHub.
   4. **An agent may refuse to run what it can't read.** Codex on the Mac stopped at a packed script, and it was right. The
      same script in plain text, with the reason for each number, ran at once.
 - **Proof:** `SOFT_BLEND` and `test_a_dissolve_melts_without_speckles` in `dreamclip/auto/`.
+
+#### 2026-12-23: The same house in every picture, and a hum that "cuts to silence" stopped a film
+- **What happened:** each new picture now gets up to two earlier pictures as guides, with one job for each guide. Two real
+  storyboards of the beach party dream (no pictures, no video) tested it. One named the house, the armchair and the friends in
+  every picture that shows them, so the code picked the right guides. The other one was sent back five times and then stopped:
+  our free check read "a low hum rises then cuts to silence" as a scene cut.
+- **Lesson:**
+  1. **Give every guide picture one job, and say what not to take.** "Take only the armchair" and "keep everything, change only
+     the house" worked by hand. Now the code writes such sentences by itself.
+  2. **A house is one thing, its deck and its rooms are other places.** The outside of a house needs its own entry in the fixed
+     list. The storyboard critic mixed the two up and asked for impossible fixes, so it now has the same rule as the director.
+  3. **A strict check that is wrong is worse than no check.** It does not only miss a fault, it stops a good film. When the same
+     sentence is sent back twice, look at the check first.
+  4. **Count money once.** The price of a picture counted the guide pictures twice, because the answer has the same number under
+     two names.
+- **Proof:** `still_guides`, `test_the_place_comes_first_and_never_more_than_two_guides`, `test_gate2_repairs_a_wrong_thing_from_the_first_draft`
+  and `test_a_sound_that_cuts_to_silence_is_not_a_scene_cut` in `dreamclip/auto/`. Not proven yet: how well the image model
+  follows these guides by itself, and whether the picture check finds real faults. Both need a paid run.
