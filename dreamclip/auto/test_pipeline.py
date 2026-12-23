@@ -221,6 +221,7 @@ def setUpModule():
     import pipeline  # noqa: F401  (imported after the env is set, so the fake URLs are used)
     import filmcheck # noqa: E402
     importlib.reload(pipeline)
+    pipeline.ONE_SHOT = False  # most tests here are about films with 5 clips (started before 23 Dec 2026); class OneShot has the new ones
 
 
 def tearDownModule():
@@ -1365,6 +1366,116 @@ class Run(unittest.TestCase):
 
 BUSY = (429, {"code": "Throttling", "message": "Requests rate limit exceeded"})
 USED_UP = (429, {"code": "insufficient_quota", "message": "Your token-plan quota has been exhausted."})
+
+
+ONE_SHOT_PLAN = dict(GOOD_PLAN, story="Someone without a face hunts me, so I run until the ground lets me go; from above I see that the forest is empty, but then I wake.",
+                     clips=[dict(c, last_still=None, link=link) for c, link in zip(GOOD_PLAN["clips"], (
+                         "the view turns ahead and lifts off, until the roots fall away below", "rising through the pine tops into the open night above the roofs",
+                         "banking down between the pines until the clearing lies ahead", "the mist closes white around the view and opens on the bedroom", ""))])
+JOURNEY = """以@图1-@图5为关键帧，按顺序生成一个20秒的视频。全程一镜到底。
+故事：我一直跑，直到飞起来。
+0-5秒：从@图1开始，奔跑。
+5-10秒：升起，来到@图2。
+10-14秒：飞过@图3。
+14-18秒：落回@图4。
+18-20秒：雾散开，@图5。
+声音：风声。"""
+
+
+class OneShot(unittest.TestCase):
+    """New films: one unbroken shot through the 5 pictures."""
+
+    def setUp(self):
+        Run.setUp(self)
+        pipeline.ONE_SHOT = True
+        Fake.qwen_replies = [ONE_SHOT_PLAN]
+
+    def tearDown(self):
+        pipeline.ONE_SHOT = False
+        Fake.qwen_replies = []
+
+    def film(self, name, *film_texts, **kw):
+        Fake.qwen_replies = [ONE_SHOT_PLAN] + list(film_texts)
+        return pipeline.run(DREAM, name, self.root, 12, log=quiet, **kw)
+
+    def sent(self, kind):
+        return [b for k, b in Fake.log if k == kind]
+
+    def test_the_whole_film_is_one_video_with_the_pictures_as_keyframes(self):
+        st = self.film("one", JOURNEY)
+        jobs = self.sent("clip")
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual([m["type"] for m in jobs[0]["input"]["media"]], ["reference_image"] * 5)
+        self.assertEqual((jobs[0]["parameters"]["duration"], jobs[0]["parameters"]["reference_task_type"], jobs[0]["parameters"]["ratio"]), (20, "reference", "16:9"))
+        text = jobs[0]["input"]["prompt"]
+        self.assertTrue(text.startswith(JOURNEY))
+        self.assertIn("- the split pine: one old pine", text)
+        self.assertIn("Look: photoreal", text)
+        self.assertAlmostEqual(sum(x["cny"] for x in st["spent"] if x["step"] == "clip film"), 6.0, delta=5.8)  # the fake video lasts 1 s or 20 s
+        if Fake.clip_file:
+            self.assertTrue(os.path.isfile(st["film"]))
+        n = len(Fake.log)
+        pipeline.run(DREAM, "one", self.root, 12, log=quiet)
+        self.assertEqual([k for k, _ in Fake.log[n:]], [])  # a second run pays nothing
+
+    def test_a_film_text_with_a_hole_is_written_again(self):
+        self.film("hole", JOURNEY.replace("10-14秒", "11-14秒"), JOURNEY)
+        self.assertTrue(self.sent("clip")[0]["input"]["prompt"].startswith(JOURNEY))
+        self.assertIn("应该从10秒开始", self.sent("qwen")[2]["messages"][-1]["content"])
+
+    def test_without_a_usable_text_the_storyboard_speaks_for_itself(self):
+        self.film("plain", "no", "no", "no")
+        text = self.sent("clip")[0]["input"]["prompt"]
+        plan = pipeline.normalize(ONE_SHOT_PLAN)
+        self.assertEqual(pipeline.film_prompt_faults(pipeline.plain_film_prompt(plan), plan), [])
+        self.assertIn("一镜到底", text)
+        self.assertIn("the mist closes white around the view", text)
+        self.assertNotIn("0-2 s:", text)  # scene times would fight the film's own clock
+
+    def test_faults_of_a_film_text(self):
+        plan = pipeline.normalize(ONE_SHOT_PLAN)
+        faults = lambda t: len(pipeline.film_prompt_faults(t, plan))
+        self.assertEqual(faults(JOURNEY), 0)
+        self.assertEqual(faults(JOURNEY.replace("来到@图2", "来到")), 1)
+        self.assertEqual(faults(JOURNEY.replace("@图2。", "@图3。").replace("飞过@图3", "飞过@图2")), 1)
+        self.assertEqual(faults(JOURNEY.replace("18-20秒", "18-19秒")), 1)
+        self.assertEqual(faults(JOURNEY.replace("全程一镜到底", "好")), 1)
+
+    def test_every_scene_needs_a_way_to_the_next_one(self):
+        audit = lambda **kw: [x for x in pipeline.audit_storyboard(pipeline.normalize(dict(ONE_SHOT_PLAN, **kw)), DREAM) if x.startswith("S4")]
+        clips = lambda i, **kw: [dict(c, **(kw if k == i else {})) for k, c in enumerate(ONE_SHOT_PLAN["clips"])]
+        self.assertEqual(audit(), [])
+        self.assertIn("'story' is empty", audit(story="")[0])
+        self.assertIn("clip2 has no 'link'", audit(clips=clips(1, link=""))[0])
+        self.assertIn("may never melt", audit(clips=clips(1, link="the pine tops slowly dissolve into the wet roofs"))[0])
+        self.assertIn("clip3 cuts", audit(clips=clips(2, prompt="0-2 s: soaring. At 2 s, hard cut to: a river."))[0])
+        self.assertEqual(audit(clips=clips(1, link="the fog dissolves and the view rises above the roofs")), [])
+
+    def test_scenes_have_no_last_picture_and_no_start_frame_words(self):
+        plan = pipeline.normalize(dict(ONE_SHOT_PLAN, clips=[dict(c, last_still="b", prompt="The video starts on this exact frame: " + c["prompt"]) for c in ONE_SHOT_PLAN["clips"]]))
+        self.assertEqual([c["last_still"] for c in plan["clips"]], [None] * 5)
+        self.assertTrue(all(c["prompt"].startswith("0-") for c in plan["clips"]))
+        self.assertEqual(plan["clips"][4]["link"], "")
+
+    def test_the_rules_ask_for_one_story_and_no_cuts(self):
+        self.film("rules", JOURNEY, steps=("director",))
+        system = self.sent("qwen")[0]["messages"][0]["content"]
+        for words in ("ONE unbroken shot", "4b. One story", "10b. A way from each still to the next", 'NEVER a cut, a dissolve'):
+            self.assertIn(words, system)
+        self.assertNotIn("hard cut to", system)
+        self.assertNotIn("DEFAULT TO null", system)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_a_broken_one_shot_film_is_never_paid_again_by_itself(self):
+        st = self.film("broken", JOURNEY)
+        st["film_check"] = {"problems": [{"kind": "frozen", "clip": "clip2", "fix": "clip", "at": 5, "what": "still"}]}
+        self.assertEqual(filmcheck.broken_clips(st), [])
+        self.assertIn("6.00 CNY", filmcheck.repair_words(st["plan"], st["film_check"]["problems"][0]))
+        self.assertIn("never stands still", filmcheck.correction(st, "film"))
+        n = len(Fake.log)
+        pipeline.run(DREAM, "broken", self.root, 20, log=quiet, redo=["film"], steps=("clips",))  # the owner asked for it
+        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "broken", "clips", "film-try1.mp4")))
 
 
 class AlibabaRefusals(unittest.TestCase):

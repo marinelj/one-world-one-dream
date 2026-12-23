@@ -279,6 +279,47 @@ class Measure(unittest.TestCase):
         self.assertEqual((x["stills"][2]["repair"], x["stills"][2]["same_place"]), ("redraw", False))
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+class OneShotFilm(unittest.TestCase):
+    """One video through all the pictures: no cut, no picture that melts into another one, nobody who fades in."""
+    PLAN = dict(PLAN, one_shot=True, clips=[dict(c, link="walk on") for c in PLAN["clips"]])
+    MOVE = "gradients=s=854x480:r=24:speed=0.05:seed=7:c0=navy:c1=orange:c2=white:n=3"
+
+    def setUp(self):
+        self.out = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.out, True)
+        for d in ("clips", "stills"):
+            os.makedirs(os.path.join(self.out, d))
+
+    def kinds(self, *args):
+        film = os.path.join(self.out, "clips", "film.mp4")
+        ffmpeg(*args, "-pix_fmt", "yuv420p", "-preset", "ultrafast", film)
+        for i, t in enumerate((0, 3, 6), 1):
+            ffmpeg("-ss", str(t), "-i", film, "-frames:v", "1", "-q:v", "2", os.path.join(self.out, "stills", "still%d.jpg" % i))
+        joined = pipeline.run_join(self.PLAN, self.out, "one", log=lambda *a: None)
+        res = filmcheck.measure(joined, self.PLAN, self.out)
+        self.assertEqual([x["id"] for x in res["timeline"]], ["clip1", "clip2", "clip3"])
+        return [(p["kind"], p["clip"]) for p in res["problems"]]
+
+    def test_a_film_that_only_moves_has_no_problem(self):
+        self.assertEqual(self.kinds("-f", "lavfi", "-i", self.MOVE, "-f", "lavfi", "-i", "sine=frequency=400", "-t", "9"), [])
+
+    def test_a_cut_is_found(self):
+        self.assertIn(("jump", "clip2"), self.kinds("-f", "lavfi", "-t", "4", "-i", self.MOVE, "-f", "lavfi", "-t", "5", "-i", "testsrc2=s=854x480:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
+                                                    "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a"))
+
+    def test_somebody_who_fades_in_is_found(self):
+        night = self.MOVE.replace("0.05", "0.02").replace("orange", "maroon").replace("white", "green")
+        found = self.kinds("-f", "lavfi", "-t", "9", "-i", night, "-f", "lavfi", "-t", "9", "-i", "color=c=white:s=220x400:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
+                           "-filter_complex", "[1:v]format=yuva420p,fade=t=in:st=4:d=1.2:alpha=1[g];[0:v][g]overlay=300:60[v]", "-map", "[v]", "-map", "2:a")
+        self.assertIn(("melt", "clip2"), found)
+
+    def test_closing_the_eyes_is_not_a_cut(self):
+        found = self.kinds("-f", "lavfi", "-t", "4", "-i", self.MOVE, "-f", "lavfi", "-t", "0.3", "-i", "color=c=black:s=854x480:r=24", "-f", "lavfi", "-t", "4.7", "-i", "testsrc2=s=854x480:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
+                           "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]", "-map", "[v]", "-map", "3:a")
+        self.assertNotIn("jump", [k for k, _ in found])
+
+
 class Plain(unittest.TestCase):
     def test_every_view_is_looked_at_from_its_start_to_its_end(self):
         times = [{"id": "clip%d" % i, "start": 4.0 * i, "full": 4.0 * i, "end": 4.0 * i + 4} for i in range(5)]

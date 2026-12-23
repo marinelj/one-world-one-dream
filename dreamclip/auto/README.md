@@ -1,21 +1,22 @@
 # Dream to clip, every step by itself (`dreamclip/auto/`)
 
 One command turns dream text into a 20 s clip. This is the method we locked on 2026-12-12 after the cliff tests
-(`../i2v/`): stills first, then clips that start (and sometimes end) on those stills.
+(`../i2v/`): stills first. Since 23 Dec 2026 the video model then films the whole dream as **one unbroken shot** through those stills.
 
-1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard, 5 still prompts and 5 clip prompts in one
+1. **Director: Qwen4-Max** (Model Studio, Beijing) writes the storyboard: one `story`, 5 still prompts and 5 scenes, each with the `link` that carries the view into the next one, in one
    JSON answer (`pipeline.DIRECTOR_SYSTEM`). Thinking is off and the answer is capped at 9,000 tokens. It follows eleven
    general film-making rules: [`docs/FILM-CRAFT.md`](../../docs/FILM-CRAFT.md).
 2. **Stills: Nano Banana 3** (Gemini API), 2K 16:9. Each still gets up to 2 earlier pictures as guides, and each guide has
    one job (`still_guides`): the place that the dream comes back to (`same_place_as`), or the people, houses and objects
    from the fixed list (`shows`). So the big white house stays the big white house, also seen from its deck. Each still has
    its own `light`, and the people and objects in `fixed` are described with the same words every time.
-3. **Clips: HappyWan** 480P with audio. Clip *i* starts on still *i*. When the director says the action flows straight
-   into the next clip (no place jump), the clip also ends on the next still (first and last frame mode). A clip may
-   hold one cut to a moment that no still shows.
-4. **Join:** ffmpeg, when it is installed.
+3. **Film: HappyWan** 480P with audio, one video of 20 s in `clips/film.mp4`. The 5 stills go in as keyframes
+   (`reference_image`), and Qwen writes the journey through them in Chinese (`write_film_prompt`; the code checks that every
+   picture comes once and in order, and that the times have no hole). One video also means one unbroken sound.
+   Films started before (no `one_shot` in their plan) are finished the old way: 5 clips, clip *i* starts on still *i*.
+4. **Join:** ffmpeg, when it is installed. A one-shot film is only brought to the website's format.
 5. **Film check** (`filmcheck.py`): measures the finished film for free (frozen, empty or speckled parts, missing pictures and
-   cuts, length, sound), then Gemini looks at it in small questions (about 0.2 CNY; it never stops a film). The result is in
+   cuts, length, sound; in a one-shot film also every cut and every picture that melts into another one), then Gemini looks at it in small questions (about 0.2 CNY; it never stops a film). The result is in
    `out/<name>/film-check.json`, with all the frames on one picture in `film-check.jpg`. The same clips are never paid twice.
 
 ```bash
@@ -47,7 +48,9 @@ storyboard. On the website the director asks its own questions instead (`askone`
 the streets and houses look like ordinary ones there). `--retry-failed` makes clips again that HappyWan failed
 (failed tasks are not billed). `--redo-clip clip4` makes one finished clip again (paid, 0.30 CNY a second), with the film
 check's advice added to its text; the old clip is kept. A clip that is really broken (frozen, empty) is made again once by
-itself when you run the same command again with `--retry-failed`. The website uses the same pipeline through the film worker (`../worker/`).
+itself when you run the same command again with `--retry-failed`. A one-shot film has one clip, `film`: making it again costs
+the whole 6.00 CNY, so nothing does that by itself. One bad passage is cheaper to mend: make one new clip from a good frame before
+it to a good frame after it (`first_frame` + `last_frame`, 0.30 CNY a second), and put it between them. This is still done by hand. The website uses the same pipeline through the film worker (`../worker/`).
 
 Director rules added on 2026-12-13, after the Havana run: 1a (the dreamer's place), 3a (a chase looks back over the
 shoulder at the pursuer) and 3b (what the dreamer only *felt* stays a blur at the edge of the view).

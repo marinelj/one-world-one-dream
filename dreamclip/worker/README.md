@@ -7,6 +7,7 @@ holds the AI keys (for now the Mac Studio), takes the oldest film in line, runs 
 its poster to the private Supabase Storage bucket `films`, and marks it done. The dream page shows it right away.
 Before the upload it checks the finished film (`../auto/filmcheck.py`). A broken film (frozen, empty or speckled parts, a
 picture that never appears, no sound) is not uploaded: the try fails, and the next try makes the broken clip again, once.
+A one-shot film (every film since 23 Dec 2026) is never made again by itself, because that costs the whole video.
 Softer doubts, such as another room, are only written in the log ("LOOK AT IT"), and the film goes online.
 
 ```
