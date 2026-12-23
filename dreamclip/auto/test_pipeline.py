@@ -100,6 +100,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
     qwen_replies = []
     critic_replies = []
     vision_replies = []
+    film_reply = {"moments": []}
+    small = []
+    same = staticmethod(lambda text: "yes")
 
     def log_message(self, *a):
         pass
@@ -134,6 +137,16 @@ class Fake(http.server.BaseHTTPRequestHandler):
                                     "usage": {"prompt_tokens": 2100, "completion_tokens": 2400}})
         if ":generateContent" in self.path:
             assert self.headers["x-goog-api-key"] == "fake-gemini"
+            if "systemInstruction" not in body:  # the small questions of filmcheck.py
+                text = body["contents"][0]["parts"][0]["text"]
+                kind = next(k for k in ("COMPARE", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
+                Fake.small.append((kind, text))
+                if kind == "JUDGE":
+                    Fake.log.append(("film-check", body))
+                reply = {"COMPARE": {"first": "a red door", "second": "", "differences": ["a blue door"], "same": Fake.same(text)},
+                         "WITNESS": {"place": "a wide road", "people": "nobody"}, "LISTEN": {"heard": "wind"}, "JUDGE": Fake.film_reply}[kind]
+                return self._send(200, {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}],
+                                        "usageMetadata": {"promptTokenCount": 2500, "candidatesTokenCount": 300}})
             Fake.log.append(("vision-critic", body))
             reply = Fake.vision_replies.pop(0) if Fake.vision_replies else DEFAULT_VISION_PASS
             txt = reply if isinstance(reply, str) else json.dumps(reply)
@@ -194,9 +207,10 @@ def setUpModule():
         Fake.clip_file = os.path.join(TMP, "c.mp4")
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=854x480:rate=24:duration=1",
                         "-f", "lavfi", "-i", "sine=duration=1", "-shortest", Fake.clip_file], check=True)
-    global pipeline
+    global pipeline, filmcheck
     import importlib
     import pipeline  # noqa: F401  (imported after the env is set, so the fake URLs are used)
+    import filmcheck # noqa: E402
     importlib.reload(pipeline)
 
 
@@ -307,6 +321,9 @@ class Run(unittest.TestCase):
         Fake.qwen_replies = []
         Fake.critic_replies = []
         Fake.vision_replies = []
+        Fake.film_reply = {"moments": []}
+        Fake.small = []
+        Fake.same = staticmethod(lambda text: "yes")
         self.root = tempfile.mkdtemp(dir=TMP)
 
     def kinds(self):
@@ -319,6 +336,7 @@ class Run(unittest.TestCase):
         self.assertEqual(self.kinds().count("banana"), 5)
         self.assertEqual(self.kinds().count("vision-critic"), 1)
         self.assertEqual(self.kinds().count("clip"), 5)
+        self.assertEqual(self.kinds().count("film-check"), 1 if Fake.clip_file else 0)
         q = [b for k, b in Fake.log if k == "qwen"][0]
         self.assertEqual(q["model"], "qwen4-max")
         self.assertIs(q["enable_thinking"], False)
@@ -370,10 +388,26 @@ class Run(unittest.TestCase):
             pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet)
         self.assertEqual([k for k, _ in Fake.log[n:]], [])
         st = pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet, retry_failed=True)
-        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])  # only the failed clip, once
+        self.assertEqual([k for k, _ in Fake.log[n:] if k != "film-check"], ["clip"])  # only the failed clip, once
         self.assertEqual(sorted(r["status"] for r in st["clip_results"].values()), ["SUCCEEDED"] * 5)
         self.assertEqual(len(st["clip_failures"]), 1)
         self.assertLessEqual(st["total_cny"], 9.5)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_one_finished_clip_is_made_again_when_the_owner_asks(self):
+        Fake.film_reply = {"moments": [], "against": [{"view": 4, "planned": "the forest", "quote": "a wide road"}]}
+        st = pipeline.run(DREAM, "redo", self.root, 12, log=quiet)
+        self.assertEqual([(p["clip"], p["kind"]) for p in st["film_check"]["problems"]], [("clip4", "against")])
+        n = len(Fake.log)
+        pipeline.run(DREAM, "redo", self.root, 12, log=quiet, retry_failed=True)  # not broken, so nothing is made again by itself
+        self.assertEqual(Fake.log[n:], [])
+        Fake.film_reply = {"moments": []}
+        st = pipeline.run(DREAM, "redo", self.root, 12, log=quiet, redo=["clip4"])
+        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip", "film-check"])
+        self.assertIn("This must be right: It must be like this: the forest.", Fake.log[n][1]["input"]["prompt"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "redo", "clips", "clip4-try1.mp4")))
+        self.assertEqual(st["film_check"]["problems"], [])
+        self.assertAlmostEqual(sum(x["cny"] for x in st["spent"] if x["step"] == "clip clip4"), 2 * 5 * 0.30, delta=0.01)
 
     def test_director_gets_style_and_people(self):
         st = pipeline.run(DREAM, "opts", self.root, 9.5, log=quiet, steps=("director",), place="Havana, Cuba",
@@ -664,7 +698,7 @@ class Run(unittest.TestCase):
                 logs = []
                 film = pipeline.run_join(plan, out, "film", log=logs.append)
                 self.assertFalse([x for x in logs if "falling back" in x], logs)
-                self.assertEqual(pipeline.freeze_seconds(film), 0.0)
+                self.assertEqual(pipeline.freezes(film), [])
                 self.assertAlmostEqual(pipeline.probe_duration(film, 0), 9.0 if transition == "cut" else 8.0, delta=0.1)
                 fmt = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt",
                                       "-of", "csv=p=0", film], capture_output=True, text=True).stdout.strip()
@@ -1045,6 +1079,21 @@ class Run(unittest.TestCase):
         self.assertIn("Reference image 2 is another scene of the same film. Take only this from it: beach house, outside.", body[0]["text"])
         self.assertEqual((st["stills_edit"], st["stills_no_ref"], st["stills_no_look"]), ({}, [], []))
         self.assertEqual(st["stills_reviews"][0]["stills"][3]["changed"], [h])
+
+    def test_gate2_compares_the_pictures_two_by_two(self):
+        h = self.HOUSE
+        Fake.qwen_replies = [self.beach([h], ["armchair"], [], ["armchair", h], [])]
+        Fake.same = staticmethod(lambda text: "no" if h in text and self.kinds().count("banana") == 5 else "yes")  # another house, until it is drawn again
+        st, drawn = self.gate2("pairs", DEFAULT_VISION_PASS, DEFAULT_VISION_PASS)  # the big question passes everything
+        self.assertEqual(len(drawn), 6)
+        self.assertIn("is a first draft of this picture", drawn[5][1])
+        self.assertIn("must be the very same one as in the earlier picture: a red door", drawn[5][1])
+        self.assertEqual([r["pass"] for r in st["stills_reviews"]], [False, True])
+        self.assertIn("is not the same as in still1: a blue door", st["stills_reviews"][0]["stills"][3]["issues"][0])
+        for kind, text in Fake.small:
+            self.assertEqual(kind, "COMPARE")
+            self.assertNotIn("dream", text)
+        self.assertEqual(sum(1 for x in st["spent"] if x["step"] == "still critic pairs"), 2)
 
     def test_gate2_draws_again_when_the_repair_did_not_work(self):
         Fake.qwen_replies = [self.beach([], ["armchair"], [], ["armchair"], [])]

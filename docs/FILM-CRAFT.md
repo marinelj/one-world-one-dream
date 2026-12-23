@@ -60,8 +60,15 @@ The place comes first. Then the code picks the picture that shows most of what i
 3. **Picture check** (Gemini): is it really the same room as in the earlier picture, is the light the one we asked for,
    and is nothing impossible or suddenly different? The code tells it which people, houses and objects to compare in which
    pictures. One wrong thing is repaired from the picture's own first draft. If that does not work, or if more is wrong, the
-   picture is drawn again from the start.
+   picture is drawn again from the start. After that, the pictures are compared two by two (the same room, the same house,
+   the same armchair) by a Gemini that does not know the story, about 0.01 CNY for each pair.
 4. **The dreamer**, who sees the 5 pictures before the video is made.
+5. **Film check** (`filmcheck.py`), when the film is finished:
+   - **Measured, free:** frozen parts, black or white parts, speckles in a scene change, a picture that never appears, a
+     written cut that does not come, a wrong length, no sound. A film with such a fault never goes online by itself.
+   - **Looked at, about 0.2 CNY:** one Gemini writes down what it sees in each view and what it hears, and does not know
+     the story. It also compares the places and things, two pictures at a time. A second question then compares these words
+     with the dream, and has to quote them for each moment. This part only gives hints, it never stops a film.
 
 What we know so far, from the first real try (22 December 2026):
 
@@ -74,5 +81,16 @@ What we know so far, from the first real try (22 December 2026):
 - **The video** (23 December 2026) follows the rules well. All five clips keep their first picture, the timed cuts inside two
   clips come at the right second, and the empty room gets the longest clip. What is still weak: a crowd stays small and calm,
   and "eerie" light in the clean room looks like a normal afternoon.
-- **Not proven yet:** whether the stricter picture check finds real faults. The two pictures above were repaired by hand, with
-  the old picture and a good picture as guides.
+- **The checks themselves** were tested on 23 December 2026 with our real films (0.91 CNY for all tests):
+
+  | The fault | One big question ("is this right?") | Now |
+  |---|---|---|
+  | The mansion became a cottage | not found, 5 out of 5 (twice) | found (3 of 3) |
+  | The last clip plays in another room | not found | found, with the right reason |
+  | An armchair without a back | not found, 5 out of 5 (twice) | **still not found** |
+  | 6 seconds of frozen picture, a missing picture, speckles | not asked | found, measured without AI |
+  | The good film | false alarms on cuts that were written | nothing to complain about |
+
+- **Not good enough yet:** the film check is too kind about how *strong* a moment is. A huge crowd that
+  is only 15 people was "weak" in one test and "yes" in the next, and an action was "yes" when only its place was visible.
+  So a person should still look at the crowd, the action and the mood.

@@ -500,3 +500,22 @@ Vercel, GitHub.
 - **Proof:** `still_guides`, `test_the_place_comes_first_and_never_more_than_two_guides`, `test_gate2_repairs_a_wrong_thing_from_the_first_draft`
   and `test_a_sound_that_cuts_to_silence_is_not_a_scene_cut` in `dreamclip/auto/`. Not proven yet: how well the image model
   follows these guides by itself, and whether the picture check finds real faults. Both need a paid run.
+
+#### 2026-12-23: An AI that knows the story sees the story, also when the picture is wrong
+- **What happened:** we built an automatic check of the finished film and tested it on our real films, with a wrong room put in
+  on purpose. The first version gave Gemini the storyboard and the film and asked "is this right?". It gave 5 out of 5 to
+  nearly everything, also to the wrong room, and it repeated the storyboard's own words as proof. The second version asks small
+  questions and does not tell the story. It found the wrong room and the wrong house, and had no complaint about the good film.
+- **Lesson:**
+  1. **Don't tell the witness what they should see.** One Gemini describes the picture and does not know the story. Another one
+     reads only this description, compares it with the dream, and must quote it. The code checks that the quote is real.
+  2. **Compare two pictures, don't judge one.** "Describe the house in picture 1, then in picture 2, then list the differences"
+     was right every time, for 0.01 CNY. A cheaper model with a good question beat a better model with a vague one.
+  3. **Say what does not count.** The same armchair in another room was "another armchair, because the floor is different". One
+     sentence fixed it. And an alarm must be repeated with the pictures the other way round, because a false one costs a new picture.
+  4. **Measure what you can measure.** Frozen parts, speckles and missing pictures need no AI: ffmpeg and a little arithmetic find
+     them for free, in a second.
+  5. **A spending limit has to count the worst case.** Codex on the Mac refused to run our test, because the limit used an
+     estimate and forgot answers that get lost. It was right. Now each question has a highest price before it is sent.
+- **Proof:** `dreamclip/auto/filmcheck.py`, `test_filmcheck.py` and the table in `docs/FILM-CRAFT.md`. All tests cost 0.91 CNY of
+  the approved 1.00. Still open: an armchair without a back is not found, and the check is too kind about weak moments.

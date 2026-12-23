@@ -1,0 +1,766 @@
+#!/usr/bin/env python3
+"""Watches a finished dream film before anybody else does (Gate 4).
+
+Two parts:
+  measure()  free, on this computer: frozen, empty or speckled picture, missing sound, wrong length, a storyboard picture
+             that never appears, a written cut that never comes, a jump that nobody asked for.
+  look()     a paid look by Gemini (about 0.2 CNY): wrong rooms, houses or things that change, missing moments of the dream.
+
+Nothing here makes or changes a film. The result says what is wrong, where, and which step can repair it:
+  "join"  join the clips again (free; run_join does it by itself)
+  "clip"  this clip must be made again (paid: make_dream.py --redo-clip clip4)
+
+  python3 filmcheck.py out/beach-party                          the free part, for a film folder with state.json
+  python3 filmcheck.py out/beach-party --film other.mp4         the same storyboard, another film file
+  python3 filmcheck.py out/beach-party --ai --yes --max-cny 0.3 both parts (Gemini is paid)
+"""
+import base64, json, operator, os, re, shutil, subprocess, sys, tempfile, threading, time
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import pipeline  # noqa: E402
+
+FPS = 24
+SMALL_W, SMALL_H = 64, 36                 # small copies are enough to compare pictures, and quick in plain Python
+SAME_PICTURE = 0.85                       # real films: 0.99 where the picture is, 0.32 where it is missing
+JUMP_MIN, JUMP_TIMES = 15.0, 4.0          # a scene cut changes this many grey levels, and this many times the usual movement
+SPECKLES = 2.0                            # fine detail against the seconds around it: 1.2 at most in good films, 8.6 in a bad blend
+BLANK = 3.0                               # spread of the grey levels of an empty (black, white, one-colour) picture
+BLANK_S, WAKE_UP_S = 0.7, 2.0             # shorter is a normal fade; the last seconds may fade to white when the dreamer wakes
+CUT_NEAR_S = 1.0                          # a written cut comes at most this far from its time
+
+LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
+LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
+ASK_CNY, JUDGE_CNY = 0.015, 0.04          # typical cost of one small question, and of the judge
+ASK_TOKENS, JUDGE_TOKENS = 900, 3000      # Gemini stops an answer here (thinking included), so a question has a highest price
+IMAGE_TOKENS = 1120                       # the most for one picture at the default resolution (Google's "media resolution" page)
+RETRY_S = 5                               # wait before the one new try when Google is busy
+# With one of these the film is broken: nobody should get it like this. The others make a film less good, not wrong.
+BROKEN = ("unreadable", "length", "format", "frozen", "empty", "speckles", "missing_picture", "silent")
+
+
+# ---------- small helpers ----------
+def _raw(path, vf, size, seconds=None):
+    """The frames of a video or picture as a list of raw byte strings, or [] when it can't be read."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path] + (["-t", "%.3f" % seconds] if seconds else [])
+                       + ["-an", "-vf", vf, "-f", "rawvideo", "-"], capture_output=True)
+    return [r.stdout[k:k + size] for k in range(0, len(r.stdout) - size + 1, size)]
+
+
+def small_frames(path, seconds=None):
+    return _raw(path, "fps=%d,scale=%d:%d:flags=area,format=rgb24" % (FPS, SMALL_W, SMALL_H), SMALL_W * SMALL_H * 3, seconds)
+
+
+def small_picture(path):
+    """A storyboard picture, cut to the film's shape the same way as in the join."""
+    if not os.path.isfile(path):
+        return None
+    got = _raw(path, "scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,"
+                     "scale=%d:%d:flags=area,format=rgb24" % (SMALL_W, SMALL_H), SMALL_W * SMALL_H * 3)
+    return got[0] if got else None
+
+
+def difference(a, b):
+    return sum(map(abs, map(operator.sub, a, b))) / float(len(a))
+
+
+def spread(a):
+    grey = [(a[k] + a[k + 1] + a[k + 2]) / 3.0 for k in range(0, len(a), 3)]
+    m = sum(grey) / len(grey)
+    return (sum((x - m) ** 2 for x in grey) / len(grey)) ** 0.5
+
+
+def likeness(a, b):
+    """1.0 = the same picture, about 0 = another one (correlation, so a little lighter or darker does not matter)."""
+    n = float(len(a))
+    ma, mb = sum(a) / n, sum(b) / n
+    xa, xb = [x - ma for x in a], [x - mb for x in b]
+    down = (sum(x * x for x in xa) * sum(x * x for x in xb)) ** 0.5
+    return sum(map(operator.mul, xa, xb)) / down if down else 0.0
+
+
+def median(values):
+    v = sorted(values)
+    return v[len(v) // 2] if v else 0.0
+
+
+def stretches(flags, least):
+    """[(start, end)] in seconds of the runs of True that last at least `least` seconds."""
+    out, start = [], None
+    for i, f in enumerate(list(flags) + [False]):
+        if f and start is None:
+            start = i
+        elif not f and start is not None:
+            if (i - start) / float(FPS) >= least:
+                out.append((start / float(FPS), i / float(FPS)))
+            start = None
+    return out
+
+
+def film_info(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,pix_fmt", "-of", "json", path],
+                       capture_output=True, text=True)
+    try:
+        d = json.loads(r.stdout or "{}")
+        kinds = {s.get("codec_type"): s for s in d.get("streams") or []}
+        return {"seconds": float((d.get("format") or {}).get("duration") or 0), "sound": "audio" in kinds,
+                "picture": "video" in kinds, "pix_fmt": (kinds.get("video") or {}).get("pix_fmt")}
+    except ValueError:
+        return {"seconds": 0.0, "sound": False, "picture": False, "pix_fmt": None}
+
+
+def loudest(path):
+    """The loudest moment in dB, or None when there is no sound track."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    m = re.search(r"max_volume: (-?[0-9.]+|-inf) dB", r.stderr)
+    return None if not m else -100.0 if m.group(1) == "-inf" else float(m.group(1))
+
+
+# ---------- where each clip is in the film ----------
+def timeline(plan, out, seconds):
+    """[{"id", "start", "full", "end"}]: when each clip starts, when its first picture is fully there (after a blend), and
+    when it ends. A join that fell back to plain cuts is recognised by the film's length. Returns (timeline, planned length)."""
+    clips = plan["clips"]
+    durations = [pipeline.probe_duration(clip_file(out, c), c["duration"]) for c in clips]
+    blended, plain = [], []
+    for times, transitions in ((blended, pipeline.join_transitions(plan)), (plain, [("cut", 0.0)] * (len(clips) - 1))):
+        end = 0.0
+        for i, d in enumerate(durations):
+            td = 0.0
+            if i and transitions[i - 1][0] != "cut":
+                td = max(0.05, min(float(transitions[i - 1][1]), end * 0.4, d * 0.4))
+            start = max(0.0, end - td)
+            end = start + d
+            times.append({"id": clips[i]["id"], "start": round(start, 3), "full": round(start + td, 3), "end": round(end, 3)})
+    best = min((blended, plain), key=lambda t: abs(t[-1]["end"] - seconds))
+    return best, best[-1]["end"]
+
+
+def clip_file(out, c):
+    return os.path.join(out, "clips", c["id"] + ".mp4")
+
+
+def clip_at(times, t):
+    return next((x["id"] for x in reversed(times) if t >= x["start"] - 1e-6), times[0]["id"])
+
+
+def jumps(frames):
+    """Seconds at which the picture jumps to another one."""
+    d = [difference(a, b) for a, b in zip(frames, frames[1:])]
+    out = []
+    for i, x in enumerate(d):
+        near = d[max(0, i - 6):i] + d[i + 1:i + 7]
+        if x >= JUMP_MIN and x >= JUMP_TIMES * max(1.0, median(near)):
+            out.append(round((i + 1) / float(FPS), 2))
+    return out
+
+
+# ---------- part 1: measure (free) ----------
+def problem(kind, clip, at, what, fix, until=None):
+    return dict({"kind": kind, "clip": clip, "at": round(at, 2), "what": what, "fix": fix}, **({"until": round(until, 2)} if until else {}))
+
+
+def measure(film, plan, out):
+    """Watch the film on this computer. Returns {"seconds", "timeline", "cuts", "problems"}, or None without ffmpeg."""
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        return None
+    info = film_info(film)
+    st = os.stat(film)
+    mark = (os.path.abspath(film), st.st_mtime_ns, st.st_size, json.dumps(plan.get("clips"), sort_keys=True))
+    if mark in _measured:  # the join has just watched this same file
+        return json.loads(_measured[mark])
+    res = _measure(film, info, plan, out)
+    _measured.clear()
+    _measured[mark] = json.dumps(res)
+    return res
+
+
+_measured = {}
+
+
+def _measure(film, info, plan, out):
+    seconds = info["seconds"]
+    if not info["picture"] or seconds < 0.2:
+        return {"seconds": seconds, "timeline": [], "cuts": [], "problems": [problem("unreadable", None, 0, "the film can't be read", "join")]}
+    times, length = timeline(plan, out, seconds)
+    by_id = {x["id"]: x for x in times}
+    frames = small_frames(film)
+    found = []
+
+    if abs(seconds - length) > 0.5:
+        found.append(problem("length", None, 0, "the film lasts %.1f s, its clips last %.1f s together" % (seconds, length), "join"))
+    if info["pix_fmt"] not in (None, "yuv420p"):
+        found.append(problem("format", None, 0, "Safari and iPhones can't play this picture format (%s)" % info["pix_fmt"], "join"))
+
+    # A picture that stands still. The paid clip itself can be frozen, or only the joined film. (An empty one comes below.)
+    own = {}
+    empty = [spread(f) < BLANK for f in frames]
+    for start, end in pipeline.freezes(film):
+        if all(empty[int(start * FPS) + 1:int(end * FPS) - 1] or [False]):
+            continue
+        for x in times:
+            a, b = max(start, x["start"]), min(end, x["end"])
+            if b - a < 0.9:
+                continue
+            c = next(c for c in plan["clips"] if c["id"] == x["id"])
+            if x["id"] not in own:
+                own[x["id"]] = sum(e - s for s, e in pipeline.freezes(clip_file(out, c))) if os.path.isfile(clip_file(out, c)) else 0.0
+            found.append(problem("frozen", x["id"], a, "the picture stands still for %.1f s" % (b - a), "clip" if own[x["id"]] >= 0.9 else "join", b))
+
+    for start, end in stretches(empty, BLANK_S):
+        if start >= seconds - WAKE_UP_S - 0.5 and end - start <= WAKE_UP_S:
+            continue  # the dreamer wakes up in a white light
+        found.append(problem("empty", clip_at(times, start), start, "nothing but one colour for %.1f s" % (end - start), "clip", end))
+
+    for start, end in speckles(film):
+        found.append(problem("speckles", clip_at(times, end), start, "random speckles, like a broken video file", "join", end))
+
+    # Every storyboard picture is the first picture of its clip, so it must be in the film, at the right moment.
+    for c, x in zip(plan["clips"], times):
+        pic = small_picture(os.path.join(out, "stills", "%s.jpg" % c.get("first_still")))
+        if pic is None:
+            continue
+        first = int(x["start"] * FPS)
+        if max([likeness(f, pic) for f in frames[first:int((x["full"] + 0.6) * FPS) + 1]] or [0.0]) >= SAME_PICTURE:
+            continue
+        mine = small_frames(clip_file(out, c), 0.6) if os.path.isfile(clip_file(out, c)) else []
+        in_clip = max([likeness(f, pic) for f in mine] or [0.0]) >= SAME_PICTURE
+        found.append(problem("missing_picture", x["id"], x["full"], "%s never appears" % c["first_still"], "join" if in_clip else "clip"))
+
+    # Cuts: the ones between clips are ours. Inside a clip, only a written cut may come, and it must come.
+    cuts = jumps(frames)
+    borders = [x["start"] for x in times[1:]] + [x["full"] for x in times[1:]]
+    inside = [t for t in cuts if all(abs(t - b) > 0.2 for b in borders)]
+    frozen = {p["clip"] for p in found if p["kind"] == "frozen"}
+    for c in plan["clips"]:
+        x = by_id[c["id"]]
+        mine = [t for t in inside if x["full"] < t < x["end"]]
+        text = c.get("prompt") or ""
+        for _, at in pipeline.mid_clip_cuts(text):
+            if at is None or at < 0.5:  # "0-3 s: hard cut into the room" is the start of the clip itself
+                continue
+            near = [t for t in mine if abs(t - x["start"] - at) <= CUT_NEAR_S]
+            if near:
+                mine.remove(min(near, key=lambda t: abs(t - x["start"] - at)))
+            elif c["id"] not in frozen:  # a frozen clip is already on the list
+                found.append(problem("missing_cut", x["id"], x["start"] + at, "the scene change written for this second does not come, so the moment after it is missing", "clip"))
+        # Other words can ask for a new view too ("3-5 s: the world below is now a small town"), so a jump is only wrong when
+        # it comes in the middle of a written step.
+        steps = [float(n) for m in pipeline._CUT_RANGE.finditer(text) for n in m.groups()]
+        if mine and not re.search(r"\b(?:dissolv|morph|transform|flash|blink|snap|jolt)", text, re.I):
+            for t in mine:
+                if any(abs(t - x["start"] - s) <= 0.4 for s in steps):
+                    continue
+                found.append(problem("jump", x["id"], t, "the picture jumps to another view, and nobody asked for that", "clip"))
+
+    if not info["sound"]:
+        found.append(problem("silent", None, 0, "the film has no sound", "join"))
+    elif (loudest(film) or -100.0) < -60.0:
+        found.append(problem("silent", None, 0, "the film's sound is silent", "clip"))
+    return {"seconds": round(seconds, 2), "timeline": times, "cuts": cuts, "problems": sorted(found, key=lambda p: (p["at"], p["kind"]))}
+
+
+def speckles(film):
+    """[(start, end)]: a blend made of random dots has far more fine detail than the pictures before and after it."""
+    rows = _raw(film, "fps=%d,scale=854:480,scale=854:20:flags=neighbor,format=gray" % FPS, 854 * 20)
+    fine = [sum(map(abs, map(operator.sub, f, f[1:]))) / float(len(f)) for f in rows]
+    bad = []
+    for i, x in enumerate(fine):
+        around = fine[max(0, i - 14):max(1, i - 7)] + fine[i + 8:i + 15]
+        bad.append(x >= SPECKLES * max([1.0] + around))
+    return stretches(bad, 0.12)
+
+
+# ---------- part 2: a look at the film (paid) ----------
+# One big question ("here is the storyboard, is the film right?") does not work: tested on 23 December 2026, Gemini gave
+# 5 out of 5 to another house and to two wrong pictures, because it repeated the storyboard. So the questions are small,
+# and whoever looks at a picture never gets the story:
+#   compare  two pictures: is this the same room, house or object?
+#   witness  one view of the film: what do you see? And one for the sound: what do you hear?
+#   judge    reads only the witness's words, never sees the film, and must quote them for every moment of the dream.
+COMPARE = """You compare two pictures. You know nothing about where they come from. The thing to compare: %s.
+1. In "first", describe that thing in image 1, part by part (%s).
+2. In "second", describe it in image 2 in the same way, looking again, not copying "first".
+3. In "differences", list what is different and can't come from another viewing side, distance, light, people or litter.
+4. "same": "yes" if it can be the very same one, "no" if it must be another one, "unclear" if too little of it is visible in one of the images.
+Reply with one JSON object only: {"first":"","second":"","differences":[],"same":"yes"}"""
+
+WITNESS = """These images are from one short view of a silent film, in the right order. You know nothing about its story, so write only what you see, and do not guess why.
+- "place": indoors or outdoors, what kind of place, and its fixed parts (floor or ground, walls, windows and doors, stairs, big furniture).
+- "people": how many you can count, about how old, what they wear, and what each of them does. "nobody" if there is nobody.
+- "things": the important objects, their colour, and where they stand. Is the place tidy or full of litter?
+- "light": the light and the colours.
+- "change": what is different between the first and the last image.
+- "odd": only what no real camera could see, for example a third arm, a face that melts, or an object without a part that it needs. Empty if there is nothing like that.
+Reply with one JSON object only: {"place":"","people":"","things":"","light":"","change":"","odd":""}"""
+
+LISTEN = """Write what you hear in this sound of a short film, in the order it comes, with the second. Write spoken words in their own language, and add an English translation. Do not guess what the film is about.
+Reply with one JSON object only: {"heard":""}"""
+
+JUDGE = """You check a short film without seeing it. A witness who does not know the story wrote down what is in each view, and what can be heard. You also get the plan of the film. Only the words of the witness are proof. The plan is not proof.
+
+1. For each numbered moment of the dream, look for it in the witness's words:
+- "yes": the witness describes it clearly.
+- "weak": the witness describes only a part or a small version of it (three birds for "a thousand birds fill the sky"). When somebody does something in the moment (breaks in, runs away, throws a thing), the witness must see somebody do it; the place alone is "weak".
+- "no": nothing in the witness's words shows it.
+- "inside": it is only a thought, a feeling or a fact that no picture or sound can show.
+In "quote", copy the exact words of the witness that show it, at most 12 words, letter by letter. Leave it empty for "no" and "inside". In "why", say in one short sentence what is there and what is missing.
+2. In "against", list where the witness's words say the opposite of the plan for that view: people in an empty house, litter in a clean room, warm golden light where cold light was planned, another kind of place. Copy the exact words of the witness in "quote". Small matters, other words for the same thing and things that the witness does not mention are not against the plan.
+Reply with one JSON object only, with one entry for every moment:
+{"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}]}"""
+
+LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing"}
+_PERSON = re.compile(r"\b(?:man|woman|boy|girl|person|people|child|teenager|adult|male|female|years? old|(?:early|mid|late)[- ](?:teens|\w+ties)|hair|beard|face|clothes)\b", re.I)
+
+
+class Asker:
+    """Sends the small questions, several at the same time, and stops before the cap. Every answer is JSON or None."""
+
+    def __init__(self, ledger, step="film check", log=print):
+        self.ledger, self.step, self.log = ledger, step, log
+        self.key = pipeline.read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
+        self.lock, self.reserved, self.refused, self.cny = threading.Lock(), 0.0, None, 0.0
+        self.used = {"promptTokenCount": 0, "candidatesTokenCount": 0, "questions": 0}
+
+    @staticmethod
+    def cost(read, written):
+        usd_in, usd_out = LOOK_USD.get(LOOK_MODEL, (1.50, 7.50))
+        return (read * usd_in + written * usd_out) / 1e6 * pipeline.FX_CNY_PER_USD
+
+    @classmethod
+    def highest_price(cls, text, files, most):
+        """The most this question can cost in CNY. A token is at least one byte of text; sound has 32 tokens a second."""
+        read = len(text.encode("utf-8")) + sum(len(label.encode("utf-8")) + (os.path.getsize(p) // 1000 + 100 if p.endswith(".wav") else IMAGE_TOKENS) for label, p in files)
+        return cls.cost(read, most)
+
+    def ask(self, text, files=(), most=ASK_TOKENS):
+        """files: [(label, path)] of jpg or wav. Not asked when its highest price does not fit below the cap. Google does not
+        bill an HTTP error; when the cost is not known (cut connection, no token count), the highest price is booked."""
+        parts = [{"text": text}]
+        for label, path in files:
+            mime = "audio/wav" if path.endswith(".wav") else "image/jpeg"
+            parts += [{"text": label}, {"inlineData": {"mimeType": mime, "data": base64.b64encode(pipeline.read_bytes(path)).decode()}}]
+        body = {"contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {"temperature": 0.1, "maxOutputTokens": most, "responseMimeType": "application/json"}}
+        price = self.highest_price(text, files, most)
+        for attempt in (1, 2):
+            with self.lock:
+                if self.ledger.counted + self.cny + self.reserved + price > self.ledger.cap - 0.005:  # the bill is rounded
+                    self.refused = self.refused or "no budget left below the cap of %.2f CNY" % self.ledger.cap
+                    return None
+                self.reserved += price
+            cost, used, got = price, {}, None
+            try:
+                code, out = pipeline.curl("POST", pipeline.gemini_vision_url(LOOK_MODEL), {"x-goog-api-key": self.key, "Content-Type": "application/json"}, body, timeout=120)
+                if code >= 400:
+                    cost = 0.0
+                if code != 200:
+                    self.refused = self.refused or "HTTP %s %s" % (code, out[:160])
+                else:
+                    resp = json.loads(out)
+                    used = resp.get("usageMetadata") or {}
+                    if "promptTokenCount" in used and "candidatesTokenCount" in used:
+                        cost = self.cost(used["promptTokenCount"], used["candidatesTokenCount"] + used.get("thoughtsTokenCount", 0))
+                    got = pipeline.parse_json("\n".join(str(p.get("text") or "") for p in resp["candidates"][0]["content"]["parts"] if isinstance(p, dict)))
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError, pipeline.PipelineError) as e:
+                self.log("%s: one unusable answer (%s)" % (self.step, str(e)[:100]))
+            finally:
+                with self.lock:
+                    self.reserved -= price
+                    self.cny += cost
+                    self.used["questions"] += 1 if cost else 0
+                    self.used["promptTokenCount"] += used.get("promptTokenCount", 0)
+                    self.used["candidatesTokenCount"] += used.get("candidatesTokenCount", 0) + used.get("thoughtsTokenCount", 0)
+            if attempt == 1 and (code == 429 or code >= 500):
+                time.sleep(RETRY_S)
+                continue
+            return got if isinstance(got, dict) else None
+
+    def ask_all(self, jobs):
+        """jobs: [(text, files)]. Returns the answers in the same order."""
+        with ThreadPoolExecutor(4) as pool:
+            return list(pool.map(lambda j: self.ask(*j), jobs))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        """Write the cost of all questions on the film's bill as one line, also when something went wrong."""
+        if self.cny:
+            self.ledger.add(self.step, max(0.01, self.cny), {"usage": dict(self.used), "model": LOOK_MODEL})
+
+
+def is_person(fixed):
+    return bool(_PERSON.search(fixed.get("look") or ""))
+
+
+def thing_words(name):
+    return '"%s". If there are several of them, take the one that is most like the one in the other image' % name
+
+
+def compare_text(name=None):
+    """The question about one thing, or about the place when there is no name."""
+    if not name:
+        return COMPARE % ("the room or the place itself, not the people or the loose things in it",
+                          "a room: floor, walls, ceiling, windows and doors, stairs, big furniture; outdoors: ground, buildings, plants, water")
+    # Without the last sentence, the same chair in another room was "another chair, because the floor is different".
+    return COMPARE % ('%s, and nothing else. Films carry things from place to place, so another room, floor, light, hour or person around it, or hands on it, is normal and never a difference' % thing_words(name),
+                      "a house: number of floors, walls, roof, windows, porch or balcony, size; an object: its shape, each part, material, colour. Do not describe what is around it")
+
+
+def compare_pairs(asker, pairs):
+    """pairs: [(first image, second image, thing or None)]. Returns the answers. "no" counts only when it stays "no" with the
+    images the other way round; otherwise it becomes "unclear", because a false alarm costs a new picture."""
+    ask = lambda some: asker.ask_all([(compare_text(name), [("Image 1:", a), ("Image 2:", b)]) for a, b, name in some])
+    answers = ask(pairs)
+    doubt = [i for i, x in enumerate(answers) if x and x.get("same") == "no"]
+    for i, again in zip(doubt, ask([(pairs[i][1], pairs[i][0], pairs[i][2]) for i in doubt])):
+        if not again or again.get("same") != "no":
+            answers[i] = dict(answers[i], same="unclear")
+    return answers
+
+
+# ---------- the storyboard pictures, before the video is paid (Gate 2 uses this) ----------
+def picture_pairs(plan):
+    """[(earlier still, later still, thing or None for the place)]: what must look the same in two pictures. People are
+    left out: someone who does not know the story can't tell who is who."""
+    things = {f["name"] for f in plan.get("fixed") or [] if not is_person(f)}
+    out = []
+    for s in plan["stills"]:
+        if s.get("same_place_as"):
+            out.append((s["same_place_as"], s["id"], None))
+        for other, names in pipeline.seen_before(plan, s):
+            if other != s.get("same_place_as"):  # in the same place, the things in it are compared with the room
+                out += [(other, s["id"], n) for n in names if n in things]
+    return out
+
+
+def compare_stills(plan, out, ledger, room_for=0.0, log=print):
+    """Compare the pictures two by two, about 0.01 CNY each. Returns {still: [{"other", "thing", "what"}]} of the wrong ones."""
+    pairs = picture_pairs(plan)
+    if not pairs or ledger.counted + room_for + ASK_CNY * len(pairs) > ledger.cap + 1e-9:
+        return {}
+    with Asker(ledger, "still critic pairs", log) as asker, tempfile.TemporaryDirectory() as td:
+        small = {}
+        for sid in {x for p in pairs for x in p[:2]}:
+            src = os.path.join(out, "stills", sid + ".jpg")
+            small[sid] = os.path.join(td, sid + ".jpg")
+            if not pipeline.to_jpeg(src, small[sid], 1024):
+                small[sid] = src
+        answers = compare_pairs(asker, [(small[a], small[b], n) for a, b, n in pairs])
+    wrong = {}
+    for (a, b, n), got in zip(pairs, answers):
+        if got and got.get("same") == "no":
+            wrong.setdefault(b, []).append({"other": a, "thing": n, "what": differences(got), "first": str(got.get("first") or "").strip()})
+    log("stills critic: %d pair(s) compared, %s" % (sum(1 for x in answers if x), "all the same" if not wrong else "different: " + ", ".join(
+        "%s in %s and %s" % (w["thing"] or "the place", w["other"], b) for b, ws in sorted(wrong.items()) for w in ws)))
+    return wrong
+
+
+def differences(got):
+    d = got.get("differences")
+    return "; ".join(str(x).strip().rstrip(".") for x in d[:3]) if isinstance(d, list) and d else "it is another one"
+
+
+def add_pairs(review, wrong):
+    """Put the wrong pairs into Gate 2's review, so that the picture is repaired or drawn again."""
+    for x in review.get("stills") or []:
+        for w in wrong.get(x["id"], []):
+            name = w["thing"] or "the place"
+            x["pass"] = review["pass"] = False
+            x["score"] = min(x["score"], 3)
+            x["issues"] = x["issues"] + ["%s is not the same as in %s: %s" % (name, w["other"], w["what"])]
+            fix = "%s must be the very same one as in the earlier picture: %s" % (name[0].upper() + name[1:], w["first"])
+            x["prompt_fix"] = (x["prompt_fix"] + " " + fix).strip()
+            if w["thing"]:
+                x["changed"] = sorted(set(x["changed"]) | {w["thing"]})
+                x["repair"] = "edit" if x["repair"] == "edit" or len(x["issues"]) == 1 else "redraw"
+            else:
+                x["same_place"], x["repair"] = False, "redraw"
+    return review
+
+
+# ---------- the finished film ----------
+def views(times, cuts, seconds):
+    """[(clip id, start, end, after a cut)]: the film cut into its views. A view ends at a cut or where the next clip starts to show."""
+    out = []
+    for x, after in zip(times, times[1:] + [None]):
+        end = min(x["end"], after["start"] if after else seconds, seconds)
+        marks = [x["full"]] + [t for t in cuts if x["full"] + 0.3 < t < end - 0.3] + [end]
+        out += [(x["id"], a, b, k > 0) for k, (a, b) in enumerate(zip(marks, marks[1:])) if b - a > 0.2]
+    return out
+
+
+def view_times(a, b):
+    """The seconds to look at in one view: its start, its end, and one in the middle of a longer one."""
+    a, b = a + 0.08, b - 0.15
+    if b - a < 0.4:
+        return [round((a + b) / 2, 2)]
+    return [round(a, 2), round(b, 2)] if b - a < 1.6 else [round(a, 2), round((a + b) / 2, 2), round(b, 2)]
+
+
+def moments(plan):
+    return [{"n": i + 1, "moment": str(x.get("item") or ""), "still": x.get("still")} for i, x in enumerate(plan.get("coverage") or []) if x.get("item")]
+
+
+def grab(film, times, folder, width=1024):
+    """Save the frames at these seconds. Returns {second: file}."""
+    out = {}
+    for k, t in enumerate(times):
+        f = os.path.join(folder, "f%02d.jpg" % k)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "%.3f" % t, "-i", film, "-frames:v", "1", "-vf", "scale=%d:-2" % width, "-q:v", "3", f], capture_output=True)
+        if os.path.isfile(f):
+            out[t] = f
+    return out
+
+
+def contact_sheet(folder, count, dest, columns=5):
+    """All the frames on one picture, for a person."""
+    rows = (count + columns - 1) // columns
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", os.path.join(folder, "f%02d.jpg"), "-frames:v", "1",
+                    "-vf", "scale=480:-2,tile=%dx%d:margin=6:padding=6" % (columns, rows), "-q:v", "4", dest], capture_output=True)
+
+
+_FADES = re.compile(r"\b(?:dissolv|fade|fading|morph|transform|wash(?:es)? out|wak(?:es|ing))", re.I)
+
+
+def film_pairs(plan, all_views):
+    """[(second in image 1, second in image 2, view number of image 2, thing or None for the place, clip of image 1)]"""
+    first = {}  # clip -> its first view
+    for v in all_views:
+        first.setdefault(v[0], v)
+    clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
+    still = {s["id"]: s for s in plan["stills"]}
+    prompt = {c["id"]: c.get("prompt") or "" for c in plan["clips"]}
+    things = [f["name"] for f in plan.get("fixed") or [] if not is_person(f)]
+    start = lambda v: view_times(v[1], v[2])[0]
+    end = lambda v: view_times(v[1], v[2])[-1]
+    out = []
+    for n, v in enumerate(all_views, 1):
+        cid, a, b, after_cut = v
+        if b - a >= 1.5:  # does the place stay the same place while the camera moves? (A written fade may end somewhere else.)
+            mid = view_times(a, b)[1] if _FADES.search(prompt[cid]) else end(v)
+            out.append((start(v), mid, n, None, cid))
+        if after_cut:  # the video model invented this view: compare the things that a picture has shown before
+            words = "".join(pipeline.CUT.split(prompt[cid], maxsplit=1)[1:])
+            for name in things:
+                known = next((clip_of[s["id"]] for s in plan["stills"] if name in (s.get("shows") or []) and s["id"] in clip_of), None)
+                if known in first and known != cid and pipeline._names(words, name):
+                    out.append((start(first[known]), start(v), n, name, known))
+        else:
+            s = still.get(next((c["first_still"] for c in plan["clips"] if c["id"] == cid), None)) or {}
+            other = clip_of.get(s.get("same_place_as"))
+            if other in first:
+                out.append((start(first[other]), start(v), n, None, other))
+    return out
+
+
+def judge_text(dream, plan, all_views, seen, heard):
+    """What the judge gets: the dream's moments, the plan for each view, and the witness's words."""
+    still, clip = {s["id"]: s for s in plan["stills"]}, {c["id"]: c for c in plan["clips"]}
+    felt = {}
+    for f in plan.get("felt") or []:
+        if isinstance(f, dict) and f.get("still"):
+            felt.setdefault(f["still"], []).append(str(f.get("feeling") or f.get("answer") or ""))
+    lines = [JUDGE, "The dream:\n<<<\n%s\n>>>" % str(dream or "").strip(), "Moments of the dream:\n" + "\n".join("%d. %s" % (m["n"], m["moment"]) for m in moments(plan))]
+    for n, (cid, a, b, after_cut) in enumerate(all_views, 1):
+        c = clip[cid]
+        s = still.get(c.get("first_still")) or {}
+        text = c.get("prompt") or ""
+        halves = pipeline.CUT.split(text, maxsplit=1)
+        plan_words = halves[1] if after_cut and len(halves) > 1 else "%s. Light: %s. %s" % (s.get("place") or "", s.get("light") or "", halves[0])
+        if felt.get(c.get("first_still")) and not after_cut:
+            plan_words += " The dreamer felt: %s" % "; ".join(x for x in felt[c["first_still"]] if x)
+        lines.append("View %d (%.1f to %.1f s)\nPlan: %s\nWitness: %s" % (n, a, b, " ".join(plan_words.split()), seen.get(n) or "(no witness)"))
+    lines.append("What the witness heard in the whole film: %s" % (heard or "(nobody listened)"))
+    return "\n\n".join(lines)
+
+
+def look(dream, plan, film, measured, out, ledger, log=print):
+    """Ask Gemini to watch the film, in small questions. Returns our own shape or {"skipped": reason}. It never stops a film."""
+    try:
+        asker = Asker(ledger, "film check", log)
+    except pipeline.PipelineError as e:
+        return {"skipped": str(e)}
+    all_views = views(measured["timeline"], measured["cuts"], measured["seconds"])
+    pairs = film_pairs(plan, all_views)
+    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY > ledger.cap + 1e-9:
+        return {"skipped": "no budget left below the cap of %.2f CNY" % ledger.cap}
+    with asker, tempfile.TemporaryDirectory() as td:
+        wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])})
+        shot = grab(film, wanted, td)
+        if len(shot) < len(wanted):
+            return {"skipped": "the frames can't be read"}
+        contact_sheet(td, len(wanted), os.path.join(out, "film-check.jpg"))
+        jobs = [(WITNESS, [("Second %.1f of the film:" % t, shot[t]) for t in view_times(v[1], v[2])]) for v in all_views]
+        wav = os.path.join(td, "sound.wav")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", film, "-vn", "-ac", "1", "-ar", "16000", wav], capture_output=True)
+        if os.path.isfile(wav):
+            jobs.append((LISTEN, [("The sound:", wav)]))
+        answers = asker.ask_all(jobs)
+        compared = compare_pairs(asker, [(shot[a], shot[b], name) for a, b, _, name, _ in pairs])
+        told = answers[:len(all_views)]
+        heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
+        seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
+                for n, x in enumerate(told, 1) if x}
+        verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
+    if not verdict:
+        return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}
+    res = read_verdict(plan, all_views, seen, heard, verdict)
+    for (a, b, n, name, other), got in zip(pairs, compared):
+        if got and got.get("same") == "no":
+            cid = all_views[n - 1][0]
+            what = "%s is not the same as %s: %s" % (name or "the place", "at the start of this view" if other == cid and not name else "in " + other, differences(got))
+            res["problems"].append(dict(problem("changed" if name else "wrong_place", cid, b, what, "clip"),
+                                        prompt_fix="%s stays the very same one: %s" % ((name or "the place").capitalize(), str(got.get("first") or "").strip())))
+    res["problems"].sort(key=lambda p: p["at"])
+    res["compared"] = [{"view": n, "with": other, "thing": name, "same": got.get("same"), "differences": got.get("differences")} for (a, b, n, name, other), got in zip(pairs, compared) if got]
+    res["odd"] = {str(n): str(x["odd"]).strip() for n, x in enumerate(told, 1) if x and str(x.get("odd") or "").strip().lower().rstrip(".") not in ("", "none", "nothing", "empty", "no")}
+    return res
+
+
+def _number(x, default=None):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
+def _plain(text):
+    return re.sub(r"[\W_]+", " ", str(text or "").lower()).strip()
+
+
+def is_quote(quote, words):
+    """Are these really the witness's words? A judge shortens ("a man... shouts") and changes an ending ("pushing", "push")."""
+    everything, joined = _plain(words).split(), _plain(words).replace(" ", "")
+    begins = {w[:4] for w in everything}
+    parts = [p for p in (_plain(x) for x in re.split(r"\.\.+|\u2026", str(quote or ""))) if p]
+    near = lambda p: len(p.split()) > 2 and all(w[:4] in begins for w in p.split())
+    return bool(parts) and all(p.replace(" ", "") in joined or near(p) for p in parts)
+
+
+def read_verdict(plan, all_views, seen, heard, verdict):
+    """The judge's answer in our own shape. A moment only counts when its quote is really in the witness's words."""
+    everything = " ".join(seen.values()) + " " + heard
+    clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
+    first = {}
+    for v in all_views:
+        first.setdefault(v[0], v[1])
+    view = lambda x: all_views[int(_number(x, 0)) - 1] if 1 <= int(_number(x, 0)) <= len(all_views) else None
+    said = {int(_number(m.get("n"), 0)): m for m in verdict.get("moments") or [] if isinstance(m, dict)}
+    ms, found = [], []
+    for m in moments(plan):
+        a = said.get(m["n"]) or {}
+        there, quote = a.get("there"), str(a.get("quote") or "").strip()
+        if there not in ("yes", "weak", "no", "inside") or (there in ("yes", "weak") and not is_quote(quote, everything)):
+            there = "unknown"
+        v, cid = view(a.get("view")), clip_of.get(m["still"])
+        ms.append({"moment": m["moment"], "clip": v[0] if v and there != "no" else cid, "there": there, "at": round(v[1], 1) if v else None, "quote": quote,
+                   "why": str(a.get("why") or "").strip()})
+        if there == "no":
+            found.append(dict(problem("missing_moment", cid, first.get(cid, 0), m["moment"], "clip"), prompt_fix="This moment must be clearly visible: %s." % m["moment"].rstrip(".")))
+    for a in verdict.get("against") or []:
+        v = view(a.get("view")) if isinstance(a, dict) else None
+        if v and is_quote(a.get("quote"), seen.get(all_views.index(v) + 1)):
+            found.append(dict(problem("against", v[0], v[1], "planned: %s; seen: %s" % (str(a.get("planned") or "").strip(), str(a["quote"]).strip()), "clip"),
+                              prompt_fix="It must be like this: %s." % str(a.get("planned") or "").strip().rstrip(".")))
+    return {"problems": found, "moments": ms, "seen": {str(k): v for k, v in seen.items()}, "heard": heard}
+
+
+# ---------- both parts together ----------
+def looked_at(state):
+    """The result of an earlier look at a film made of the very same clips, so it is never paid twice."""
+    old = state.get("film_check") or {}
+    return old if (old.get("look") or {}).get("moments") is not None and old.get("tasks") == clip_tasks(state) else None
+
+
+def clip_tasks(state):
+    return {cid: t.get("task_id") for cid, t in (state.get("clip_tasks") or {}).items()}
+
+
+def check_film(film, plan, out, dream="", ledger=None, log=print):
+    """Watch the film, write film-check.json, and return the result. With a ledger, Gemini looks too (paid)."""
+    m = measure(film, plan, out)
+    if m is None:
+        log("film check: ffmpeg not found, skipped")
+        return {"pass": None, "problems": [], "skipped": "no ffmpeg"}
+    broken = [p for p in m["problems"] if p["kind"] in BROKEN]
+    res = dict(m, broken=bool(broken), film=os.path.basename(film))
+    for p in m["problems"]:
+        log("film check: %s at %.1f s: %s (%s)" % (p["clip"] or "film", p["at"], p["what"], repair_words(plan, p)))
+    if ledger is not None and not broken:  # a film that is broken is repaired first; a paid look now would be thrown away
+        seen = look(dream, plan, film, m, out, ledger, log)
+        res["look"] = seen
+        if seen.get("skipped"):
+            log("film check: nobody looked at the rooms and moments (%s)" % seen["skipped"])
+        else:
+            res["problems"] = m["problems"] + seen["problems"]
+            for p in seen["problems"]:
+                log("film check: %s at %.1f s: %s: %s (%s)" % (p["clip"] or "film", p["at"], LOOK_KINDS[p["kind"]], p["what"], repair_words(plan, p)))
+            for x in seen["moments"]:
+                if x["there"] in ("weak", "unknown"):
+                    log("film check: %s: %s: %s (%s)" % (x["clip"], "weak" if x["there"] == "weak" else "not sure", x["moment"], x["why"]))
+            for n, what in sorted(seen["odd"].items()):
+                log("film check: view %s, have a look: %s" % (n, what))
+            log("film check: %d of %d moments are clearly there, %d pair(s) of pictures compared" % (
+                sum(1 for x in seen["moments"] if x["there"] == "yes"), sum(1 for x in seen["moments"] if x["there"] != "inside"), len(seen["compared"])))
+    elif ledger is not None:
+        res["look"] = {"skipped": "the film is broken, repair it first"}
+    res["pass"] = not res["problems"]
+    if res["pass"]:
+        log("film check: nothing wrong found" + ("" if (res.get("look") or {}).get("moments") is not None else " (free part only)"))
+    with open(os.path.join(out, "film-check.json"), "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1, ensure_ascii=False)
+    return res
+
+
+def in_words(res, only_broken=False):
+    """The problems in one line, for a log or an error text."""
+    return "; ".join("%s at %.1f s: %s" % (p["clip"] or "film", p["at"], p["what"]) for p in res.get("problems") or [] if not only_broken or p["kind"] in BROKEN)
+
+
+def broken_clips(state):
+    """The clips that the last check found broken and that were not made again yet."""
+    before = {x["clip"] for x in state.get("clip_redone") or []}
+    problems = (state.get("film_check") or {}).get("problems") or []
+    return sorted({p["clip"] for p in problems if p["kind"] in BROKEN and p["fix"] == "clip" and p["clip"]} - before)
+
+
+def correction(state, cid):
+    """What the video model must get right this time, from the problems that the last check found in this clip."""
+    problems = [p for p in (state.get("film_check") or {}).get("problems") or [] if p["clip"] == cid]
+    words = ["The picture never stands still: the camera and the people keep moving the whole time."] if any(p["kind"] == "frozen" for p in problems) else []
+    return " ".join(words + [p["prompt_fix"] for p in problems if p.get("prompt_fix")])
+
+
+def repair_words(plan, p):
+    if p["fix"] == "join":
+        return "join again, free"
+    secs = next((c["duration"] for c in plan["clips"] if c["id"] == p["clip"]), None)
+    return "make %s again, %.2f CNY" % (p["clip"], secs * pipeline.VIDEO_CNY_PER_S) if secs else "look at it"
+
+
+def main(argv):
+    args = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--film", "--max-cny"))]
+    if not args:
+        sys.exit(__doc__)
+    out = args[0].rstrip("/")
+    with open(os.path.join(out, "state.json"), encoding="utf-8") as f:
+        state = json.load(f)
+    film = argv[argv.index("--film") + 1] if "--film" in argv else os.path.join(out, os.path.basename(out) + ".mp4")
+    ledger = None
+    if "--ai" in argv:
+        if "--yes" not in argv or "--max-cny" not in argv:
+            print("The look by %s is paid: about %.2f CNY. Add --yes --max-cny N." % (LOOK_MODEL, pipeline.FILM_CHECK_CNY))
+            return 0
+        ledger = pipeline.Ledger({}, float(argv[argv.index("--max-cny") + 1]))
+    res = check_film(film, state["plan"], out, state.get("dream") or "", ledger)
+    if ledger:
+        print("spent: %.2f CNY" % ledger.total)
+    return 0 if res["pass"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
