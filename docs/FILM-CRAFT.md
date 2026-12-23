@@ -1,7 +1,7 @@
 # Film craft rules for every dream
 
 General film-making knowledge that the film maker (`dreamclip/auto/`) uses for every dream, not only for one film. Each
-rule has a short name, the reason, and the place in the code where it works. F1 to F10 are the same numbers as in the
+rule has a short name, the reason, and the place in the code where it works. F1 to F11 are the same numbers as in the
 director's instructions (`DIRECTOR_SYSTEM` in `dreamclip/auto/pipeline.py`).
 
 **The order matters.** The film editor Walter Murch ranks what makes a good cut: first the feeling (51%), then the story
@@ -22,6 +22,32 @@ dream's own words win.
 | F8 | **Sound carries the mood.** Near silence for eerie moments | What we hear tells us how to feel about what we see | Each clip has its own `sound`, so party noise no longer plays in the empty house |
 | F9 | **Dreams stay a little wrong.** Keep the strange details, never explain them | It is what makes it a dream and not a story | The director may not explain or add strangeness, and both checkers are told that it is not a mistake |
 | F10 | **Rhythm.** Shorter shots while the tension grows, the longest one for the change | The viewer needs time to see what is different | Clips last 3 seconds or more. The free check sends the storyboard back when the "after" is not the longest clip |
+| F11 | **A feeling needs a cause in the picture.** Name the thing to see or hear that makes us feel it | "Eerie" is a word, not a picture. Mark Fisher says a place is eerie when something is there that should not be, or when nothing is there and something should be ([source](https://thequietus.com/?p=21524)) | The director turns each answer of the dreamer into `felt`: one still, something to see and something to hear. The code copies it into that still and its clip. See "Three questions before the film" |
+
+## Three questions before the film
+
+A dream text says what happened. It often leaves out how it felt, and a clean, bright room is only
+[eerie](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4487-eerie) to the person who knows why. So the film card asks:
+
+1. **What was the strongest moment, and what did you feel?**
+2. **What felt wrong or strange, even if it looked normal?**
+3. **One question from the dream's own words**, for example "Who was “the tall man” to you?" or "What was the place like?".
+   Plain rules in `js/questions.js` pick it, with no AI call.
+
+Every question can be skipped. What happens with an answer:
+
+| Step | What it does with the answer |
+|---|---|
+| Director (rule 9e) | Writes one `felt` entry for each answer: which still, the feeling, one thing to **see**, one thing to **hear** |
+| Free check (S9) | Sends the storyboard back when an answer has no entry, or an entry has nothing to see. It never stops the film for this alone |
+| Storyboard critic | Gives a 9th score, `dreamer_answers` |
+| Pictures and clips | The code adds the entry word for word (`felt_lines`), so it can't be [silently dropped](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#273-silently-dropped-rows) on the way |
+| Picture check | Looks for the thing to see. Defect 10 is "the feeling is missing" |
+| Film check | Tells the judge of the finished film what the dreamer felt in that view (`filmcheck.judge_text`) |
+
+The answers are private. They are kept in `film_picks.answers`, which only the dreamer can read. They go to the AI that makes
+the film, together with the dream. The part of the storyboard that other people can see holds only the dream's own words, and
+the title is written in a separate call that never sees the answers (`public_title`).
 
 ## Guide pictures: one job each
 
@@ -54,14 +80,21 @@ The place comes first. Then the code picks the picture that shows most of what i
 
 ## What checks each rule
 
-1. **Free check** (`audit_storyboard`, standards S1 to S8): is everything filled in, is the light not the same everywhere, are
+1. **Free check** (`audit_storyboard`, standards S1 to S9): is everything filled in, is the light not the same everywhere, are
    the cuts well timed?
-2. **Storyboard critic** (Qwen4-Max, 8 scores): does the turn really turn, does the light fit the feeling, is it the same place?
+2. **Storyboard critic** (Qwen4-Max, 8 scores, and a 9th when the dreamer answered questions): does the turn really turn, does the light fit the feeling, is it the same place?
 3. **Picture check** (Gemini): is it really the same room as in the earlier picture, is the light the one we asked for,
    and is nothing impossible or suddenly different? The code tells it which people, houses and objects to compare in which
    pictures. One wrong thing is repaired from the picture's own first draft. If that does not work, or if more is wrong, the
-   picture is drawn again from the start.
+   picture is drawn again from the start. After that, the pictures are compared two by two (the same room, the same house,
+   the same armchair) by a Gemini that does not know the story, about 0.01 CNY for each pair.
 4. **The dreamer**, who sees the 5 pictures before the video is made.
+5. **Film check** (`filmcheck.py`), when the film is finished:
+   - **Measured, free:** frozen parts, black or white parts, speckles in a scene change, a picture that never appears, a
+     written cut that does not come, a wrong length, no sound. A film with such a fault never goes online by itself.
+   - **Looked at, about 0.2 CNY:** one Gemini writes down what it sees in each view and what it hears, and does not know
+     the story. It also compares the places and things, two pictures at a time. A second question then compares these words
+     with the dream, and has to quote them for each moment. This part only gives hints, it never stops a film.
 
 What we know so far, from the first real try (22 December 2026):
 
@@ -74,5 +107,16 @@ What we know so far, from the first real try (22 December 2026):
 - **The video** (23 December 2026) follows the rules well. All five clips keep their first picture, the timed cuts inside two
   clips come at the right second, and the empty room gets the longest clip. What is still weak: a crowd stays small and calm,
   and "eerie" light in the clean room looks like a normal afternoon.
-- **Not proven yet:** whether the stricter picture check finds real faults. The two pictures above were repaired by hand, with
-  the old picture and a good picture as guides.
+- **The checks themselves** were tested on 23 December 2026 with our real films (0.91 CNY for all tests):
+
+  | The fault | One big question ("is this right?") | Now |
+  |---|---|---|
+  | The mansion became a cottage | not found, 5 out of 5 (twice) | found (3 of 3) |
+  | The last clip plays in another room | not found | found, with the right reason |
+  | An armchair without a back | not found, 5 out of 5 (twice) | **still not found** |
+  | 6 seconds of frozen picture, a missing picture, speckles | not asked | found, measured without AI |
+  | The good film | false alarms on cuts that were written | nothing to complain about |
+
+- **Not good enough yet:** the film check is too kind about how *strong* a moment is. A huge crowd that
+  is only 15 people was "weak" in one test and "yes" in the next, and an action was "yes" when only its place was visible.
+  So a person should still look at the crowd, the action and the mood.

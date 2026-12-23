@@ -66,7 +66,9 @@ count) and 10 ms of CPU per request; `setup_cloudflare.py --check` shows the CPU
    [`supabase/migrations/20261215140000_film_picks.sql`](../supabase/migrations/20261215140000_film_picks.sql)
    (the film card remembers each dreamer's choices), and then with
    [`supabase/migrations/20261215160000_dream_packs.sql`](../supabase/migrations/20261215160000_dream_packs.sql)
-   (dream packs bought with Stripe). Any other new file in that folder runs the same way, in name order.
+   (dream packs bought with Stripe). Any other new file in that folder runs the same way, in name order; the newest is
+   [`supabase/migrations/20261223090000_film_answers.sql`](../supabase/migrations/20261223090000_film_answers.sql)
+   (the 3 questions before a film).
 4. Open **Settings > API Keys** and keep this tab open. You need the **publishable key** (starts with `sb_publishable_`)
    and a **secret key** (starts with `sb_secret_`). If you only see `anon` and `service_role`, use those instead.
    The **Project URL** (`https://xxxx.supabase.co`) is in the **Connect** dialog at the top of the project page.
@@ -141,6 +143,7 @@ Before inviting friends: add your own email service (for example Resend's free p
 | `credit_ledger` | dream credits: +1 free at sign-up, +5 or +8 per pack, -1 per dream video, - unspent dreams on a refund | the owner |
 | `orders` | dream packs bought with Stripe (5 for $6.99, 8 for $9.99): pending, paid, failed or refunded | the owner |
 | `dream_films` | one film per dream: in line, being made (which step), done (paths in the private `films` bucket), failed | whoever can see the dream |
+| `film_picks` | the last film choices of each dreamer for each dream, and their answers to the 3 questions before a film | the owner |
 | `film_settings` | one row: films open or closed, daily limits, when the worker last checked in | everyone (only the owner changes it) |
 | `film_jobs`, `cost_ledger` | the worker's lock and last error; every AI cost in CNY | the server only |
 

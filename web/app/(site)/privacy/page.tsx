@@ -39,7 +39,7 @@ export default function PrivacyPage() {
           <li><b>Stripe</b> takes payments and gets your email when you buy.</li>
           <li><b>Google</b> or <b>Apple</b> tells us your email if you use their sign-in button.</li>
         </ul>
-        <p><b>Only when you ask for a film</b>, we send that dream&apos;s words, its city, your film choices and your answers to <b>Alibaba Cloud</b> (Beijing, China), which writes the storyboard and makes the video, and the dream&apos;s words and picture descriptions to <b>Google</b> (Gemini), which draws and checks the pictures. Those descriptions can use what you answered. We don&apos;t send your email or your dream name. If you never make a film, neither of them gets your dream.</p>
+        <p><b>Only when you ask for a film</b>, we send that dream&apos;s words, its city, your film choices and your answers to <b>Alibaba Cloud</b> (Beijing, China), which writes the storyboard and makes the video, and the dream&apos;s words, the picture descriptions and the finished film to <b>Google</b> (Gemini), which draws the pictures and checks the result. The descriptions can use what you answered. We don&apos;t send your email or your dream name. If you never make a film, neither of them gets your dream.</p>
         <p>We don&apos;t sell your data, and we don&apos;t show ads.</p>
 
         <h2>In your browser</h2>

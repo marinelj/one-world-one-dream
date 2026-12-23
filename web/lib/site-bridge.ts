@@ -75,9 +75,13 @@ type GameState = {
   filmSettings: FilmSettings | null;
   /** Your film card choices per dream (film_picks), newest first: what the card starts from next time. */
   filmPicks: FilmPicks[];
+  /** True when the database can keep the answers to the questions before a film: only then does the card ask them. */
+  filmAnswersReady: boolean;
 };
 
-export type FilmPicks = { dreamId: string; picks: Record<string, string>; at: string };
+export type FilmPicks = { dreamId: string; picks: Record<string, string>; answers?: FilmAnswer[]; at: string };
+/** One answer about a dream: the question's id in data/film-options.json, the question as it was asked, the answer. */
+export type FilmAnswer = { id: string; q: string; a: string };
 
 type StoreApi = Record<string, unknown>;
 type AttachArgs = { state: GameState; emit: () => void; onStatus?: (status: string, code?: string) => void; api: StoreApi };
@@ -98,6 +102,10 @@ const FILM_OPTION = /^[a-z0-9_]{1,40}$/;
 const FILM_CHOICE_KEYS = ['place', 'tone', 'voice', 'age', 'gender', 'job'];
 /** Keys a dreamer's saved film card choices may have (film_picks, supabase/migrations/20261215140000_film_picks.sql). */
 const FILM_PICK_KEYS = ['style', 'people', ...FILM_CHOICE_KEYS];
+/** The same limits as save_film_answers (supabase/migrations/20261223090000_film_answers.sql). */
+const MAX_ANSWERS = 3;
+const MAX_ANSWER_CHARS = 240;
+const MAX_QUESTION_CHARS = 200;
 const FILM_BUCKET = 'films';
 
 /** An error the game can show as it is (the game reads `userMessage`). */
@@ -123,7 +131,8 @@ const FILM_ERRORS: Record<string, string> = {
   film_review_missing: 'Two-step film confirmation is not ready on the server yet. Please try again in a minute.',
   not_your_dream: 'Only the dreamer can make a film of this dream.',
   bad_film_option: 'Please pick each film choice from its list.',
-  film_options_missing: 'Film styles are not ready on the server yet. Please try again later.'
+  film_options_missing: 'Film styles are not ready on the server yet. Please try again later.',
+  bad_film_answers: 'One of your answers could not be saved. Please make it a little shorter.'
 };
 
 function explain(e: PostgrestError | null): never | void {
@@ -208,6 +217,8 @@ export function makeSiteBridge(sb: SupabaseClient) {
   /** Choices waiting to be saved, per dream (several quick changes become one call). */
   const picksQueue = new Map<string, Record<string, string>>();
   let picksTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The last save of a dreamer's answers. Each save waits for the one before it, so an older text never wins. */
+  let answersSaving: Promise<void> = Promise.resolve();
 
   function loginUrl(next = '/') {
     return '/login?next=' + encodeURIComponent(next);
@@ -307,15 +318,21 @@ export function makeSiteBridge(sb: SupabaseClient) {
   /** Your saved film card choices. Quiet: on any problem the card simply starts from the dream. */
   async function loadFilmPicks() {
     if (!state || !state.account || !picksReady) return;
-    const { data, error } = await sb.from('film_picks').select('dream_id,picks,updated_at').order('updated_at', { ascending: false }).limit(500);
+    const ask = (cols: string) => sb.from('film_picks').select(cols).order('updated_at', { ascending: false }).limit(500);
+    let { data, error } = await ask('dream_id,picks,answers,updated_at');
+    state.filmAnswersReady = !error;
+    // 42703: no answers column yet (its migration has not run). The choices still work, and no questions are asked.
+    if (error && error.code === '42703') ({ data, error } = await ask('dream_id,picks,updated_at'));
     if (error) {
       if (error.code === 'PGRST205' || error.code === '42P01') picksReady = false; // table not there yet
       console.warn('OneDream: no saved film choices', error.message);
       return;
     }
-    state.filmPicks = ((data || []) as { dream_id: string; picks: Record<string, string>; updated_at: string }[]).map(r => ({
+    type PicksRow = { dream_id: string; picks: Record<string, string>; answers?: FilmAnswer[]; updated_at: string };
+    state.filmPicks = ((data || []) as unknown as PicksRow[]).map(r => ({
       dreamId: r.dream_id,
       picks: r.picks || {},
+      answers: r.answers || [],
       at: r.updated_at
     }));
   }
@@ -341,12 +358,33 @@ export function makeSiteBridge(sb: SupabaseClient) {
     for (const [k, v] of Object.entries(picks || {})) if (FILM_PICK_KEYS.includes(k) && FILM_OPTION.test(String(v))) clean[k] = String(v);
     if (!Object.keys(clean).length) return;
     const old = state.filmPicks.find(p => p.dreamId === dreamId);
-    const row = { dreamId, picks: Object.assign({}, old && old.picks, clean), at: new Date().toISOString() };
+    const row = { ...old, dreamId, picks: Object.assign({}, old && old.picks, clean), at: new Date().toISOString() };
     state.filmPicks = [row].concat(state.filmPicks.filter(p => p.dreamId !== dreamId));
     if (!picksReady) return;
     picksQueue.set(dreamId, Object.assign({}, picksQueue.get(dreamId), clean));
     clearTimeout(picksTimer);
     if (!now) picksTimer = setTimeout(() => savePicksNow().catch(() => {}), 500);
+  }
+
+  /** Keep the dreamer's answers for one of their dreams (all of them at once: a missing one is an emptied one). Unlike
+   *  the choices this is not quiet: people write these by hand, so the card says when they are saved and when not. */
+  function saveFilmAnswers(dreamId: string, answers: FilmAnswer[]): Promise<void> {
+    me();
+    const clean = (answers || [])
+      .map(x => ({ id: x.id, q: String(x.q).trim().slice(0, MAX_QUESTION_CHARS), a: String(x.a).trim().slice(0, MAX_ANSWER_CHARS).trim() }))
+      .filter(x => x.a)
+      .slice(0, MAX_ANSWERS);
+    const s = state!;
+    const old = s.filmPicks.find(p => p.dreamId === dreamId);
+    const row: FilmPicks = { picks: {}, ...old, dreamId, answers: clean, at: new Date().toISOString() };
+    s.filmPicks = [row].concat(s.filmPicks.filter(p => p.dreamId !== dreamId));
+    answersSaving = answersSaving
+      .catch(() => {})
+      .then(async () => {
+        const { error } = await sb.rpc('save_film_answers', { p_dream_id: dreamId, p_answers: clean });
+        explain(error);
+      });
+    return answersSaving;
   }
 
   async function refreshFilms(withAccount = false) {
@@ -382,6 +420,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
     s.films = [];
     s.filmSettings = null;
     s.filmPicks = [];
+    s.filmAnswersReady = false;
     s.account = await loadAccount();
     s.uid = s.account ? s.account.id : 'guest';
     s.nick = s.account ? s.account.name : 'Guest';
@@ -546,6 +585,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
         await refreshFilms(true);
       },
       saveFilmPicks,
+      saveFilmAnswers,
       /** Signed links (1 hour) to watch a finished film and see its poster. */
       async filmUrls(f: Film) {
         const out: { video: string | null; poster: string | null } = { video: null, poster: null };

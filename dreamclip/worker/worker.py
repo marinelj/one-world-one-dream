@@ -31,6 +31,7 @@ import datetime, json, os, re, shutil, signal, socket, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "auto"))
+import filmcheck  # noqa: E402
 import pipeline  # noqa: E402
 
 BUCKET = "films"
@@ -169,13 +170,17 @@ def ffmpeg(*args):
 
 
 def install_fakes():
-    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, **kw):
-        plan = pipeline.normalize(json.loads(json.dumps(FAKE_PLAN)))
-        plan["title"] = "Test film: " + " ".join(dream.split()[:4])[:60]
+    def title(dream, *a, **kw):
+        return "Test film: " + " ".join(dream.split()[:4])[:60]
+
+    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, answers=None, **kw):
+        plan = pipeline.normalize(dict(json.loads(json.dumps(FAKE_PLAN)), felt=[
+            {"answer": x["id"], "still": "still4", "feeling": "quiet dread", "see": "an empty forest", "hear": ""} for x in answers or []]))
+        plan["title"] = title(dream)
         plan["place"], plan["style"], plan["people"] = place, style, people
         # what the real director would be told (tests read it in director-message.txt)
         with open(os.path.join(out, "director-message.txt"), "w", encoding="utf-8") as f:
-            f.write(pipeline.director_message(dream, place, style, people, choices, note=note))
+            f.write(pipeline.director_message(dream, place, style, people, choices, note=note, answers=answers))
         if isinstance(reviews_out, list):
             reviews_out.append({"round": 1, "pass": True, "stage": "critic", "min_score": 5, "avg_score": 5.0, "issues": []})
         ledger.add("director", FAKE_CNY["director"], {"fake": True})
@@ -215,7 +220,7 @@ def install_fakes():
             ledger.add("clip " + c["id"], c["duration"] * FAKE_CNY["clip_per_s"], {"fake": True})
             save()
 
-    pipeline.run_director, pipeline.run_stills, pipeline.run_clips = director, stills, clips
+    pipeline.run_director, pipeline.public_title, pipeline.run_stills, pipeline.run_clips = director, title, stills, clips
 
 
 # ---------- the worker ----------
@@ -320,6 +325,19 @@ class Worker:
             sys.exit("Daily cap: %.2f CNY in the last 24 h + %.2f for a film > %.2f." % (spent, self.max_cny, self.daily_cap))
         self.make_film(self.take_own_film(dream_id, **options))
 
+    def dream_answers(self, dream_id):
+        """What the dreamer answered on the film card (film_picks.answers, only their own dream's). A film is made without
+        them when there are none, or when the database does not have the column yet."""
+        q = "select=answers&dream_id=eq." + urllib.parse.quote(str(dream_id), safe="")
+        code, rows = self.sb.req("GET", "/rest/v1/film_picks?" + q)
+        if code != 200:
+            missing = code == 400 and "42703" in json.dumps(rows)
+            if not missing:
+                raise RuntimeError("Supabase film_picks: HTTP %s %s" % (code, str(rows)[:300]))
+            log("the dreamer's answers are not in this database yet (20261223090000_film_answers.sql)")
+            rows = []
+        return pipeline.clean_answers(rows[0].get("answers")) if rows else []
+
     def set_film(self, fid, values):
         rows = self.sb.patch("dream_films", "id=eq." + fid, values)
         if not rows:
@@ -365,8 +383,8 @@ class Worker:
                     stale = os.path.join(out, "stills", "still%d%s" % (i, suffix))
                     if os.path.isfile(stale):
                         os.remove(stale)
-            for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews",
-                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices"):
+            for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews", "film_check", "clip_redone",
+                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices", "answers"):
                 st.pop(k, None)
             st["redraws"] = redraws
             with open(sp, "w", encoding="utf-8") as f:
@@ -403,6 +421,19 @@ class Worker:
             except Exception as e:  # noqa: BLE001
                 log("  still%d upload skipped: %s" % (i, e))
 
+    def watch_film(self, fid, out, dream, job_cap, place, style, people, choices):
+        """Watch the finished film (free, plus a look by Gemini for about 0.2 CNY). A broken film never goes online: it
+        fails here, and the next try makes the broken clip again. Smaller problems are only written in the log."""
+        try:
+            state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m), steps=("check",), place=place,
+                                 style=style, people=people, choices=choices)
+        finally:
+            self.record_costs(fid, out)
+        res = state.get("film_check") or {}
+        if res.get("broken"):
+            raise pipeline.PipelineError("the finished film is broken: %s" % filmcheck.in_words(res, only_broken=True))
+        return state
+
     def make_film(self, job):
         fid, dream = job["film_id"], job["dream_text"]
         place = ", ".join(x for x in (job.get("city"), job.get("country")) if x)
@@ -420,6 +451,9 @@ class Worker:
             self._prepare_phase_disk(fid, dream, place, style, people, choices, phase, redraws, job.get("plan"))
             with open(os.path.join(out, DB_MARK), "w", encoding="utf-8") as f:
                 f.write(self.sb.url + "\n")
+            answers = self.dream_answers(job["dream_id"]) if phase != "clips" else []  # read just before the storyboard needs them
+            if answers:
+                log("  the dreamer answered: %s" % ", ".join(x["id"] for x in answers))  # never the words: they are private
             run_steps = ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
             for step in run_steps:
                 self.set_film(fid, {"step": step})
@@ -427,11 +461,13 @@ class Worker:
                 try:
                     state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
-                                         style=style, people=people, choices=choices, note=note)
+                                         style=style, people=people, choices=choices, note=note, answers=answers)
                 finally:
                     self.record_costs(fid, out)
                 if step == "stills":
                     self._upload_stills(fid, out)
+                if step == "join" and not self.fake:
+                    state = self.watch_film(fid, out, dream, job_cap, place, style, people, choices)
 
             sp = os.path.join(out, "state.json")
             if os.path.isfile(sp):
@@ -473,7 +509,8 @@ class Worker:
                                 "seconds": plan.get("seconds"), "video_path": fid + "/film.mp4",
                                 "poster_path": fid + "/poster.jpg" if poster else None, "finished_at": now_iso()})
             self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": None})
-            log("film %s: done (%s s, %.2f CNY)" % (fid, plan.get("seconds") or 20, state.get("total_cny") or 0))
+            log("film %s: done (%s s, %.2f CNY)%s" % (fid, plan.get("seconds") or 20, state.get("total_cny") or 0,
+                                                     " LOOK AT IT: " + filmcheck.in_words(state["film_check"]) if (state.get("film_check") or {}).get("problems") else ""))
         except Gone:
             log("film %s: its dream was deleted, stopped" % fid)
         except pipeline.AccountError as e:

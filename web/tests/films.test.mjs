@@ -185,6 +185,11 @@ test('Gate 3 two-step workflow: Phase 1 stops at 5 stills for review, supports u
   const otherConfirm = await users.b.client.rpc('confirm_dream_film', { p_dream_id: users.a.dream });
   assert.equal(otherConfirm.error?.hint, 'not_your_dream');
 
+  // The dreamer answers the questions after seeing the stills: the redraw uses them, and nobody else ever sees them.
+  const answers = [{ id: 'feel', q: 'What was the strongest moment, and what did you feel?', a: 'The forest was empty. I felt abandoned.' },
+    { id: 'person', q: 'Was somebody important in the dream? Who were they to you?', a: 'Mi primo Ernesto, que ya no me habla.' }];
+  assert.equal((await users.a.client.rpc('save_film_answers', { p_dream_id: users.a.dream, p_answers: answers })).error, null);
+
   // Redraw 1 (free, with dreamer note + updated style) -> re-queues Phase 1 -> pauses in 'review' with redraws_left=1
   const rd1 = await users.a.client.rpc('redraw_dream_film', {
     p_dream_id: users.a.dream,
@@ -203,6 +208,17 @@ test('Gate 3 two-step workflow: Phase 1 stops at 5 stills for review, supports u
   const told2 = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
   assert.match(told2, /Film style: Hand-drawn 2D watercolour anime look:/);
   assert.match(told2, /Dreamer's revision note \(must honour while staying true to the dream\):\nKeep the pine trees dense and clear in Act 1\./);
+
+  assert.match(told2, /\nThe dreamer's answers \(rule 9e\)[^\n]*\n- feel: What was the strongest moment[^\n]* Answer: "The forest was empty\. I felt abandoned\."[^\n]*\n- person: [^\n]*Ernesto/);
+  assert.doesNotMatch(told1, /rule 9e/, 'without answers the director is told nothing about them');
+  assert.match(outRedraw1, /the dreamer answered: feel, person/);
+  assert.doesNotMatch(outRedraw1, /abandoned|Ernesto/, 'the worker log names the questions, never the words');
+  const { data: rev2 } = await users.a.client.from('dream_films').select('*').eq('id', users.a.film).single();
+  assert.doesNotMatch(JSON.stringify(rev2), /abandoned|Ernesto|quiet dread|felt/, 'nothing from the answers is on the row visitors can read');
+  assert.ok(rev2.storyboard.scenes.every(s => s.from_dream && !s.summary), 'the acts are told in the words of the dream only');
+  assert.ok(rev1.storyboard.scenes.every(s => s.summary), 'without answers the acts keep their descriptions');
+  const { data: planned } = await admin.from('film_jobs').select('plan').eq('film_id', users.a.film).single();
+  assert.deepEqual(planned.plan.felt.map(f => f.answer), ['feel', 'person'], 'the server keeps what each answer became');
 
   // Redraw 2 (free) -> uses second free redraw -> 3rd redraw is refused with redraw_limit_reached
   const rd2 = await users.a.client.rpc('redraw_dream_film', {

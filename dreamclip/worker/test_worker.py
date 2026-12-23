@@ -19,6 +19,9 @@ class FakeSupabase:
     def get(self, table, query):
         return {"film_settings": [{"films_open": True}], "dreams": [{"user_id": self.owner}]}.get(table, [])
 
+    def req(self, method, path):
+        return 200, []  # this dreamer answered no questions
+
     def patch(self, table, query, values):
         if table == "dream_films":
             self.film.update(values)

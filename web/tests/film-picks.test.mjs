@@ -1,4 +1,5 @@
-// Remembered film card choices (supabase/migrations/20261215140000_film_picks.sql), against a local Supabase only.
+// Remembered film card choices (supabase/migrations/20261215140000_film_picks.sql) and the answers to the questions
+// before a film (20261223090000_film_answers.sql), against a local Supabase only.
 //
 //   bash tests/local-supabase/start.sh && set -a && source /tmp/onedream-local.env && set +a && npm run test:db
 import { test, before, after } from 'node:test';
@@ -97,7 +98,45 @@ test('browsers cannot write the table directly', async () => {
   assert.equal(data[0].picks.style, 'watercolor');
 });
 
-test('deleting the dream deletes its saved choices', async () => {
+const told = [{ id: 'feel', q: 'What was the strongest moment, and what did you feel?', a: 'The empty street. I felt cold.' },
+  { id: 'stranger', q: 'Who was “the tall man” to you?', a: '他像我去世的爷爷。' }];
+const answer = (u, dream, answers) => u.client.rpc('save_film_answers', { p_dream_id: dream, p_answers: answers });
+const answersOf = async u => (await u.client.from('film_picks').select('answers')).data;
+
+test('a dreamer saves answers about their dream and reads them back; the choices stay as they were', async () => {
+  assert.equal((await answer(users.a, users.a.dream, told)).error, null);
+  const { data } = await users.a.client.from('film_picks').select('picks,answers');
+  assert.deepEqual(data[0].answers, told);
+  assert.equal(data[0].picks.style, 'watercolor');
+  assert.equal((await answer(users.a, users.a.dream, told.slice(0, 1))).error, null);
+  assert.deepEqual((await answersOf(users.a))[0].answers, told.slice(0, 1), 'an emptied answer is really gone');
+  assert.equal((await save(users.a, users.a.dream, { job: 'farmer' })).error, null);
+  assert.deepEqual((await answersOf(users.a))[0].answers, told.slice(0, 1), 'a new choice keeps the answers');
+});
+
+test('answers are private: nobody else reads or writes them', async () => {
+  assert.deepEqual(await answersOf(users.b), []);
+  const visitor = await anon.from('film_picks').select('answers');
+  assert.ok(visitor.error || visitor.data.length === 0, 'visitors see nothing');
+  assert.equal((await answer(users.b, users.a.dream, told)).error?.hint, 'not_your_dream');
+  assert.ok((await anon.rpc('save_film_answers', { p_dream_id: users.a.dream, p_answers: told })).error, 'visitors cannot save');
+  const upd = await users.a.client.from('film_picks').update({ answers: [] }).eq('dream_id', users.a.dream).select();
+  assert.ok(upd.error || upd.data.length === 0, 'browsers cannot write the column directly');
+});
+
+test('too many, too long, doubled or odd answers are refused', async () => {
+  const one = told[0];
+  for (const bad of [{}, 'x', [one, { ...one, id: 'odd' }, { ...one, id: 'who' }, { ...one, id: 'where' }], [one, one], [{ ...one, a: 'a'.repeat(241) }],
+    [{ ...one, q: 'q'.repeat(201) }], [{ ...one, a: '' }], [{ ...one, id: 'Feel!' }], [{ ...one, more: 'x' }], [{ ...one, a: 7 }], [{ id: 'feel' }], ['feel'], [null]]) {
+    const r = await answer(users.a, users.a.dream, bad);
+    assert.equal(r.error?.hint, 'bad_film_answers', JSON.stringify(bad).slice(0, 80));
+  }
+  assert.deepEqual((await answersOf(users.a))[0].answers, told.slice(0, 1));
+  assert.equal((await answer(users.a, users.a.dream, [{ ...one, a: 'a'.repeat(240) }])).error, null, '240 characters are fine');
+  assert.equal((await answer(users.a, users.a.dream, [])).error, null, 'an empty list deletes them all');
+});
+
+test('deleting the dream deletes its saved choices and answers', async () => {
   await users.a.client.from('dreams').delete().eq('id', users.a.dream);
   const { data } = await admin.from('film_picks').select('dream_id').eq('user_id', users.a.id);
   assert.deepEqual(data, []);

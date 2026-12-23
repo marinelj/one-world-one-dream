@@ -61,6 +61,39 @@ const step = s => console.log('STEP', s);
   console.log(' closed:', closed.replace(/\s+/g, ' ').trim());
   assert.match(closed, /Soon you can turn this dream into a 20-second film/);
 
+  step('1b the questions are there at once, about this dream, and what you type is saved and kept');
+  await page.waitForSelector('#filmAsk', { timeout: 45000 });
+  const asked = await page.$$eval('#filmAsk label', l => l.map(x => x.textContent));
+  console.log(' questions:', asked.join(' | '));
+  assert.deepEqual(asked, ['What was the strongest moment, and what did you feel?', 'What felt wrong or strange, even if it looked normal?', 'Who was “the faceless man” to you?']);
+  const savedAnswers = async want => {
+    for (let i = 0; i < 40; i++) {
+      const r = await admin.from('film_picks').select('answers').eq('dream_id', id).maybeSingle();
+      const got = ((r.data && r.data.answers) || []).map(x => x.id + ': ' + x.a);
+      if (JSON.stringify(got) === JSON.stringify(want)) return true;
+      await page.waitForTimeout(250);
+    }
+    return false;
+  };
+  await page.click('#ask_feel');
+  await page.keyboard.type('Flying over the roofs. ');
+  // Somebody else's news arrives while you type: the field, the cursor and the text must stay.
+  await page.evaluate(() => { window.__field = document.querySelector('#ask_feel'); });
+  await page.evaluate(() => document.querySelector('#like').onclick());
+  await page.waitForFunction(() => Store.state.likes.length === 1, null, { timeout: 20000 });
+  await page.keyboard.type('I felt free <b>at last</b>.');
+  assert.equal(await page.evaluate(() => window.__field === document.activeElement && window.__field.isConnected && window.__field.value), 'Flying over the roofs. I felt free <b>at last</b>.');
+  assert.ok(await savedAnswers(['feel: Flying over the roofs. I felt free <b>at last</b>.']), 'saved while typing');
+  await page.waitForFunction(() => document.querySelector('#filmAskSaved').textContent === 'Saved.', null, { timeout: 10000 });
+  await page.fill('#ask_stranger', '他像我的老板。');
+  await page.click('#v-dream h3'); // leave the field: the waiting news (the like) now shows, and the answers stay
+  await page.waitForFunction(() => document.querySelector('#like').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+  assert.equal(await page.$eval('#ask_stranger', e => e.value), '他像我的老板。');
+  assert.ok(await savedAnswers(['feel: Flying over the roofs. I felt free <b>at last</b>.', 'stranger: 他像我的老板。']));
+  await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: SHOTS + '/films-0-questions.png', animations: 'disabled', timeout: 8000 }).catch(() => {});
+
   step('2 the owner opens films; the dreamer sees the button');
   await settings({ films_open: true });
   await page.reload();
@@ -70,6 +103,8 @@ const step = s => console.log('STEP', s);
   console.log(' offer:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
   assert.match(await page.textContent('#filmBox'), /uses 1 dream video \(you have 1\)/i);
   await page.waitForSelector('#filmStyle', { timeout: 45000 });
+  assert.equal(await page.$eval('#ask_feel', e => e.value), 'Flying over the roofs. I felt free <b>at last</b>.', 'the answers are back on another visit');
+  assert.equal(await page.$eval('#ask_stranger', e => e.value), '他像我的老板。');
   const styles = await page.$$eval('#filmStyle option', o => o.map(x => x.value));
   const people = await page.$$eval('#filmPeople option', o => o.map(x => x.value));
   console.log(' styles:', styles.join(', '), '| people:', people.join(', '));
@@ -140,6 +175,7 @@ const step = s => console.log('STEP', s);
   step('3 make the film: 1 credit spent, in line for Phase 1 (storyboard + 5 key stills)');
   const dialogs = [];
   page.on('dialog', d => dialogs.push(d.message()));
+  await page.fill('#ask_odd', 'The town had no sound at all.'); // typed last, then straight to the button: it must not get lost
   await page.click('#filmGo');
   await page.waitForFunction(() => /being made/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 45000 });
   console.log(' waiting:', (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim());
@@ -170,6 +206,9 @@ const step = s => console.log('STEP', s);
   assert.match(told, /People in the film look like East Asian people/);
   assert.match(out1, /choices age,place,voice/);
   assert.match(told, /\n- Voices: Every voice in the film is in Chinese/);
+  assert.match(told, /\n- feel: What was the strongest moment[^\n]*Answer: "Flying over the roofs\. I felt free <b>at last<\/b>\."/);
+  assert.match(told, /\n- odd: [^\n]*Answer: "The town had no sound at all\."/);
+  assert.match(told, /\n- stranger: Who was “the faceless man” to you\? Answer: "他像我的老板。"/);
 
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });
   await page.waitForFunction(() => {
@@ -182,6 +221,7 @@ const step = s => console.log('STEP', s);
   assert.match(reviewCard1, /Check your 5 key stills before filming/);
   assert.match(reviewCard1, /Act 1 \(4 s\):.*Act 2 \(4 s\):.*Act 5 \(4 s\):/);
   assert.match(reviewCard1, /Redraw for free \(2 left\)/);
+  assert.match(reviewCard1, /Your answers about the dream \(3 of 3\)/);
   await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
   await snap('films-2b-gate3-review.png');
@@ -189,6 +229,11 @@ const step = s => console.log('STEP', s);
   step('4b dreamer requests a free Gate 3 redraw with a correction note; worker redraws the stills');
   await page.click('#filmRedrawWrap > summary');
   await page.fill('#filmNote', 'Show misty pine trunks clearly in Act 1 and keep town roofs moonlit.');
+  await page.click('#filmRedrawWrap details:has(#filmAsk) > summary');
+  await page.fill('#ask_odd', '');
+  await page.fill('#ask_feel', 'Free, but also a little lonely.');
+  await page.$eval('#filmRedrawWrap', el => el.scrollIntoView({ block: 'start' }));
+  await snap('films-2c-redraw-answers.png');
   await page.click('#filmRedraw');
   await page.waitForFunction(() => /being made/.test((document.querySelector('#filmBox') || {}).textContent || ''), null, { timeout: 45000 });
   assert.equal(await page.evaluate(() => Store.state.account.credits), 0, 'redraw costs 0 extra credits');
@@ -197,6 +242,8 @@ const step = s => console.log('STEP', s);
   console.log(' worker redraw 1:', outRedraw.trim().split('\n').slice(-2).join(' | '));
   assert.match(outRedraw, /phase stills \(redraw 1\)/);
   const toldRedraw = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
+  assert.match(toldRedraw, /Answer: "Free, but also a little lonely\."/);
+  assert.doesNotMatch(toldRedraw, /- odd: /, 'an emptied answer is gone');
   assert.match(toldRedraw, /Show misty pine trunks clearly in Act 1 and keep town roofs moonlit\./);
 
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });

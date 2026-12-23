@@ -5,6 +5,9 @@ Supabase spends 1 dream credit and puts the film in line (`request_dream_film`).
 holds the AI keys (for now the Mac Studio), takes the oldest film in line, runs the locked pipeline
 (`../auto/pipeline.py`: Qwen4-Max director, Nano Banana 3 stills, HappyWan clips, ffmpeg join), uploads the film and
 its poster to the private Supabase Storage bucket `films`, and marks it done. The dream page shows it right away.
+Before the upload it checks the finished film (`../auto/filmcheck.py`). A broken film (frozen, empty or speckled parts, a
+picture that never appears, no sound) is not uploaded: the try fails, and the next try makes the broken clip again, once.
+Softer doubts, such as another room, are only written in the log ("LOOK AT IT"), and the film goes online.
 
 ```
 browser ──request_dream_film──▶ Supabase (dream_films: queued) ◀──claim_dream_film── worker (Mac Studio)
@@ -30,6 +33,14 @@ style on `dream_films.style` (anyone who can see the film may see it) and the pe
 (server only: it can hint at the dreamer's own background). `claim_dream_film` hands both to the worker, which passes
 them to the pipeline. A retry keeps the first choices. After adding a choice to the JSON file, `git pull` on the worker's
 computer too: a film with a choice the worker doesn't know fails before any paid step (and can be tried again free).
+
+## The dreamer's answers
+
+The film card also asks 3 short questions about the dream. The website saves the answers in `film_picks.answers`
+(only the dreamer can read them), and the worker reads them itself just before the storyboard, so the request and claim
+functions did not change. The log shows only which questions were answered, never the words. When the column does not exist yet,
+the worker makes the film without answers. When reading them fails for another reason, the film stops before any paid step.
+A redraw uses the answers as they are at that moment.
 
 ## Money safety
 
@@ -109,3 +120,4 @@ chmod 600 ~/.config/onedream/*
 Credits run out, with no network. `web/tests/films.test.mjs` (in `npm run test:db`) and `web/tests/e2e-films.cjs` run the worker with `--fake` against a
 local Supabase in Docker (`web/tests/local-supabase/start.sh`): the queue, credits, limits, retries, the daily cap,
 private storage and signed links, and the browser flow. They never call an AI service.
+`python3 -m unittest test_answers` checks how the worker reads the answers.

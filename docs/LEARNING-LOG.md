@@ -518,3 +518,45 @@ Vercel, GitHub.
 - **Proof:** `still_guides`, `test_the_place_comes_first_and_never_more_than_two_guides`, `test_gate2_repairs_a_wrong_thing_from_the_first_draft`
   and `test_a_sound_that_cuts_to_silence_is_not_a_scene_cut` in `dreamclip/auto/`. Not proven yet: how well the image model
   follows these guides by itself, and whether the picture check finds real faults. Both need a paid run.
+
+#### 2026-12-23: An AI that knows the story sees the story, also when the picture is wrong
+- **What happened:** we built an automatic check of the finished film and tested it on our real films, with a wrong room put in
+  on purpose. The first version gave Gemini the storyboard and the film and asked "is this right?". It gave 5 out of 5 to
+  nearly everything, also to the wrong room, and it repeated the storyboard's own words as proof. The second version asks small
+  questions and does not tell the story. It found the wrong room and the wrong house, and had no complaint about the good film.
+- **Lesson:**
+  1. **Don't tell the witness what they should see.** One Gemini describes the picture and does not know the story. Another one
+     reads only this description, compares it with the dream, and must quote it. The code checks that the quote is real.
+  2. **Compare two pictures, don't judge one.** "Describe the house in picture 1, then in picture 2, then list the differences"
+     was right every time, for 0.01 CNY. A cheaper model with a good question beat a better model with a vague one.
+  3. **Say what does not count.** The same armchair in another room was "another armchair, because the floor is different". One
+     sentence fixed it. And an alarm must be repeated with the pictures the other way round, because a false one costs a new picture.
+  4. **Measure what you can measure.** Frozen parts, speckles and missing pictures need no AI: ffmpeg and a little arithmetic find
+     them for free, in a second.
+  5. **A spending limit has to count the worst case.** Codex on the Mac refused to run our test, because the limit used an
+     estimate and forgot answers that get lost. It was right. Now each question has a highest price before it is sent.
+- **Proof:** `dreamclip/auto/filmcheck.py`, `test_filmcheck.py` and the table in `docs/FILM-CRAFT.md`. All tests cost 0.91 CNY of
+  the approved 1.00. Still open: an armchair without a back is not found, and the check is too kind about weak moments.
+
+#### 2026-12-23: Ask the dreamer first, because a feeling is not in the dream text
+- **What happened:** the film card now asks 3 short questions before a film: what the strongest moment felt like, what felt
+  wrong, and one about a person or place in that dream. To test it, Qwen wrote 6 storyboards of one party dream, 3 with test
+  answers and 3 without (no pictures, no video). One test answer said "they laughed, and nobody looked at me". All 3 storyboards
+  with answers show friends who laugh and look away from the camera. The 2 finished ones without answers have friends, but not
+  that. The empty clean room was cold and still in all of them, so there the answers added less than expected.
+- **Lesson:**
+  1. **Ask for what the text can't tell.** A director can guess that an empty house is
+     [eerie](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4487-eerie). It can't guess that the dreamer felt invisible at their own party.
+  2. **Turn a feeling into a thing to see or hear.** "Lonely" is a word. "Every face is angled away from the camera" is a picture.
+  3. **Compare with a run that has no change.** One storyboard with answers was called "The Party That Never Was", and it looked
+     as if a private answer had reached the public title. Then a storyboard without any answers got the same title. The title is
+     still written from the dream alone now, because it could happen, but it was not proof.
+  4. **A check must know all the right answers.** The coverage check stopped a storyboard after 5 rounds because Qwen wrote
+     "clip4" for a moment that only clip 4 shows. That was correct, so the check now accepts it.
+  5. **Say how the answer begins and ends.** 3 of 6 first answers were only the list of stills. After one new sentence ("it
+     begins with the title and ends with the clips"), 6 of 6 were whole. That is a small test, but it costs nothing to keep.
+  6. **Give each helper its own folder.** Two threads used the same clone on the Mac Studio, and one moved the other's version for
+     2 minutes. Memory now names the folder of each thread.
+- **Proof:** `felt_lines`, `public_title` and rule F11 in `dreamclip/auto/pipeline.py`, `js/questions.js`,
+  `test_the_dreamers_answers_reach_the_director_the_critic_the_pictures_and_the_clips`. Not proven yet: that real pictures and
+  video follow the answers. That needs a paid run.

@@ -101,6 +101,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
     critic_replies = []
     vision_replies = []
     refusals = []  # (code, body) answers for the next Alibaba POSTs, before any normal answer
+    title_reply = '{"title": "Running from no face"}'
+    film_reply = {"moments": []}
+    small = []
+    same = staticmethod(lambda text: "yes")
 
     def log_message(self, *a):
         pass
@@ -123,6 +127,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
             assert self.headers["Authorization"] in ("Bearer sk-fake-ms", "Bearer sk-sp-fake")
             sys_msg = ((body.get("messages") or [{}])[0].get("content") or "")
             is_critic = "[STORYBOARD_QUALITY_CRITIC]" in sys_msg
+            if "[DREAM_TITLE]" in sys_msg:
+                Fake.log.append(("qwen-title", body))
+                return self._send(200, {"choices": [{"message": {"content": Fake.title_reply}}], "usage": {"prompt_tokens": 200, "completion_tokens": 12}})
             if Fake.qwen_reject_json_mode and "response_format" in body and not is_critic:
                 Fake.log.append(("qwen-400", None))
                 return self._send(400, {"code": "InvalidParameter", "message": "response_format not supported"})
@@ -139,6 +146,16 @@ class Fake(http.server.BaseHTTPRequestHandler):
                                     "usage": {"prompt_tokens": 2100, "completion_tokens": 2400}})
         if ":generateContent" in self.path:
             assert self.headers["x-goog-api-key"] == "fake-gemini"
+            if "systemInstruction" not in body:  # the small questions of filmcheck.py
+                text = body["contents"][0]["parts"][0]["text"]
+                kind = next(k for k in ("COMPARE", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
+                Fake.small.append((kind, text))
+                if kind == "JUDGE":
+                    Fake.log.append(("film-check", body))
+                reply = {"COMPARE": {"first": "a red door", "second": "", "differences": ["a blue door"], "same": Fake.same(text)},
+                         "WITNESS": {"place": "a wide road", "people": "nobody"}, "LISTEN": {"heard": "wind"}, "JUDGE": Fake.film_reply}[kind]
+                return self._send(200, {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}],
+                                        "usageMetadata": {"promptTokenCount": 2500, "candidatesTokenCount": 300}})
             Fake.log.append(("vision-critic", body))
             reply = Fake.vision_replies.pop(0) if Fake.vision_replies else DEFAULT_VISION_PASS
             txt = reply if isinstance(reply, str) else json.dumps(reply)
@@ -199,9 +216,10 @@ def setUpModule():
         Fake.clip_file = os.path.join(TMP, "c.mp4")
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=854x480:rate=24:duration=1",
                         "-f", "lavfi", "-i", "sine=duration=1", "-shortest", Fake.clip_file], check=True)
-    global pipeline
+    global pipeline, filmcheck
     import importlib
     import pipeline  # noqa: F401  (imported after the env is set, so the fake URLs are used)
+    import filmcheck # noqa: E402
     importlib.reload(pipeline)
 
 
@@ -312,6 +330,9 @@ class Run(unittest.TestCase):
         Fake.qwen_replies = []
         Fake.critic_replies = []
         Fake.vision_replies = []
+        Fake.film_reply = {"moments": []}
+        Fake.small = []
+        Fake.same = staticmethod(lambda text: "yes")
         self.root = tempfile.mkdtemp(dir=TMP)
 
     def kinds(self):
@@ -324,6 +345,7 @@ class Run(unittest.TestCase):
         self.assertEqual(self.kinds().count("banana"), 5)
         self.assertEqual(self.kinds().count("vision-critic"), 1)
         self.assertEqual(self.kinds().count("clip"), 5)
+        self.assertEqual(self.kinds().count("film-check"), 1 if Fake.clip_file else 0)
         q = [b for k, b in Fake.log if k == "qwen"][0]
         self.assertEqual(q["model"], "qwen4-max")
         self.assertIs(q["enable_thinking"], False)
@@ -375,10 +397,26 @@ class Run(unittest.TestCase):
             pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet)
         self.assertEqual([k for k, _ in Fake.log[n:]], [])
         st = pipeline.run(DREAM, "retry", self.root, 9.5, log=quiet, retry_failed=True)
-        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])  # only the failed clip, once
+        self.assertEqual([k for k, _ in Fake.log[n:] if k != "film-check"], ["clip"])  # only the failed clip, once
         self.assertEqual(sorted(r["status"] for r in st["clip_results"].values()), ["SUCCEEDED"] * 5)
         self.assertEqual(len(st["clip_failures"]), 1)
         self.assertLessEqual(st["total_cny"], 9.5)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_one_finished_clip_is_made_again_when_the_owner_asks(self):
+        Fake.film_reply = {"moments": [], "against": [{"view": 4, "planned": "the forest", "quote": "a wide road"}]}
+        st = pipeline.run(DREAM, "redo", self.root, 12, log=quiet)
+        self.assertEqual([(p["clip"], p["kind"]) for p in st["film_check"]["problems"]], [("clip4", "against")])
+        n = len(Fake.log)
+        pipeline.run(DREAM, "redo", self.root, 12, log=quiet, retry_failed=True)  # not broken, so nothing is made again by itself
+        self.assertEqual(Fake.log[n:], [])
+        Fake.film_reply = {"moments": []}
+        st = pipeline.run(DREAM, "redo", self.root, 12, log=quiet, redo=["clip4"])
+        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip", "film-check"])
+        self.assertIn("This must be right: It must be like this: the forest.", Fake.log[n][1]["input"]["prompt"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "redo", "clips", "clip4-try1.mp4")))
+        self.assertEqual(st["film_check"]["problems"], [])
+        self.assertAlmostEqual(sum(x["cny"] for x in st["spent"] if x["step"] == "clip clip4"), 2 * 5 * 0.30, delta=0.01)
 
     def test_director_gets_style_and_people(self):
         st = pipeline.run(DREAM, "opts", self.root, 9.5, log=quiet, steps=("director",), place="Havana, Cuba",
@@ -625,6 +663,9 @@ class Run(unittest.TestCase):
         self.assertIn('"coverage":[', pipeline.DIRECTOR_SYSTEM)
         p = pipeline.normalize(dict(GOOD_PLAN, coverage=[{"item": "boyfriend in adjacent seat", "still": "still1"}]))
         self.assertEqual(p["coverage"], [{"item": "boyfriend in adjacent seat", "still": "still1"}])
+        # a moment after the cut inside clip 4: the real director wrote "clip4" four times, and the film was stopped for it
+        p = pipeline.normalize(dict(GOOD_PLAN, coverage=[{"item": "walking on the beach", "still": "clip4"}, {"item": "x", "still": "clip9"}]))
+        self.assertEqual([c["still"] for c in p["coverage"]], ["still4", "clip9"])
         for i in range(5):
             txt = pipeline.still_text(p, i)
             self.assertIn("Consistent visual look across all scenes: photoreal", txt)
@@ -669,7 +710,7 @@ class Run(unittest.TestCase):
                 logs = []
                 film = pipeline.run_join(plan, out, "film", log=logs.append)
                 self.assertFalse([x for x in logs if "falling back" in x], logs)
-                self.assertEqual(pipeline.freeze_seconds(film), 0.0)
+                self.assertEqual(pipeline.freezes(film), [])
                 self.assertAlmostEqual(pipeline.probe_duration(film, 0), 9.0 if transition == "cut" else 8.0, delta=0.1)
                 fmt = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt",
                                       "-of", "csv=p=0", film], capture_output=True, text=True).stdout.strip()
@@ -1051,6 +1092,21 @@ class Run(unittest.TestCase):
         self.assertEqual((st["stills_edit"], st["stills_no_ref"], st["stills_no_look"]), ({}, [], []))
         self.assertEqual(st["stills_reviews"][0]["stills"][3]["changed"], [h])
 
+    def test_gate2_compares_the_pictures_two_by_two(self):
+        h = self.HOUSE
+        Fake.qwen_replies = [self.beach([h], ["armchair"], [], ["armchair", h], [])]
+        Fake.same = staticmethod(lambda text: "no" if h in text and self.kinds().count("banana") == 5 else "yes")  # another house, until it is drawn again
+        st, drawn = self.gate2("pairs", DEFAULT_VISION_PASS, DEFAULT_VISION_PASS)  # the big question passes everything
+        self.assertEqual(len(drawn), 6)
+        self.assertIn("is a first draft of this picture", drawn[5][1])
+        self.assertIn("must be the very same one as in the earlier picture: a red door", drawn[5][1])
+        self.assertEqual([r["pass"] for r in st["stills_reviews"]], [False, True])
+        self.assertIn("is not the same as in still1: a blue door", st["stills_reviews"][0]["stills"][3]["issues"][0])
+        for kind, text in Fake.small:
+            self.assertEqual(kind, "COMPARE")
+            self.assertNotIn("dream", text)
+        self.assertEqual(sum(1 for x in st["spent"] if x["step"] == "still critic pairs"), 2)
+
     def test_gate2_draws_again_when_the_repair_did_not_work(self):
         Fake.qwen_replies = [self.beach([], ["armchair"], [], ["armchair"], [])]
         bad = {"pass": False, "score": 3, "issues": ["an extra hand"], "defects": [1], "repair": "edit", "prompt_fix": "No hand."}
@@ -1158,6 +1214,108 @@ class Run(unittest.TestCase):
         self.assertIn(note, c_user)
         self.assertEqual(st["note"], note)
 
+    ANSWERS = [{"id": "feel", "q": "What was the strongest moment, and what did you feel?", "a": "The forest was empty. I felt abandoned."},
+               {"id": "stranger", "q": "Who was the man to you?", "a": "My uncle Ernesto, who stopped talking to me."}]
+    FELT = [{"answer": "feel", "still": "still4", "feeling": "left behind", "see": "only the split pine stands in the wide pale clearing", "hear": "one branch creaks"},
+            {"answer": "stranger", "still": "still1", "feeling": "a threat I know", "see": "the pursuer keeps the same distance and never reaches out", "hear": ""}]
+
+    def test_the_dreamers_answers_reach_the_director_the_critic_the_pictures_and_the_clips(self):
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT)]
+        st = pipeline.run(DREAM, "told", self.root, 12, log=quiet, answers=self.ANSWERS + [{"id": "odd", "a": "  "}, {"id": "nope", "a": "x"}, "junk"])
+        self.assertEqual([x["id"] for x in st["answers"]], ["feel", "stranger"])  # empty and unknown ones are left out
+        sent = lambda kind: [b for k, b in Fake.log if k == kind]
+        for body in sent("qwen") + sent("qwen-critic"):
+            self.assertIn('Answer: "The forest was empty. I felt abandoned."', body["messages"][1]["content"])
+        self.assertEqual(len(sent("qwen")), 1)
+        self.assertIn('"feeling": "left behind"', sent("qwen-critic")[0]["messages"][1]["content"])
+        stills = [pipeline.still_text(st["plan"], i) for i in range(5)]
+        self.assertIn("What the dreamer feels in this picture, shown only by what is in it: left behind. What causes it: only the split pine", stills[3])
+        self.assertNotIn("creaks", stills[3])  # a picture has no sound
+        clips = [pipeline.clip_text(st["plan"], c) for c in st["plan"]["clips"]]
+        self.assertIn("What the dreamer feels here: left behind. What causes it: only the split pine", clips[3])
+        self.assertIn("Sound: near silence, one drop of water; one branch creaks", clips[3])
+        for t in (stills[1], stills[2], stills[4], clips[1], clips[2], clips[4]):
+            self.assertNotIn("What the dreamer feels", t)
+        self.assertIn("What the dreamer felt in still4: left behind.", json.dumps(sent("vision-critic")[0]))
+        for t in stills + clips:  # the image and video models get the picture of a feeling, never the private words
+            self.assertNotIn("Ernesto", t)
+
+    def test_without_answers_nothing_changes(self):
+        st = pipeline.run(DREAM, "silent", self.root, 12, log=quiet, steps=("director",))
+        self.assertIsNone(st["answers"])
+        self.assertEqual(st["plan"]["felt"], [])
+        head = [b for k, b in Fake.log if k == "qwen"][0]["messages"][1]["content"]
+        self.assertTrue(head.startswith("Dream:"))
+        self.assertTrue(all(sc["summary"] for sc in pipeline.storyboard_summary(st["plan"], st)["scenes"]))
+        old = {k: v for k, v in st["plan"].items() if k != "felt"}  # a storyboard from before 23 Dec 2026
+        self.assertEqual(pipeline.clip_text(old, old["clips"][3]), pipeline.clip_text(st["plan"], st["plan"]["clips"][3]))
+
+    def test_the_free_check_sends_back_a_forgotten_answer_but_never_stops_the_film(self):
+        audit = lambda felt, **kw: [x for x in pipeline.audit_storyboard(pipeline.normalize(dict(GOOD_PLAN, felt=felt, **kw)), DREAM, answers=self.ANSWERS)]
+        self.assertEqual(audit(self.FELT), [])
+        self.assertIn("answer 'stranger' has no entry", " ".join(audit(self.FELT[:1])))
+        self.assertIn("answer 'stranger' has no entry", " ".join(audit([self.FELT[0], dict(self.FELT[1], still="still9")])))
+        self.assertIn("needs a 'feeling' and a 'see'", " ".join(audit([self.FELT[0], dict(self.FELT[1], see="", hear="steps")])))
+        Fake.qwen_replies = [GOOD_PLAN] * 5
+        st = pipeline.run(DREAM, "forgot", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        self.assertEqual(len(st["plan"]["stills"]), 5)
+        self.assertEqual(len([1 for k, _ in Fake.log if k == "qwen"]), 5)
+
+    def test_one_corrected_answer_keeps_the_other_ones(self):
+        base = pipeline.normalize(dict(GOOD_PLAN, felt=self.FELT))
+        merged = pipeline.normalize(pipeline.parse_storyboard(json.dumps({"felt": [{"answer": "stranger", "see": "he looks away"}]}), base))
+        self.assertEqual([(f["answer"], f["still"], f["see"][:12]) for f in merged["felt"]],
+                         [("feel", "still4", "only the spl"), ("stranger", "still1", "he looks awa")])
+
+    def test_what_a_private_answer_tells_never_gets_public(self):
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT, title="The uncle who never came back")]
+        st = pipeline.run(DREAM, "private", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        self.assertEqual(st["plan"]["title"], "Running from no face")
+        asked = json.dumps([b for k, b in Fake.log if k == "qwen-title"][0], ensure_ascii=False)
+        self.assertIn(DREAM[:40], asked)
+        for x in self.ANSWERS:
+            self.assertNotIn(x["a"][:20], asked)  # the writer of the title never sees an answer
+        st["plan"]["shots"][0]["picture"] = "Uncle Ernesto runs behind"
+        st["plan"]["coverage"][0]["item"] = "Uncle Ernesto"
+        public = json.dumps(pipeline.storyboard_summary(st["plan"], st), ensure_ascii=False)
+        for word in ("Ernesto", "left behind", "split pine"):
+            self.assertNotIn(word, public)
+        self.assertIn("Alguien sin cara me perseguía", public)  # the dream's own words are still there
+
+    def test_a_title_that_can_not_be_made_does_not_stop_the_film(self):
+        good, Fake.title_reply = Fake.title_reply, "sorry"
+        try:
+            Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT)]
+            st = pipeline.run(DREAM, "untitled", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        finally:
+            Fake.title_reply = good
+        self.assertEqual(st["plan"]["title"], "A dream")
+
+    def test_an_answer_may_name_a_thing_that_the_dream_does_not(self):
+        plan = pipeline.normalize(dict(GOOD_PLAN, felt=[dict(self.FELT[0], see="his old headphones hang on the split pine")]))
+        said = [{"id": "feel", "q": "?", "a": "His headphones were still hanging there. I missed him."}]
+        self.assertEqual([x for x in pipeline.audit_storyboard(plan, DREAM, answers=said) if x.startswith("S3")], [])
+        self.assertTrue([x for x in pipeline.audit_storyboard(plan, DREAM) if x.startswith("S3: felt")])
+
+    def test_a_finished_storyboard_keeps_its_answers(self):
+        Fake.qwen_replies = [dict(GOOD_PLAN, felt=self.FELT)]
+        pipeline.run(DREAM, "keep", self.root, 99, log=quiet, steps=("director",), answers=self.ANSWERS)
+        st = pipeline.run(DREAM, "keep", self.root, 99, log=quiet, steps=("stills",), answers=[{"id": "feel", "a": "something new"}])
+        self.assertEqual([x["a"] for x in st["answers"]], [x["a"] for x in self.ANSWERS])
+
+    def test_the_questions_are_short_and_clear(self):
+        qs = pipeline.film_questions()
+        self.assertEqual(list(qs), ["feel", "odd", "known", "stranger", "person", "where"])
+        for q in qs.values():
+            self.assertRegex(q["id"], r"^[a-z]{2,20}$")  # the same rule as save_film_answers
+            self.assertLess(len(q["ask"]), 70)
+            self.assertTrue(q["hint"].startswith("For example: ") and len(q["hint"]) < 120 and len(q["director"]) > 40, q["id"])
+        long = pipeline.clean_answers([{"id": "odd", "q": "q" * 999, "a": "a\n\n b " + "c" * 999}, {"id": "odd", "a": "again"}])
+        self.assertEqual((len(long), len(long[0]["q"]), len(long[0]["a"]), long[0]["a"][:4]), (1, 200, 240, "a b "))
+        self.assertEqual(pipeline.clean_answers([{"id": "known", "a": "kind"}])[0]["q"], "How did this person seem in the dream?")
+        for junk in (None, "x", {}, [None, 3, []]):
+            self.assertEqual(pipeline.clean_answers(junk), [])
+
 
 BUSY = (429, {"code": "Throttling", "message": "Requests rate limit exceeded"})
 USED_UP = (429, {"code": "insufficient_quota", "message": "Your token-plan quota has been exhausted."})
@@ -1205,6 +1363,11 @@ class AlibabaRefusals(unittest.TestCase):
             self.assertEqual([k for k, _ in Fake.log], ["refused"], refusal)
         self.assertEqual(self.waits, [])
 
+    def test_credits_used_up_at_the_title_stops_too(self):
+        Fake.refusals = [USED_UP]
+        with self.assertRaises(pipeline.AccountError):
+            pipeline.public_title(DREAM, pipeline.Ledger({}, 9.5), set(), log=lambda m: None)
+
     def test_clips_already_made_are_kept_when_credits_run_out(self):
         state = {}
         Fake.refusals = [USED_UP]
@@ -1236,4 +1399,3 @@ class AlibabaRefusals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

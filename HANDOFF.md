@@ -88,7 +88,7 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
 | `index.html`, `js/`, `data/` | The dream globe (painted "dawn meadow" look, one flag per country, Discover / Share / Same dream tabs, place read from the dream's words) | `python3 -m http.server 8000` |
 | `web/` | **The live website**: Next.js 16.5 + Supabase. Serves the globe plus `/login` (email, Google / Apple hidden until on), `/buy` (Stripe packs), `/setup` (health page), `/walk`, `/cliff`, `/street`. `web/README.md` has setup and the Cloudflare settings | `cd web && npm ci`; `npm run typecheck`; `npm run test:unit`; `npm run build`; DB tests need Docker: `tests/local-supabase/start.sh` then `npm run test:db` and `node tests/e2e*.cjs` |
 | `web/wrangler.jsonc`, `web/open-next.config.ts` | Cloudflare Workers build (OpenNext) for the move off Vercel | `npx opennextjs-cloudflare build` |
-| `supabase/migrations/` | 7 SQL files, **all applied to the live database** (foundation, dream films, film options, same-dream recs, film choices, film picks, dream packs) | `setup_supabase.py migrate` on the Air |
+| `supabase/migrations/` | 9 SQL files. The first 8 are **applied to the live database** (foundation, dream films, film options, same-dream recs, film choices, film picks, dream packs, film review gate). The 9th, `20261223090000_film_answers.sql` (3 questions before a film), waits for the user: OWNER-STEPS step 5b | `setup_supabase.py migrate` on the Air |
 | `scripts/site-setup/` | Setup scripts for Supabase, Vercel, Stripe, Cloudflare and the Apple secret. Run on the Air | see its README; `setup_stripe.py` and `setup_cloudflare.py` have `--check` (reads only) |
 | `dreamclip/auto/` | **The locked film pipeline**: Qwen4-Max director → Nano Banana 3 stills → HappyWan 480P first/last-frame clips → join. 5 stills and 5 clips since 22 Dec, about 9 CNY per 20 s film. Its film-making rules: `docs/FILM-CRAFT.md`. Film choices go word for word into every prompt | `python3 dreamclip/auto/make_dream.py --dream-file f` (dry run); paid run: `--yes --max-cny 11.5`; `python3 -m unittest test_pipeline` |
 | `dreamclip/worker/` | **Film worker**: makes the films people ask for on the site, uploads them to Supabase Storage | `python3 worker.py` (status), `--fake --once` (local test), `install-mac.sh` (live, launchd). See its README |
@@ -180,6 +180,7 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
 | Dream films (3-gate quality pipeline + Gate 3 UI) | Live, with 5 pictures and 5 clips since 23 Dec (PR #42). The beach party film on the site was replaced by one made with the new rules | **The user**: names a dream, then a yes for each paid step (step 15) |
+| 3 short questions before a film (what it felt like, what felt wrong, and one from the dream's own words) | Built 23 Dec. The answers go into the storyboard, the pictures and the clips (`docs/FILM-CRAFT.md`, rule F11). The site shows the questions only when the database can save the answers | **The user**: run one SQL file (step 5b) |
 | "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
 | Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request (#41) | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
@@ -196,8 +197,8 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
    Token Plan key, and "Only mine, one film at a time". With that key the worker films one account's dreams only
    (`dreamclip/worker/README.md`, "Keys"). They name a dream, you say the cost, and after their yes you run
    `worker.py --dream` on the Mac Studio, show them the 5 pictures, and ask again before the video. In real money a film
-   costs only Google's 5 pictures: about 2.5 CNY, more when a picture is drawn again (the cap leaves at most 5.5, plus 3.2
-   for each redraw the user asks for). The storyboard and the video use plan Credits. Filming other people's dreams with
+   costs only Google's part: about 2.5 CNY for 5 pictures and 0.2 for the check of the finished film, more when a picture
+   is drawn again (the cap leaves at most 5.5, plus 3.2 for each redraw the user asks for). The storyboard and the video use plan Credits. Filming other people's dreams with
    this key first needs a new line in the consent box and on `/privacy`.
 2. **Finish the Cloudflare move (steps 50-51):** the user changes Supabase's `Site URL` by hand (one field, no token
    needed), then deletes Vercel a week later.
