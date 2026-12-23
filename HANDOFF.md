@@ -52,7 +52,7 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
    | Supabase for the film worker | `~/.config/onedream/worker.env` | Air and Mac Studio |
    | Gemini API | `~/.config/gemini/key` | Mac Studio (billing on) |
    | fal | `~/.config/fal/key` | **Not saved yet.** T1, T3 and T6 wait for it. |
-   | Site keys (Supabase, Vercel, Stripe test, webhook secret) | `~/.config/onedream/` | Air. Checked 2026-12-22: Supabase answers 401 to `supabase-token`, and there is no `cloudflare-token` on either Mac, so the setup scripts need new tokens first. |
+   | Site keys (Supabase, Vercel, Stripe test, webhook secret) | `~/.config/onedream/` | Air. Checked 2026-12-23: the new `supabase-token` works (made by the user that day; it may have a short life and only Database access). There is no `cloudflare-token` on either Mac, so `setup_cloudflare.py` needs a new token first. |
    If a key ever leaks, tell the user at once so they can
    [rotate a leaked key](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2104-rotate-a-leaked-key).
 3. **Merging is allowed, and a merge goes live.** The user said (2026-12-12): "you are authorized to merge whenever you
@@ -88,7 +88,7 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
 | `index.html`, `js/`, `data/` | The dream globe (painted "dawn meadow" look, one flag per country, Discover / Share / Same dream tabs, place read from the dream's words) | `python3 -m http.server 8000` |
 | `web/` | **The live website**: Next.js 16.5 + Supabase. Serves the globe plus `/login` (email, Google / Apple hidden until on), `/buy` (Stripe packs), `/setup` (health page), `/walk`, `/cliff`, `/street`. `web/README.md` has setup and the Cloudflare settings | `cd web && npm ci`; `npm run typecheck`; `npm run test:unit`; `npm run build`; DB tests need Docker: `tests/local-supabase/start.sh` then `npm run test:db` and `node tests/e2e*.cjs` |
 | `web/wrangler.jsonc`, `web/open-next.config.ts` | Cloudflare Workers build (OpenNext) for the move off Vercel | `npx opennextjs-cloudflare build` |
-| `supabase/migrations/` | 9 SQL files. The first 8 are **applied to the live database** (foundation, dream films, film options, same-dream recs, film choices, film picks, dream packs, film review gate). The 9th, `20261223090000_film_answers.sql` (3 questions before a film), waits for the user: OWNER-STEPS step 5b | `setup_supabase.py migrate` on the Air |
+| `supabase/migrations/` | 9 SQL files, **all applied to the live database** (foundation, dream films, film options, same-dream recs, film choices, film picks, dream packs, film review gate, film answers) | `setup_supabase.py migrate` on the Air |
 | `scripts/site-setup/` | Setup scripts for Supabase, Vercel, Stripe, Cloudflare and the Apple secret. Run on the Air | see its README; `setup_stripe.py` and `setup_cloudflare.py` have `--check` (reads only) |
 | `dreamclip/auto/` | **The locked film pipeline**: Qwen4-Max director → Nano Banana 3 stills → HappyWan 480P first/last-frame clips → join. 5 stills and 5 clips since 22 Dec, about 9 CNY per 20 s film. Its film-making rules: `docs/FILM-CRAFT.md`. Film choices go word for word into every prompt | `python3 dreamclip/auto/make_dream.py --dream-file f` (dry run); paid run: `--yes --max-cny 11.5`; `python3 -m unittest test_pipeline` |
 | `dreamclip/worker/` | **Film worker**: makes the films people ask for on the site, uploads them to Supabase Storage | `python3 worker.py` (status), `--fake --once` (local test), `install-mac.sh` (live, launchd). See its README |
@@ -180,7 +180,7 @@ region; when to do restyle steps 3-4; Apple sign-in; Workers Paid only if needed
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
 | Dream films (3-gate quality pipeline + Gate 3 UI) | Live, with 5 pictures and 5 clips since 23 Dec (PR #42). The beach party film on the site was replaced by one made with the new rules | **The user**: names a dream, then a yes for each paid step (step 15) |
-| 3 short questions before a film (what it felt like, what felt wrong, and one from the dream's own words) | Built 23 Dec. The answers go into the storyboard, the pictures and the clips (`docs/FILM-CRAFT.md`, rule F11). The site shows the questions only when the database can save the answers | **The user**: run one SQL file (step 5b) |
+| 3 short questions before a film (what it felt like, what felt wrong, and one from the dream's own words) | Built 23 Dec. The answers go into the storyboard, the pictures and the clips (`docs/FILM-CRAFT.md`, rule F11). Live since 23 Dec, 10:20 UTC | Nothing |
 | "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
 | Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request (#41) | **The user**: approve the text. Contact address and minimum age (14) are decided (23 Dec) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |

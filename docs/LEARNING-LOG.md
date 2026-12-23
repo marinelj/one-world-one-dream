@@ -560,3 +560,13 @@ Vercel, GitHub.
 - **Proof:** `felt_lines`, `public_title` and rule F11 in `dreamclip/auto/pipeline.py`, `js/questions.js`,
   `test_the_dreamers_answers_reach_the_director_the_critic_the_pictures_and_the_clips`. Not proven yet: that real pictures and
   video follow the answers. That needs a paid run.
+
+#### 2026-12-23: Test a key before you save it
+- **What happened:** the owner made a new Supabase token, but only 4 characters were saved, and Supabase refused it. The steps said:
+  copy the token, then paste a command. Copying the command replaces the token, and the command saved whatever it got.
+- **Lesson:**
+  1. **Start the command first, then copy the secret.** There is only one clipboard.
+  2. **A script that saves a key should try the key first**, and say in plain words what is wrong with it. The second try worked at once.
+  3. **Say why a step goes to the owner.** We had handed over a database file because an older note said that the key was dead,
+     but we did not say so. The owner had to ask "why don't you execute it?".
+- **Proof:** all 9 SQL files are applied. Asked without signing in, the live database refuses both to read and to save answers.

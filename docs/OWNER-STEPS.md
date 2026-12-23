@@ -50,14 +50,9 @@ Claude set it up from your MacBook Air with the access token you saved there
    - New SQL file, 15 Dec: `20261215140000_film_picks.sql` (the film card quietly remembers your choices). You said
      yes to Claude running it with `migrate` from the Air after its PR merged. Until it runs, the card starts from the
      dream, as before.
-5b. **Switch on the 3 questions before a film** (23 Dec, 1 minute, free). Do this after the pull request is merged:
-    1. Open [the SQL file](https://raw.githubusercontent.com/marinelj/one-world-one-dream/main/supabase/migrations/20261223090000_film_answers.sql),
-       select all the text and copy it.
-    2. Open [a new query in Supabase](https://supabase.com/dashboard/project/xhjqnqfkjwlcbcmoyrjq/sql/new), paste, and press **Run**.
-       You should see "Success. No rows returned". Running it twice does no harm.
-    3. Open one of your own dreams on the site. The 3 questions are in its "Dream film" card.
-
-    Until then, the site and the film maker work as before, and no question is shown.
+5b. ✅ Done (23 Dec, Claude ran it from the Air with your new Supabase token). **Switch on the 3 questions before a film**:
+    `20261223090000_film_answers.sql` is in the live database. All 9 SQL files are applied now. To see it, sign in and open one
+    of your own dreams: the questions are in its "Dream film" card.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
