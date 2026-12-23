@@ -1,9 +1,10 @@
 """Dream text -> finished clip, every step by itself (stdlib only, python 3.9 ok).
 
   1. director  Qwen4-Max (Model Studio) writes the storyboard, 5 still prompts and 5 clip prompts (JSON).
-  2. stills    Nano Banana 3 (Gemini API) draws the 5 stills, 2K 16:9. When the dream comes back to a place, the still
-               gets the earlier picture of that place as its guide, so the house stays the same house. Each still also
-               has its own light, so the picture turns cold or pale when the dream does.
+  2. stills    Nano Banana 3 (Gemini API) draws the 5 stills, 2K 16:9. Each still gets up to 2 earlier pictures as
+               guides, and each guide has one job (still_guides): the place that the dream comes back to, or the people,
+               houses and objects that were already drawn. So the house stays the same house, also seen from its deck.
+               Each still also has its own light, so the picture turns cold or pale when the dream does.
   3. clips     HappyWan (Model Studio) turns each still into a clip: first frame = its still, and last frame = the
                next still when the director says the action flows straight on (no place jump).
   4. join      ffmpeg joins the clips (skipped when ffmpeg is missing).
@@ -41,6 +42,7 @@ GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-3.5-flash-li
 GEMINI_VISION_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
 VISION_IN_USD_PER_M, VISION_OUT_USD_PER_M = 0.30, 2.50
 MAX_STILL_REDRAWS = int(os.environ.get("STILL_MAX_REDRAWS", "2"))
+MAX_GUIDES = 2                            # earlier pictures sent along with a still (about 0.012 CNY each)
 VIDEO_MODEL = "happywan"
 VIDEO_RES = "480P"
 VIDEO_CNY_PER_S = 0.30
@@ -191,7 +193,8 @@ F1. One turning point: find the moment after which the dream is not the same any
 F2. One shot, one job: "job" says in a few words the ONE new fact or feeling a still gives. No two stills have the same job.
 F3. Set up, then pay off: a change only surprises when the viewer clearly saw the state before it. The "before" still shows the thing that will change large and clear. When "before" and "after" are the same place, "after" is seen from the same spot and the same angle, so that only the change is different. An important thing that the dream leaves behind, loses or comes back for is clearly seen in the "before" still, where it was left. It is still there in the "after" still, unless the dream itself says that it is gone.
 F4. Distance is emotion: "size" is "wide" (a place, loneliness, a crowd), "medium" (people and what they do) or "close" (a feeling, a threat, one important object). The camera is the dreamer's eyes, so "close" means that the person or thing is really near. Use at least two sizes in the film, and write the size into the still prompt.
-F5. One fixed list: "fixed" names every person, outfit, object and building (seen from outside) that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names the ones that are in that picture. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt.
+F5. One fixed list: "fixed" names every person, outfit, piece of furniture, object, vehicle and building that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names all the ones that are in that picture, also when only a part of them is seen or they stand far away. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt. The image model also gets an earlier picture of everything in "shows" as its guide: a thing that is missing in "shows" becomes a different thing.
+F5a. A house has an outside: a building that is seen from outside in more than one still has its own entry for that, for example "friends' house, outside", with the number of floors, walls, roof, windows and size. A house seen from the beach and later from its own deck, garden or street is the same house, so both stills name it in "shows". When the dream first sees many houses and later goes to one of them, that one already stands among them in the first still. A room is not its outside: a room that comes back needs only rule 10a.
 F6. Light follows the feeling: rule 9d. Keep the light while the mood stays; change it when the mood changes.
 F7. Cut on movement or on a matching shape, where it comes naturally: the last beat of a clip ends on a movement or a shape that the next still takes up (something rolls to the right, and the next picture also moves to the right; a round lamp, then the moon). Mark that next shot's transition "match cut". Never add an object only for this. A plain "cut" is the normal transition; use "dissolve" only when time passes or one thing melts into another, and a fade only for falling asleep or waking.
 F8. Sound carries the mood: each clip has its own "sound": only what is heard in that clip, and in its last second, if it helps, the first soft sound of the next scene. For an empty or eerie moment write near silence and one small sound.
@@ -347,6 +350,9 @@ def to_jpeg(src, dest, max_px=None):
 
 # ---------- the plan the director must return ----------
 CUT = re.compile(r"\b(?:hard|jump|smash)\s+cut\b(?:\s+to\b)?|\bcuts?\s+to\b", re.I)
+# "a low hum rises, then cuts to silence" and "the music cuts to ..." are about the sound, not about the picture.
+_SOUND_CUT = (re.compile(r"\b(?:sounds?|audio|music|song|hum|noise|voices?)\s+(?:\w+ly\s+)?$", re.I),
+              re.compile(r"\s*(?:\w+\s+)?(?:silence|quiet|mute)\s*(?:[.,;:!?]|$|(?:and|then|as|while)\b)", re.I))
 _CUT_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:s\s*)?(?:[-\u2013\u2014]|to)\s*(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?\b", re.I)
 _CUT_AT = re.compile(r"\bat\s+(?:second\s+)?(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?\b)?", re.I)
 
@@ -357,6 +363,8 @@ def mid_clip_cuts(prompt):
     out = []
     for m in CUT.finditer(prompt):
         before, at = prompt[:m.start()], None
+        if m.group(0).lower().startswith("cut") and (_SOUND_CUT[0].search(before) or _SOUND_CUT[1].match(prompt[m.end():])):
+            continue
         marks = [(x.start(), x.end(), x) for x in _CUT_RANGE.finditer(before)]
         marks += [(x.start(), x.end(), x) for x in _CUT_AT.finditer(before)]
         if marks:
@@ -371,6 +379,17 @@ def mid_clip_cuts(prompt):
 
 def _place_key(name):
     return re.sub(r"\W+", " ", str(name or "").lower()).strip()
+
+
+_ABSENT = re.compile(r"\b(?:no|not|without|nor|never|gone|missing|absent|instead of|no longer)\b[^.;:]{0,40}$", re.I)
+
+
+def _names(prompt, name):
+    """True when a prompt names this person or thing as something in the picture ("no sign of the armchair" is not)."""
+    for m in re.finditer(r"\b%s\b" % re.escape(name), str(prompt or ""), flags=re.I):
+        if not _ABSENT.search(prompt[:m.start()]) and not re.match(r"[^.;:,]{0,20}\b(?:gone|missing|absent)\b", prompt[m.end():], flags=re.I):
+            return True
+    return False
 
 
 def same_place_ids(stills):
@@ -407,9 +426,11 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
     for i, (s, same) in enumerate(zip(stills, same_place_ids(stills))):
         size = text(s.get("size")).lower()
         shows = s.get("shows") if isinstance(s.get("shows"), list) else []
+        named = {known[text(x).lower()] for x in shows if text(x).lower() in known}
+        named |= {f["name"] for f in fixed if _names(s["prompt"], f["name"])}  # the director sometimes forgets one
         out_stills.append({"id": ids[i], "job": text(s.get("job")), "place": text(s.get("place")), "same_place_as": same,
                            "size": size if size in SHOT_SIZES else "", "light": text(s.get("light")),
-                           "shows": [known[text(x).lower()] for x in shows if text(x).lower() in known], "prompt": text(s["prompt"])})
+                           "shows": [f["name"] for f in fixed if f["name"] in named], "prompt": text(s["prompt"])})
     turn = d.get("turn") if isinstance(d.get("turn"), dict) else {}
     before, after = text(turn.get("before")), text(turn.get("after"))
     if after in ids[1:]:
@@ -756,9 +777,9 @@ Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
 2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks or castles, or by regional stereotypes that the dreamer did not choose? Are the dream's strange details kept as told, without an explanation?
 3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
 4. pov_and_wardrobe: Clean first-person eye-level POV (ZERO disembodied hands pinned to the bottom edge unless actively gripping/pushing an object in that exact beat) and authentic everyday clothes matching the dream scene (ZERO unrequested robes/cloaks/uniforms)?
-5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; it must never cut to a place that has its own still.
+5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; such a moment needs no still and no last_still, so never ask for one. It must never cut to a place that has its own still. last_still is only the id of the next still, or null.
 6. style_harmony: Does the visual look/style enhance lens and rendering texture WITHOUT hijacking the dream's plot, architecture, or clothing?
-7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
+7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? "same_place_as" is only for the same room or the same spot. A house seen from the beach, its deck and its rooms are different spots, so there it stays null, and "shows" joins them. Is every person, piece of furniture, object and building (seen from outside) that is in more than one still in "fixed", and in "shows" of each of these stills (a house seen from the beach and later from its own deck is the same house)? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
 8. turn_and_shots: Does "turn" name the moment that really changes the dream? Does the "before" still show the thing that will change large and clear, so that the "after" still surprises? Is an object that the dream leaves behind or comes back for visible where it was left? Does every still give one new fact or feeling, at a distance that fits it (wide for a place or loneliness, close for a feeling or a threat)?
 
 Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues" (at most 5, one sentence each), and write exact surgical fixes in "rewrite_instructions" (at most 150 words). The fixes must fit 5 stills, 5 clips and at most one cut inside a clip.
@@ -1029,12 +1050,15 @@ Check every image strictly for these 9 visual defects:
 6. A different place: when the text says that a still shows the same place as an earlier still, compare the two images. The room shape, windows, doors, stairs, ceiling, floor and big furniture must be recognisably the same; only what the prompt changes may differ. Answer in "same_place": true or false, or null when the still has no earlier picture.
 7. Wrong light: the light and colours do not match the still's intended light (for example a warm golden glow where cold, pale light was asked).
 8. An impossible object or view: something has a missing, doubled or wrong part (an armchair without a back, a table with three legs), or it is seen from a side that the viewer could not see in that moment (someone who pushes an armchair away from himself sees its back, not its seat).
-9. A thing that changes: the same building, piece of furniture, vehicle or outfit looks clearly different from an earlier still, also when the two stills show different places (a big white mansion from the beach that has become a small wooden cottage from its deck).
+9. A thing that changes: the same person, building, piece of furniture, vehicle or outfit looks clearly different from an earlier still, also when the two stills show different places (a big white mansion from the beach that has become a small wooden cottage from its deck). The text says which things to compare in which images. Another side, distance or light is not a change; another shape, number of floors, material, colour, face or outfit is. Write the names of the changed things in "changed" of the LATER still, exactly as the text names them.
 
-Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still, write a concrete "prompt_fix" sentence telling the image generator exactly what to remove/change on redraw.
+Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still:
+- list the numbers of the defects above in "defects";
+- write a concrete "prompt_fix" sentence telling the image generator exactly what to remove/change, and what must be there instead;
+- set "repair" to "edit" when the picture is right except for one or two things that can be changed while everything else stays (a wrong chair, a wrong house in the background), or to "redraw" when the view, the place, the moment or most of the picture is wrong.
 
 JSON shape, with one entry for every still:
-{"pass":true,"stills":[{"id":"still1","seen":"","pass":true,"score":5,"same_place":null,"issues":[],"prompt_fix":""}]}"""
+{"pass":true,"stills":[{"id":"still1","seen":"","pass":true,"score":5,"same_place":null,"changed":[],"defects":[],"issues":[],"prompt_fix":"","repair":null}]}"""
 
 
 def still_reference(plan, i, no_ref=()):
@@ -1050,9 +1074,69 @@ def still_reference(plan, i, no_ref=()):
     return None, None
 
 
-def still_text(plan, i, ref=None):
+def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None):
+    """The pictures that go along with the prompt of still i, at most MAX_GUIDES, each with one job:
+      {"for": "draft", "id": "still3-try1"}        a first draft with one mistake; everything else in it stays
+      {"for": "flow" | "place", "id": "still2"}    see still_reference
+      {"for": "look", "id": "still1", "names": []} the people and things (from "fixed") to take over from that picture
+    drawn: ids of the stills that are already there (default: all earlier ones). A redrawn still can also look at a later one.
+    edit: {"draft": file name without .jpg, "names": [...]} to repair a draft instead of drawing the still again."""
+    stills = plan["stills"]
+    still, order = stills[i], [s["id"] for s in stills]
+    ready = [x for x in order if x != still["id"] and (x in order[:i] if drawn is None else x in drawn)]
+    guides, need = [], list(still.get("shows") or [])
+    if edit:
+        guides.append({"for": "draft", "id": edit["draft"]})
+        need = [n for n in need if n in (edit.get("names") or [])]
+    else:
+        ref, ref_id = still_reference(plan, i, no_ref)
+        if ref and ref_id in ready:
+            guides.append({"for": ref, "id": ref_id})
+            need = [n for n in need if n not in _shows(plan, ref_id)]  # this picture already shows them
+    if still["id"] in no_look:
+        return guides
+    used = {g["id"] for g in guides}
+    while need and len(guides) < MAX_GUIDES:
+        # The picture that shows most of what is still missing; the earliest one when two show as much.
+        best = max((x for x in ready if x not in used), key=lambda x: (len(set(need) & set(_shows(plan, x))), -order.index(x)), default=None)
+        names = [n for n in need if best and n in _shows(plan, best)]
+        if not names:
+            break
+        guides.append({"for": "look", "id": best, "names": names})
+        used.add(best)
+        need = [n for n in need if n not in names]
+    return guides
+
+
+def guide_note(g):
+    return {"draft": "repaired from %s", "flow": "runs on from %s", "place": "same place as %s"}[g["for"]] % g["id"] if g["for"] != "look" \
+        else "%s as in %s" % (" + ".join(g["names"]), g["id"])
+
+
+def _shows(plan, still_id):
+    return next((s.get("shows") or [] for s in plan["stills"] if s["id"] == still_id), [])
+
+
+GUIDE_TEXT = {
+    "draft": ("is a first draft of this picture. Keep its view, place, people, objects, light and colours exactly as they are. Change only "
+              "what the visual quality fix above names, and let the new part fit in so well that nobody sees the change."),
+    "flow": ("comes just before this picture. Keep the same visual style, palette, light and film grain. Only keep a person or place from "
+             "it if this prompt explicitly describes them."),
+    "place": ("shows this same place earlier in the film. It is the same room or the same spot, so keep its shape, walls, windows, doors, "
+              "stairs, ceiling, floor and big furniture where they are, seen from the same position and angle, unless this prompt asks for "
+              "another view. Take the state of the place (tidy or messy, full or empty), the people, the time of day and the light only from "
+              "this prompt, not from this image."),
+    "look": ("is another scene of the same film. Take only this from it: %s. Each of them is the very same one here: the same shape, parts, "
+             "material, colours and size, and for a person the same face, hair and clothes, unless this prompt says that they have changed. "
+             "Draw them from the side, at the distance and in "
+             "the position that this prompt asks for. Take nothing else from this image: not its place, its view, its light, or anyone or "
+             "anything else in it."),
+}
+
+
+def still_text(plan, i, guides=()):
     """The exact text Nano Banana 3 gets for still i: the director's prompt, consistent look, the dreamer's choices and
-    the scene's own light. ref says what the attached image is for: "flow", "place" or None (see still_reference)."""
+    the scene's own light, then what each attached picture is for (see still_guides)."""
     still = plan["stills"][i]
     text = still["prompt"]
     if fixed_lines(plan, still):
@@ -1066,14 +1150,9 @@ def still_text(plan, i, ref=None):
         text += "\n\nThe dreamer's choices for this picture (follow them exactly):\n" + "\n".join("- " + x for x in extra)
     if still.get("light"):
         text += "\n\n%s: %s" % (light_head(plan, "picture"), still["light"])
-    if ref == "flow":
-        text += ("\n\nKeep the same visual style, palette, light and film grain as the reference image. "
-                 "Only keep a person or place from the reference image if this prompt explicitly describes them.")
-    elif ref == "place":
-        text += ("\n\nThe reference image shows this same place earlier in the film. It is the same room or the same spot, so keep "
-                 "its shape, walls, windows, doors, stairs, ceiling, floor and big furniture where they are, seen from the same "
-                 "position and angle, unless this prompt asks for another view. Take the state of the place (tidy or messy, full or "
-                 "empty), the people, the time of day and the light only from this prompt, not from the reference image.")
+    for n, g in enumerate(guides, 1):
+        what = GUIDE_TEXT[g["for"]]
+        text += "\n\nReference image %d %s" % (n, what % ", ".join(g["names"]) if g["for"] == "look" else what)
     return text
 
 
@@ -1103,12 +1182,26 @@ def banana_cost_usd(usage):
             elif isinstance(v, (int, float)):
                 flat[(p + k).lower()] = v
     walk(usage)
-    tin = sum(v for k, v in flat.items() if ("input" in k or "prompt" in k) and "token" in k and "cache" not in k and "detail" not in k)
+    tin = sum(v for k, v in flat.items() if ("input" in k or "prompt" in k) and "token" in k and "cache" not in k and "detail" not in k and "initial" not in k)
     tthink = sum(v for k, v in flat.items() if ("thought" in k or "thinking" in k or "reasoning" in k) and "token" in k)
     ttext = sum(v for k, v in flat.items() if "output" in k and "text" in k and "token" in k)
     if not tin:
         return BANANA_PLAN_USD, False
     return BANANA_IMAGE_USD + tin * BANANA_IN_USD_PER_M / 1e6 + (tthink + ttext) * BANANA_TEXT_OUT_USD_PER_M / 1e6, True
+
+
+def seen_before(plan, still):
+    """[(earlier still id, names)]: the first still that shows each person or thing of this still (for the picture check)."""
+    out, first = {}, {}
+    for s in plan["stills"]:
+        if s["id"] == still["id"]:
+            break
+        for n in s.get("shows") or []:
+            first.setdefault(n, s["id"])
+    for n in still.get("shows") or []:
+        if n in first:
+            out.setdefault(first[n], []).append(n)
+    return sorted(out.items())
 
 
 def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=print):
@@ -1126,6 +1219,8 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
             brief.append("Intended light of %s: %s" % (s["id"], s["light"]))
         if s.get("same_place_as"):
             brief.append("%s shows the same place as %s: compare these two images." % (s["id"], s["same_place_as"]))
+        for other, names in seen_before(plan, s):
+            brief.append("%s shows again what %s shows: %s. Compare them in these two images." % (s["id"], other, ", ".join(names)))
     user_parts = [{"text": "\n\n".join(brief)}]
 
     with tempfile.TemporaryDirectory() as td:
@@ -1139,7 +1234,7 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
     body = {
         "systemInstruction": {"parts": [{"text": VISUAL_CRITIC_SYSTEM}]},
         "contents": [{"role": "user", "parts": user_parts}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4000, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 5000, "responseMimeType": "application/json"},
     }
     t0 = time.time()
     models_to_try = [GEMINI_VISION_MODEL] + [m for m in ("gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash") if m != GEMINI_VISION_MODEL]
@@ -1186,12 +1281,19 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
         same = entry.get("same_place") if s.get("same_place_as") and isinstance(entry.get("same_place"), bool) else None
         if same is False and not iss:
             iss = ["it is not the same place as in %s" % s["same_place_as"]]
+        shows = {n.lower(): n for n in s.get("shows") or []}
+        changed = [shows[str(x).strip().lower()] for x in (entry.get("changed") if isinstance(entry.get("changed"), list) else [])
+                   if str(x).strip().lower() in shows]
+        if changed and not iss:
+            iss = ["%s does not look the same as before" % ", ".join(changed)]
+        defects = [int(x) for x in (entry.get("defects") if isinstance(entry.get("defects"), list) else []) if str(x).strip().isdigit()]
         ok = bool(entry.get("pass", True)) and sc >= 4 and not iss
         if not ok:
             all_ok = False
             if not iss:
                 iss = ["score %d/5 below visual threshold 4/5" % sc]
-        norm_stills.append({"id": sid, "pass": ok, "score": sc, "same_place": same, "issues": iss, "prompt_fix": fix})
+        norm_stills.append({"id": sid, "pass": ok, "score": sc, "same_place": same, "changed": changed, "defects": defects, "issues": iss,
+                            "prompt_fix": fix, "repair": "edit" if entry.get("repair") == "edit" else "redraw"})
     return {"pass": all_ok, "stills": norm_stills}
 
 
@@ -1199,7 +1301,9 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
     key = read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     done = state.setdefault("stills_done", {})
-    no_ref = set(state.get("stills_no_ref") or [])
+    no_ref = set(state.get("stills_no_ref") or [])     # drawn without the picture of its place
+    no_look = set(state.get("stills_no_look") or [])   # drawn without pictures of its people and things
+    edits = state.setdefault("stills_edit", {})        # to repair from the first draft: {"still3": {"draft": ..., "names": [...]}}
     later = {"clips"} if after is None else set(after)
     redraw_limit = max(0, int(MAX_STILL_REDRAWS if max_redraws is None else max_redraws))
 
@@ -1215,19 +1319,19 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
         for pos, i in enumerate(todo_indices):
             s = plan["stills"][i]
             path = os.path.join(out, "stills", s["id"] + ".jpg")
-            # An earlier still is the guide when the clip before it runs straight into this one, or when the dream comes
-            # back to that place, unless Gate 2 took the guide away (see below).
-            ref, ref_id = still_reference(plan, i, no_ref)
-            ref_path = os.path.join(out, "stills", ref_id + ".jpg") if ref else None
-            if ref and not os.path.isfile(ref_path):
-                ref = ref_path = None
+            # Earlier pictures are the guides for the place, the people and the things, unless Gate 2 took them away (see below).
+            picture = lambda sid: os.path.join(out, "stills", sid + ".jpg")
+            edit = edits.get(s["id"])
+            if edit and not os.path.isfile(picture(edit["draft"])):
+                edit = None
+            drawn = {x["id"] for x in plan["stills"] if x["id"] in done and os.path.isfile(picture(x["id"]))}
+            guides = still_guides(plan, i, no_ref, no_look, drawn, edit)
             left = len(todo_indices) - pos - 1
             worst = BANANA_WORST_USD * FX_CNY_PER_USD
             ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned(later)))
-            text = still_text(plan, i, ref)
-            parts = [{"type": "text", "text": text}]
-            if ref_path:
-                parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(ref_path)).decode()})
+            parts = [{"type": "text", "text": still_text(plan, i, guides)}]
+            for g in guides:
+                parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(picture(g["id"]))).decode()})
             body = {"model": BANANA_MODEL, "input": parts,
                     "response_format": {"type": "image", "aspect_ratio": "16:9", "image_size": "2K"}}
             t0 = time.time()
@@ -1261,9 +1365,10 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             step_label = ("still " + s["id"]) if round_idx == 0 else ("still %s redraw %d" % (s["id"], round_idx))
             ledger.add(step_label, usd * FX_CNY_PER_USD, {"usage": usage, "measured": measured, "seconds": round(time.time() - t0), "round": round_idx + 1})
             done[s["id"]] = os.path.relpath(path, out)
+            edits.pop(s["id"], None)
             drew_any = True
             save()
-            log("stills: %s saved in %ds, about $%.3f%s" % (s["id"], time.time() - t0, usd, ", same place as %s" % ref_id if ref == "place" else ""))
+            log("stills: %s saved in %ds, about $%.3f%s" % (s["id"], time.time() - t0, usd, "".join(", " + guide_note(g) for g in guides)))
 
         if not drew_any and state.get("stills_critic_done"):
             return
@@ -1292,12 +1397,15 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             save()
             return
 
+        # The first time, a picture with one wrong thing is repaired from its own draft, so that all the good parts stay.
+        # What does not get right that way is drawn again from the start.
+        repair = {x["id"] for x in failed if round_idx == 0 and x.get("repair") == "edit" and x.get("same_place") is not False}
         # A still drawn from a picture that is drawn again must follow it, or the place would no longer match.
-        bad_ids = {x["id"] for x in failed}
+        bad_ids = {x["id"] for x in failed} - repair
         follow = []
         for i, s in enumerate(plan["stills"]):
             ref, ref_id = still_reference(plan, i, no_ref)
-            if ref == "place" and s["id"] not in bad_ids and (ref_id in bad_ids or ref_id in follow):
+            if ref == "place" and s["id"] not in bad_ids | repair and (ref_id in bad_ids or ref_id in follow):
                 follow.append(s["id"])
 
         redraw_cost = (len(failed) + len(follow)) * BANANA_WORST_USD * FX_CNY_PER_USD + planned(later)
@@ -1308,8 +1416,9 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             save()
             return
 
-        log("stills critic: round %d flagged %s -> selectively redrawing (%s)%s" % (
-            round_idx + 1, ",".join(x["id"] for x in failed), bad_desc[:200],
+        log("stills critic: round %d flagged %s -> %s (%s)%s" % (
+            round_idx + 1, ",".join(x["id"] for x in failed),
+            "repairing" if len(repair) == len(failed) else "selectively redrawing", bad_desc[:200],
             "; also %s, to keep the same place" % ",".join(follow) if follow else ""))
         idx_by_id = {s["id"]: idx for idx, s in enumerate(plan["stills"])}
         for x in failed + [{"id": sid, "follows": True} for sid in follow]:
@@ -1327,16 +1436,23 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             done.pop(sid, None)
             if x.get("follows"):
                 continue
-            # The guide itself can cause the defect (old mess or people coming along). A picture of the same place gets one
-            # more try with its guide, because without it the house changes; after that the picture matters more.
-            ref, _ = still_reference(plan, idx_by_id[sid], no_ref)
-            if ref == "flow" or (ref == "place" and round_idx > 0 and x.get("same_place") is not False):
-                no_ref.add(sid)
             fix = x.get("prompt_fix") or ("Fix visual defects: " + "; ".join(x.get("issues") or []))
+            if sid in repair:
+                told = " ".join([fix] + (x.get("issues") or []))
+                shows = plan["stills"][idx_by_id[sid]].get("shows") or []
+                edits[sid] = {"draft": "%s-try%d" % (sid, round_idx + 1), "names": [n for n in shows if n in (x.get("changed") or []) or _names(told, n)]}
+            else:
+                # The guide itself can cause the defect (old mess or people coming along). A picture of the same place gets
+                # one more try with its guide, because without it the house changes; after that the picture matters more.
+                ref, _ = still_reference(plan, idx_by_id[sid], no_ref)
+                if ref == "flow" or (ref == "place" and round_idx > 0 and x.get("same_place") is not False):
+                    no_ref.add(sid)
+                if 4 in (x.get("defects") or []) or (round_idx > 0 and not x.get("changed")):
+                    no_look.add(sid)
             marker = "\n\nVisual quality fix (must correct from previous draft): "
             base_p = plan["stills"][idx_by_id[sid]]["prompt"].split(marker)[0]
             plan["stills"][idx_by_id[sid]]["prompt"] = base_p + marker + fix
-        state["stills_no_ref"] = sorted(no_ref)
+        state["stills_no_ref"], state["stills_no_look"] = sorted(no_ref), sorted(no_look)
         with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
             json.dump(plan, f, indent=1, ensure_ascii=False)
         save()

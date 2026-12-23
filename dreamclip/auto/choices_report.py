@@ -32,7 +32,7 @@ def prompts(plan, dream, place, people, choices):
     p = pipeline.apply_choices(copy.deepcopy(plan), None, people, choices)
     out = {"Director's message": pipeline.director_message(dream, place, None, people, choices)}
     for i in range(len(p["stills"])):
-        out["Still %d (Nano Banana 3)" % (i + 1)] = pipeline.still_text(p, i, pipeline.still_reference(p, i)[0])
+        out["Still %d (Nano Banana 3)" % (i + 1)] = pipeline.still_text(p, i, pipeline.still_guides(p, i))
     for c in p["clips"]:
         out["Clip %s (HappyWan)" % c["id"][-1]] = pipeline.clip_text(p, c)
     frames = ["clip %s: first frame %s, last frame %s" % (c["id"][-1], c["first_still"], c["last_still"] or "none") for c in p["clips"]]
