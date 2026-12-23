@@ -50,7 +50,7 @@ N_STILLS = 5                              # pictures and clips in a new film; fi
 SECONDS = 20
 MIN_CLIP_S = 3
 SHOT_SIZES = ("wide", "medium", "close")
-FILM_CHECK_CNY = 0.10                      # typical cost of the look at the finished film (filmcheck.py)
+FILM_CHECK_CNY = 0.20                      # typical cost of the look at the finished film (filmcheck.py)
 MIN_CUT_PART_S = 1.5                      # with a cut inside a clip, each side of the cut lasts at least this long
 
 QWEN_URL = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/") + "/chat/completions"
@@ -1376,6 +1376,10 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             return
 
         vrev = critique_stills(dream or state.get("dream", ""), plan, out, key, ledger, later, round_idx + 1, log=log)
+        if not vrev.get("skipped"):
+            # One big question misses another house or room, so the pictures are also compared two by two, without the story.
+            import filmcheck
+            vrev = filmcheck.add_pairs(vrev, filmcheck.compare_stills(plan, out, ledger, planned(later), log))
         reviews = state.setdefault("stills_reviews", [])
         reviews.append(dict(vrev, round=round_idx + 1))
         with open(os.path.join(out, "stills-review.json"), "w", encoding="utf-8") as f:

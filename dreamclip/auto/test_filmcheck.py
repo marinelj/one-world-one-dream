@@ -19,11 +19,29 @@ PLAN = {
     "clips": [{"id": "clip%d" % i, "first_still": "still%d" % i, "last_still": None, "duration": 3, "covers_shots": [i],
                "prompt": "0-1 s: it moves. 1-3 s: it moves on."} for i in (1, 2, 3)],
 }
-ANSWER = {
-    "clips": [{"id": "clip1", "seen": "a beach", "problems": []}, {"id": "clip2", "seen": "a room", "problems": []}, {"id": "clip3", "seen": "a room", "problems": []}],
-    "moments": [{"n": 1, "there": "yes", "at": 0.5}, {"n": 2, "there": "weak", "at": 4, "why": "only six people"}, {"n": 3, "there": "yes", "at": 7}],
-    "forgotten": [], "scores": {"story": 4, "places": 5, "people_and_things": 5, "movement": 4, "feeling": 4}, "summary": "It is good.",
-}
+WITNESS = {"place": "a living room with stairs", "people": "six people talk", "things": "a brown armchair is pushed over the floor", "light": "warm", "change": "nothing", "odd": ""}
+VERDICT = {"moments": [{"n": 1, "there": "yes", "view": 1, "quote": "a brown armchair is pushed"}, {"n": 2, "there": "weak", "view": 2, "quote": "Six people talk", "why": "only six"},
+                       {"n": 3, "there": "yes", "view": 3, "quote": "a living room"}], "against": []}
+
+
+class Gemini:
+    """A fake Gemini: it knows which small question it got, and counts them."""
+
+    def __init__(self, verdict=VERDICT, same="yes", code=200, witness=WITNESS):
+        self.verdict, self.same, self.code, self.witness, self.asked = verdict, same, code, witness, []
+
+    def __call__(self, method, url, headers=None, body=None, out_file=None, timeout=300):
+        parts = body["contents"][0]["parts"]
+        text = parts[0]["text"]
+        kind = next(k for k in ("COMPARE", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
+        self.asked.append((kind, text, [p["inlineData"]["mimeType"] for p in parts if "inlineData" in p]))
+        answer = {"COMPARE": {"first": "wooden stairs on the right", "second": "x", "differences": ["no stairs", "another floor"], "same": self.same(text) if callable(self.same) else self.same},
+                  "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
+        return self.code, json.dumps({"candidates": [{"content": {"parts": [{"text": answer if isinstance(answer, str) else json.dumps(answer)}]}}],
+                                      "usageMetadata": {"promptTokenCount": 3000, "candidatesTokenCount": 300}})
+
+    def of(self, kind):
+        return [x for x in self.asked if x[0] == kind]
 
 
 def ffmpeg(*args):
@@ -124,74 +142,100 @@ class Measure(unittest.TestCase):
         self.assertEqual(self.kinds(film), [])  # plain cuts, and the times follow
 
     # ---------- the paid look, with fake answers ----------
-    def look(self, answer=ANSWER, code=200, film=None, cap=1.0, plan=PLAN):
-        sent = []
-
-        def curl(method, url, headers=None, body=None, out_file=None, timeout=300):
-            sent.append(body)
-            return code, json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(answer) if isinstance(answer, dict) else answer}]}}],
-                                     "usageMetadata": {"promptTokenCount": 26000, "candidatesTokenCount": 1500}})
-        ledger, logs = pipeline.Ledger({}, cap), []
-        with mock.patch.object(pipeline, "curl", curl), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
+    def look(self, gemini=None, film=None, cap=1.0, plan=PLAN):
+        gemini, ledger, logs = gemini or Gemini(), pipeline.Ledger({}, cap), []
+        with mock.patch.object(pipeline, "curl", gemini), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
             res = filmcheck.check_film(film or self.good, plan, self.out, DREAM, ledger, logs.append)
-        return res, sent, ledger, logs
+        return res, gemini, ledger, logs
 
-    def test_the_look_gets_the_dream_the_storyboard_the_frames_and_the_sound(self):
-        res, sent, ledger, _ = self.look()
-        self.assertTrue(res["pass"])
-        parts = sent[0]["contents"][0]["parts"]
-        for words in (DREAM, "- armchair: brown leather, tall back", "clip3, 6.0 to 8.5 s of the film", "(the same place as in clip2: compare them)",
-                      "Light: cold", "2. everyone came (planned in clip2)"):
-            self.assertIn(words, parts[0]["text"])
-        labels = [p["text"] for p in parts[1:] if "text" in p]
-        self.assertEqual({x.split(",")[0] for x in labels[:-1]}, {"clip1", "clip2", "clip3"})
-        kinds = [p["inlineData"]["mimeType"] for p in parts if "inlineData" in p]
-        self.assertEqual((kinds[-1], set(kinds[:-1])), ("audio/wav", {"image/jpeg"}))
-        self.assertAlmostEqual(ledger.total, (26000 * 0.30 + 1500 * 2.50) / 1e6 * 7.3, delta=0.01)
+    def test_nobody_who_sees_the_film_knows_the_story(self):
+        res, g, ledger, _ = self.look()
+        self.assertTrue(res["pass"], res["problems"])
+        self.assertEqual({k: len(g.of(k)) for k in ("WITNESS", "COMPARE", "LISTEN", "JUDGE")}, {"WITNESS": 3, "COMPARE": 4, "LISTEN": 1, "JUDGE": 1})
+        for kind, text, media in g.asked:
+            if kind == "JUDGE":
+                self.assertEqual(media, [])  # it never sees the film
+                for words in (DREAM, "2. everyone came", "View 3 (6.0 to 8.5 s)", "Light: cold", "Witness: place: a living room with stairs.", "0 s: waves"):
+                    self.assertIn(words, text)
+            else:
+                for story in ("chair", "everyone", "clean house", "photoreal", "dream"):
+                    self.assertNotIn(story, text.replace("clean room", ""))
+        self.assertAlmostEqual(ledger.total, 9 * (3000 * 0.30 + 300 * 2.50) / 1e6 * 7.3, delta=0.01)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "film-check.jpg")))
         with open(os.path.join(self.out, "film-check.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["look"]["moments"][1]["there"], "weak")
+            self.assertEqual([m["there"] for m in json.load(f)["look"]["moments"]], ["yes", "weak", "yes"])
 
-    def test_wrong_rooms_and_missing_moments_are_named_with_their_clip_and_price(self):
-        a = copy.deepcopy(ANSWER)
-        a["clips"][2]["problems"] = [{"kind": "wrong_place", "at": 7.2, "what": "the stairs are gone", "fix": "Keep the stairs."},
-                                     {"kind": "taste", "at": 7, "what": "a bit slow"}, {"kind": "changed", "at": 99, "what": "the chair is blue"}]
-        a["moments"][1] = {"n": 2, "there": "no", "why": "nobody is there"}
-        res, _, _, logs = self.look(a)
-        self.assertFalse(res["pass"])
-        self.assertFalse(res["broken"])
-        self.assertEqual([(p["kind"], p["clip"], p["at"]) for p in res["problems"]], [("wrong_place", "clip3", 7.2), ("changed", "clip3", 8.5), ("missing_moment", "clip2", 3.0)])
-        self.assertEqual(res["problems"][0]["prompt_fix"], "Keep the stairs.")
+    def test_another_room_is_named_with_its_clip_and_the_price_of_a_new_one(self):
+        res, _, _, logs = self.look(Gemini(same="no"))
+        self.assertFalse(res["pass"] or res["broken"])
+        self.assertEqual([(p["kind"], p["clip"], p["at"]) for p in res["problems"]],
+                         [("wrong_place", "clip1", 2.85), ("wrong_place", "clip2", 5.85), ("wrong_place", "clip3", 6.08), ("wrong_place", "clip3", 8.35)])
+        self.assertIn("the place is not the same as in clip2: no stairs; another floor", res["problems"][2]["what"])
+        self.assertIn("wooden stairs on the right", res["problems"][2]["prompt_fix"])
         self.assertTrue([x for x in logs if "make clip3 again, 0.90 CNY" in x], logs)
 
+    def test_a_moment_only_counts_with_a_real_quote(self):
+        v = {"moments": [{"n": 1, "there": "yes", "view": 1, "quote": "a chair is pushed to the beach"}, {"n": 2, "there": "no", "quote": "", "why": "nobody"}, {"n": 3, "there": "inside"}],
+             "against": [{"view": 3, "planned": "cold light", "quote": "light: warm"}, {"view": 2, "planned": "an empty room", "quote": "a big crowd"}, {"view": 9, "planned": "x", "quote": "warm"}]}
+        res, _, _, logs = self.look(Gemini(v))
+        self.assertEqual([m["there"] for m in res["look"]["moments"]], ["unknown", "no", "inside"])
+        self.assertEqual([(p["kind"], p["clip"], p["what"]) for p in res["problems"]],
+                         [("missing_moment", "clip2", "everyone came"), ("against", "clip3", "planned: cold light; seen: light: warm")])
+        self.assertTrue([x for x in logs if "not sure: pushing the chair" in x], logs)
+
+    def test_a_view_after_a_cut_is_compared_with_the_picture_that_showed_the_thing(self):
+        plan = copy.deepcopy(PLAN)
+        plan["clips"][2]["prompt"] = "0-1 s: it moves. At 1 s, hard cut to: the garden with the armchair."
+        both = [("clip2", 3.0, 6.0, False), ("clip3", 6.0, 7.0, False), ("clip3", 7.0, 9.0, True)]
+        self.assertEqual(filmcheck.film_pairs(plan, both), [(3.08, 5.85, 1, None, "clip2"), (3.08, 6.08, 2, None, "clip2"), (7.08, 8.85, 3, None, "clip3"), (3.08, 7.08, 3, "armchair", "clip2")])
+        plan["clips"][0]["prompt"] = "0-3 s: the camera moves, then the picture dissolves to a bedroom."
+        self.assertEqual(filmcheck.film_pairs(plan, [("clip1", 0.0, 3.0, False)]), [(0.08, 1.47, 1, None, "clip1")])  # not its last second
+
     def test_a_look_never_stops_a_film(self):
-        for kw, reason in (({"code": 503}, "HTTP 503"), ({"answer": "sorry"}, "unusable answer"), ({"cap": 0.2}, "no budget")):
-            res, sent, ledger, logs = self.look(**kw)
-            self.assertTrue(res["pass"], kw)
+        for g, cap, reason in ((Gemini(code=503), 1.0, "HTTP 503"), (Gemini("sorry"), 1.0, "unusable"), (Gemini(), 0.2, "no budget")):
+            res, _, _, logs = self.look(g, cap=cap)
+            self.assertTrue(res["pass"])
             self.assertIn(reason, res["look"]["skipped"])
             self.assertTrue([x for x in logs if "nobody looked" in x])
-        self.assertEqual(self.look({})[0]["look"]["scores"]["story"], 3)  # an empty answer is not praise
 
     def test_a_broken_film_is_not_sent_to_the_paid_look(self):
         ffmpeg("-i", self.good, "-an", self.film)
-        res, sent, ledger, _ = self.look(film=self.film)
-        self.assertEqual((sent, ledger.total, res["broken"]), ([], 0, True))
+        res, g, ledger, _ = self.look(film=self.film)
+        self.assertEqual((g.asked, ledger.total, res["broken"]), ([], 0, True))
+
+    # ---------- the pictures before the video ----------
+    def test_pictures_are_compared_two_by_two_and_a_wrong_one_is_sent_back(self):
+        plan = copy.deepcopy(PLAN)
+        plan["fixed"] += [{"name": "beach house", "look": "two floors, white walls"}, {"name": "Kai", "look": "a man with short hair"}]
+        plan["stills"][0]["shows"] = ["beach house", "Kai"]
+        plan["stills"][1]["shows"] = ["armchair", "beach house", "Kai"]
+        self.assertEqual(filmcheck.picture_pairs(plan), [("still1", "still2", "beach house"), ("still2", "still3", None)])
+        g, ledger = Gemini(same=lambda text: "no" if "beach house" in text else "yes"), pipeline.Ledger({}, 1.0)
+        with mock.patch.object(pipeline, "curl", g), mock.patch.object(pipeline, "read_key", lambda *a: "k"):
+            wrong = filmcheck.compare_stills(plan, self.out, ledger, log=lambda *a: None)
+            self.assertEqual(filmcheck.compare_stills(plan, self.out, pipeline.Ledger({}, 0.02), log=lambda *a: None), {})
+        self.assertEqual(list(wrong), ["still2"])
+        self.assertEqual(len(ledger.state["spent"]), 1)
+        fine = {"pass": True, "stills": [{"id": "still%d" % i, "pass": True, "score": 5, "same_place": None, "changed": [], "issues": [], "prompt_fix": "", "repair": "redraw"} for i in (1, 2, 3)]}
+        x = filmcheck.add_pairs(copy.deepcopy(fine), wrong)
+        self.assertEqual((x["pass"], [s["pass"] for s in x["stills"]]), (False, [True, False, True]))
+        self.assertEqual((x["stills"][1]["repair"], x["stills"][1]["changed"], x["stills"][1]["score"]), ("edit", ["beach house"], 3))
+        self.assertIn("Beach house must be the very same one as in the earlier picture: wooden stairs", x["stills"][1]["prompt_fix"])
+        x = filmcheck.add_pairs(copy.deepcopy(fine), {"still3": [{"other": "still2", "thing": None, "what": "no stairs", "first": "stairs"}]})
+        self.assertEqual((x["stills"][2]["repair"], x["stills"][2]["same_place"]), ("redraw", False))
 
 
 class Plain(unittest.TestCase):
-    def test_every_view_is_looked_at_and_never_too_many_frames(self):
+    def test_every_view_is_looked_at_from_its_start_to_its_end(self):
         times = [{"id": "clip%d" % i, "start": 4.0 * i, "full": 4.0 * i, "end": 4.0 * i + 4} for i in range(5)]
-        got = filmcheck.frame_times(times, [5.5, 14.0], 20.0)
-        self.assertLessEqual(len(got), filmcheck.MAX_FRAMES)
-        self.assertEqual(got, sorted(got, key=lambda x: x[1]))
-        for a, b in ((0, 4), (4, 5.5), (5.5, 8), (8, 12), (12, 14), (14, 16), (16, 20)):
-            mine = [t for _, t in got if a < t < b]
-            self.assertGreaterEqual(len(mine), 2)
-            self.assertLess(mine[0] - a, 0.2)
-            self.assertLess(b - mine[-1], 0.2)
+        got = filmcheck.views(times, [5.5, 8.0, 14.0], 19.9)
+        self.assertEqual([v[1:] for v in got], [(0, 4, False), (4, 5.5, False), (5.5, 8, True), (8, 12, False), (12, 14, False), (14, 16, True), (16, 19.9, False)])
+        self.assertEqual(filmcheck.view_times(4, 5.5), [4.08, 5.35])
+        self.assertEqual(filmcheck.view_times(16, 20), [16.08, 17.96, 19.85])
+        self.assertEqual(filmcheck.view_times(1, 1.4), [1.17])
 
     def test_a_film_with_the_same_clips_is_looked_at_once(self):
-        state = {"clip_tasks": {"clip1": {"task_id": "t1"}}, "film_check": {"look": {"scores": {"story": 4}}, "tasks": {"clip1": "t1"}}}
+        state = {"clip_tasks": {"clip1": {"task_id": "t1"}}, "film_check": {"look": {"moments": []}, "tasks": {"clip1": "t1"}}}
         self.assertTrue(filmcheck.looked_at(state))
         state["clip_tasks"]["clip1"]["task_id"] = "t2"
         self.assertIsNone(filmcheck.looked_at(state))

@@ -339,7 +339,7 @@ class Worker:
                 log("  still%d upload skipped: %s" % (i, e))
 
     def watch_film(self, fid, out, dream, job_cap, place, style, people, choices):
-        """Watch the finished film (free, plus a look by Gemini for about 0.1 CNY). A broken film never goes online: it
+        """Watch the finished film (free, plus a look by Gemini for about 0.2 CNY). A broken film never goes online: it
         fails here, and the next try makes the broken clip again. Smaller problems are only written in the log."""
         try:
             state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m), steps=("check",), place=place,
