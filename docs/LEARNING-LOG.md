@@ -483,10 +483,11 @@ Vercel, GitHub.
 - **Proof:** `SOFT_BLEND` and `test_a_dissolve_melts_without_speckles` in `dreamclip/auto/`.
 
 #### 2026-12-23: The same house in every picture, and a hum that "cuts to silence" stopped a film
-- **What happened:** each new picture now gets up to two earlier pictures as guides, with one job for each guide. Two real
-  storyboards of the beach party dream (no pictures, no video) tested it. One named the house, the armchair and the friends in
-  every picture that shows them, so the code picked the right guides. The other one was sent back five times and then stopped:
-  our free check read "a low hum rises then cuts to silence" as a scene cut.
+- **What happened:** each new picture now gets up to two earlier pictures as guides, with one job for each guide. Four real
+  storyboards of the beach party dream (no pictures, no video) tested it. Two were finished. Both named the house, the armchair
+  and the friends in every picture that shows them, so the code picked the right guides; the second one got 5 out of 5 from the
+  critic. One was sent back five times and then stopped, because our free check read "a low hum rises then cuts to silence" as a
+  scene cut. That is fixed. The last one was stopped rightly: it had no picture of the trashed party house.
 - **Lesson:**
   1. **Give every guide picture one job, and say what not to take.** "Take only the armchair" and "keep everything, change only
      the house" worked by hand. Now the code writes such sentences by itself.
