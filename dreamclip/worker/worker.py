@@ -165,10 +165,13 @@ def ffmpeg(*args):
 
 
 def install_fakes():
+    def title(dream, *a, **kw):
+        return "Test film: " + " ".join(dream.split()[:4])[:60]
+
     def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, answers=None, **kw):
         plan = pipeline.normalize(dict(json.loads(json.dumps(FAKE_PLAN)), felt=[
             {"answer": x["id"], "still": "still4", "feeling": "quiet dread", "see": "an empty forest", "hear": ""} for x in answers or []]))
-        plan["title"] = "Test film: " + " ".join(dream.split()[:4])[:60]
+        plan["title"] = title(dream)
         plan["place"], plan["style"], plan["people"] = place, style, people
         # what the real director would be told (tests read it in director-message.txt)
         with open(os.path.join(out, "director-message.txt"), "w", encoding="utf-8") as f:
@@ -212,7 +215,7 @@ def install_fakes():
             ledger.add("clip " + c["id"], c["duration"] * FAKE_CNY["clip_per_s"], {"fake": True})
             save()
 
-    pipeline.run_director, pipeline.run_stills, pipeline.run_clips = director, stills, clips
+    pipeline.run_director, pipeline.public_title, pipeline.run_stills, pipeline.run_clips = director, title, stills, clips
 
 
 # ---------- the worker ----------

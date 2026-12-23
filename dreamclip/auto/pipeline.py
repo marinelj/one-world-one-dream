@@ -881,7 +881,7 @@ def choices_head(place=None, style=None, people=None, choices=None, note=None, a
 def director_message(dream, place=None, style=None, people=None, choices=None, note=None, answers=None):
     """The director's user message: the dreamer's choices and answers, the dream, and the length."""
     head = choices_head(place, style, people, choices, note, answers)
-    return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
+    return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the whole JSON object only: it begins with {\"title\" and ends with \"clips\". A list of stills alone can't be used." % (head, dream.strip(), SECONDS)
 
 
 def parse_sse_chat(text):
@@ -1003,8 +1003,8 @@ def qwen_access():
 
 
 def public_title(dream, ledger, later, log=print):
-    """A title from the dream alone. Everybody who may see the film reads its title, and a director who has read the
-    private answers repeats their idea in it, also in other words, so no check of the words is enough."""
+    """A title from the dream alone. Everybody who may see the film reads its title. A director who has read the private
+    answers could repeat their idea in it in other words, and no check of the words would see that."""
     url, headers = qwen_access()
     guess = (len(TITLE_SYSTEM) + len(dream)) // 3
     price = lambda u: (u.get("prompt_tokens", guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", QWEN_TITLE_MAX_TOKENS) * QWEN_OUT_CNY_PER_M) / 1e6
