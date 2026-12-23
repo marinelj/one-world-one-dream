@@ -629,3 +629,17 @@ Vercel, GitHub.
      (rule 14c). Otherwise the video model lets it fade in.
   4. **Test a new check on a film with a known fault first.** All its tests with a fake model passed, and the real model still missed both.
 - **Proof:** the test on the old film: 10 questions, 0.20 CNY, 0 of 2 faults found. The remade scenes have the right hands and one group.
+
+#### 2026-12-23: Repairing a film: what worked, and what each repair cost
+- **What happened:** the first film made with the dreamer's own answers needed four versions. The repairs cost 7.14 of 15.87 CNY:
+  two pictures 1.11, one scene with its check 1.33, two scenes with a test of new check questions 2.60, two scenes 2.10.
+- **Lesson:**
+  1. **The dreamer's answers shape the feeling of the film.** Its pictures and video follow all three of them.
+  2. **When the place and the camera stay the same, start a scene on the last frame of the scene before.** With its own picture the
+     group suddenly had more people at the cut. With the last frame it stayed the same group.
+  3. **Name the thing in the picture that the hand takes.** "The trunk at the right" let the video model fade in a new trunk. "The
+     trunk that already stands at the right edge comes nearer until it is within reach" used the one in the picture.
+  4. **A repair can lose something else.** The last version has the right hands and trees, but the trees lean only a little and no
+     longer bend down to the ground. Compare each new version with the dream again, not only with the list of faults.
+  5. **Look for a free cut first.** A group vanished in the last frames of a scene. Cutting off 5 frames (0.2 s) fixed it for nothing.
+- **Proof:** seen frame by frame in versions 1 to 4. Lesson 2 was done by hand for one scene; the film maker doesn't do it by itself yet.
