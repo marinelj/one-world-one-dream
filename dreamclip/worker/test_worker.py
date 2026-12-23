@@ -47,7 +47,7 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
 
     def run_once(self, sb, only=None, error=None):
-        w = worker.Worker(sb, self.dir, 9.5, 40, "test", only_dreamer=only)
+        w = worker.Worker(sb, self.dir, 11.5, 40, "test", only_dreamer=only)
         ai = mock.Mock(side_effect=error or RuntimeError("no AI in this test"))
         with mock.patch.object(worker.pipeline, "run", ai), contextlib.redirect_stdout(io.StringIO()) as out:
             w.loop(once=True)

@@ -1,0 +1,60 @@
+# Film craft rules for every dream
+
+General film-making knowledge that the film maker (`dreamclip/auto/`) uses for every dream, not only for one film. Each
+rule has a short name, the reason, and the place in the code where it works. F1 to F10 are the same numbers as in the
+director's instructions (`DIRECTOR_SYSTEM` in `dreamclip/auto/pipeline.py`).
+
+**The order matters.** The film editor Walter Murch ranks what makes a good cut: first the feeling (51%), then the story
+(23%), then the rhythm (10%), and only then the technical matters such as where the eye looks and where things stand
+([source](https://wikis.utexas.edu/display/rtf318/Murch%27s+Rule+of+Six)). So when two rules fight, the feeling and the
+dream's own words win.
+
+| | Rule | Why | How the film maker does it |
+|---|---|---|---|
+| F1 | **One turning point.** Find the moment after which the dream is not the same, and build towards it | A 20-second film has room for one change | The storyboard must fill in `turn`: what changes, the picture before it and the picture after it. Without it, the free check sends the storyboard back |
+| F2 | **One shot, one job.** Each picture gives one new fact or feeling | A shot that repeats the last one is lost time | Each picture has a `job`. Two pictures with the same job are sent back |
+| F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture. A thing that is left behind must be visible where it was left |
+| F4 | **Distance is emotion.** Wide for a place, a crowd or loneliness; close for a feeling or a threat | Shot size sets how near we feel to a person ([source](https://studiobinder.com/blog/ultimate-guide-to-camera-shots/)), and very close can feel like an invasion ([source](https://faculty.salisbury.edu/~axsharma/mywebs/efp/gramtv.html)) | Each picture has a `size`, and a film needs at least two sizes |
+| F5 | **One fixed list.** Describe each face, outfit and object once, then repeat the same words | The models remember nothing between two shots | `fixed` holds the list. The code, not the director, copies the exact words into each picture and clip that shows them |
+| F6 | **Light follows the feeling.** Change it when the mood changes, never at random | Colour and light are how a film dream often tells us that something is off ([study](https://link.springer.com/article/10.1023/A%3A1022138301774)) | Each picture has its own `light`. It wins over the light in the film style, but stays inside a light the dreamer chose |
+| F7 | **Cut on movement or a matching shape** | The eye follows the movement and does not notice the join ([source](https://www.studiobinder.com/blog/match-cuts-types-of-cuts/)) | The last beat of a clip is written to lead into the next picture. A plain cut is the normal join |
+| F8 | **Sound carries the mood.** Near silence for eerie moments | What we hear tells us how to feel about what we see | Each clip has its own `sound`, so party noise no longer plays in the empty house |
+| F9 | **Dreams stay a little wrong.** Keep the strange details, never explain them | It is what makes it a dream and not a story | The director may not explain or add strangeness, and both checkers are told that it is not a mistake |
+| F10 | **Rhythm.** Shorter shots while the tension grows, the longest one for the change | The viewer needs time to see what is different | Clips last 3 seconds or more. The free check sends the storyboard back when the "after" is not the longest clip |
+
+## Where normal film rules do not fit these AI models
+
+- **Starting the next scene's sound early (a "J-cut").** An editor has extra sound before each picture. HappyWan makes
+  picture and sound together, with the same length, so there is nothing extra to pull forward; moving it would put voices
+  out of step with mouths. Instead, the director may write the next scene's first soft sound into the last second of the
+  clip before it.
+- **Cutting on movement.** We can ask for a movement at the end of a clip, but we can't choose its exact frame. So this is
+  a wish in the director's text, not a check.
+- **A cut inside a clip.** It works (both cuts in the beach party film came where they were asked for), but the video model
+  has no picture for what comes after the cut and invents it. So: one cut at most, with its time, about 2 seconds on both
+  sides, and never to a place that has its own picture.
+- **"If a shot does nothing, cut it."** Every film has 5 shots, so the director gives an empty shot a new job instead.
+- **Close shots.** The camera is always the dreamer's eyes. "Close" therefore means that the person really stands close.
+
+## What checks each rule
+
+1. **Free check** (`audit_storyboard`, standards S1 to S8): is everything filled in, is the light not the same everywhere, are
+   the cuts well timed?
+2. **Storyboard critic** (Qwen4-Max, 8 scores): does the turn really turn, does the light fit the feeling, is it the same place?
+3. **Picture check** (Gemini): is it really the same room as in the earlier picture, is the light the one we asked for,
+   and is nothing impossible or suddenly different?
+4. **The dreamer**, who sees the 5 pictures before the video is made.
+
+What we know so far, from the first real try (22 December 2026):
+
+- **The storyboard** had one turning point, the same room before and after, and cold light for the empty house. It did not
+  follow the rhythm rule: all five clips had the same length. So that rule is now a check too.
+- **The pictures** kept the room, the faces and the armchair the same. Giving the earlier picture as a guide works well.
+- **The picture check** gave all five pictures 5 out of 5, but a person saw two faults at once: an armchair without a back,
+  and a big mansion that became a small cottage in the next picture. The check now has to write down what it sees before it
+  judges, and it looks for these two faults.
+- **The video** (23 December 2026) follows the rules well. All five clips keep their first picture, the timed cuts inside two
+  clips come at the right second, and the empty room gets the longest clip. What is still weak: a crowd stays small and calm,
+  and "eerie" light in the clean room looks like a normal afternoon.
+- **Not proven yet:** whether the stricter picture check finds real faults. The two pictures above were repaired by hand, with
+  the old picture and a good picture as guides.

@@ -412,3 +412,90 @@ Vercel, GitHub.
      stops the worker, instead of burning the dreamer's three tries.
 - **Proof:** `dreamclip/worker/README.md` ("Keys"), `dreamclip/worker/test_worker.py`, `AlibabaRefusals` in
   `dreamclip/auto/test_pipeline.py`, `web/tests/films.test.mjs`.
+
+#### 2026-12-22: The paid clip was fine; the free join step froze it
+- **What happened:** the owner asked for a score of the finished beach party film (`beach-party-v2`). From 8.0 s to 13.9 s the
+  picture is one frozen frame of the night beach, so the party and the furious father never appear, although his voice is
+  heard. The earlier note blamed HappyWan for "jumping straight to the second location" and planned a 1.80 CNY redo of
+  `clip2`. But `clips/clip2.mp4` holds the party, the father and the walk, all moving. The join made each cut a 0.05 s
+  `xfade`, and ffmpeg 6.0 (the Mac Studio's version) then shows only the middle clip's last frame for its whole length.
+  ffmpeg 6.1 does not, so tests on another machine stayed green. `xfade` also turned every film into 4:4:4 video, which
+  Apple's decoder is reported not to play.
+- **Lesson:**
+  1. **Watch the finished film, not only its parts.** Three gates check the storyboard and the stills; none looked at the
+     joined film. `run_join` now compares it with the clips and falls back to a plain join if a freeze was added.
+  2. **Before paying to redo a clip, open that clip by itself.** The fault may be in a free step after it.
+  3. **Test with the version that runs in production.** The new join test fails on the old code with ffmpeg 6.0.
+  4. **A rule built on a wrong cause costs quality.** `S4` (no cut inside a clip) came from this same wrong reading.
+     Both clips cut exactly where they were told to, so the rule should be looked at again.
+- **Proof:** `join_filter_graph`, `freeze_seconds` and `run_join` in `dreamclip/auto/pipeline.py`,
+  `test_join_keeps_every_clip_moving_and_plays_on_iphone` in `dreamclip/auto/test_pipeline.py`.
+
+#### 2026-12-22: Film craft became ten rules for every dream, with fields the code can check
+- **What happened:** the owner asked for the first four pieces of advice from the beach party review, and then for something
+  bigger: which general film-making knowledge can help every dream? Nine rules from film craft and one about rhythm now
+  live in the director's instructions. A film has 5 pictures and 5 shorter clips instead of 3.
+- **Lesson:**
+  1. **A rule in the prompt is a wish; a field in the answer is a promise.** "Change the light with the mood" is easy to
+     forget. A `light` for every picture can be checked for free, and the code puts it last in the prompt, where it wins.
+  2. **Let the code repeat, not the model.** The words for a face or a chair are written once and copied by the code, so
+     they can't drift.
+  3. **Give the picture, not only the words.** The clean house was another room because the image model never saw the
+     first one. It now gets the earlier picture of the same place, and the picture check is asked directly: same place?
+  4. **Film rules need translating for AI models.** A sound that starts early needs extra sound that these models don't
+     make, so it became a line in the clip before it.
+  5. **More pictures change the business numbers too.** About 9 CNY a film instead of 7.7 makes the 8-pack sell below cost.
+- **Proof:** `docs/FILM-CRAFT.md`, `DIRECTOR_SYSTEM`, `audit_storyboard`, `still_reference` and `clip_header` in
+  `dreamclip/auto/pipeline.py`, 52 tests in `dreamclip/auto/test_pipeline.py`. No paid call was made, so what the real models
+  do with it is still open.
+
+#### 2026-12-22: The first real storyboard with the new rules was good, and our own checker threw it away
+- **What happened:** the first paid try with the ten film rules stopped before any picture (0.79 CNY of plan credits, no real
+  money). The director's first storyboard passed every free check. The critic then called the dreamer's own choices
+  "invented", and the director answered four times with only the list of pictures, which the code could not use.
+- **Lesson:**
+  1. **A checker must know everything the maker was told.** The critic got the dream and the style, but not the place, the
+     faces and the language that the dreamer had chosen, so it asked to remove them. Both now get the same text
+     (`choices_head`).
+  2. **Half an answer is still an answer.** A model that is asked to correct something often sends only the changed part.
+     `parse_storyboard` puts that part into the storyboard it belongs to.
+  3. **Never show a model its own broken answer.** It copied it word for word, three more times. The next request now goes
+     back to the last good storyboard.
+  4. **Fake answers only test what we expect.** All 52 tests passed, because no fake director had ever sent half an answer.
+  5. **A fix can break the case that worked.** The first repair read a list as "a list of pictures". The next real run sent
+     the whole storyboard inside a list, which the old code could read and the new code could not. Now all the shapes that
+     the real director has sent are tests.
+- **Proof:** `test_a_reply_with_only_the_changed_stills_is_put_into_the_storyboard`, `test_an_unusable_reply_is_not_shown_again`
+  and `test_the_critic_knows_what_the_dreamer_chose`. The real answers from that run, played back for free, now give a storyboard
+  that passes the free checks.
+
+#### 2026-12-22: The new film rules work in real pictures, and a checker that says 5 out of 5 has not always looked
+- **What happened:** the first five real pictures with the new rules cost 2.43 CNY. The clean house is really the same room
+  as the party house, and the friends keep their faces. But an armchair had no back, and a mansion became a cottage. The
+  picture check gave everything 5 out of 5.
+- **Lesson:**
+  1. **A picture is a better guide than words.** With the party picture as its guide, the image model kept the stairs, the
+     doors and the furniture. Without a guide, "white two-storey beach house" became another house.
+  2. **Ask a checker what it sees before you ask if it is good.** A checker that only reads the wish list finds the wish list.
+  3. **Say from which side a thing is seen.** "Hands grip the chair's arms" gave a view from the seat. Someone who pushes a
+     chair sees its back.
+  4. **Read the storyboard before you pay for pictures.** It costs nothing extra, and it showed that the director had
+     invented a missing armchair and forgotten the longest shot.
+- **Proof:** `VISUAL_CRITIC_SYSTEM`, rules 11a, F3 and F5 in `dreamclip/auto/pipeline.py`. Whether the stricter picture check
+  finds such faults is not tested yet, because each real check is a paid call.
+
+#### 2026-12-23: The first film with the new rules, a picture repaired with two guides, and a "dissolve" that is really noise
+- **What happened:** the two wrong pictures were drawn again, once each (1.08 CNY), and both were right at the first try. Then
+  the 20-second video was made (6.00 CNY of plan credits). Nothing is frozen, the room stays the same, and a speech reader
+  heard the three spoken lines. But the change from the night beach to the clean house was full of black and white speckles.
+- **Lesson:**
+  1. **To repair a picture, give the old one and a good one.** The first guide said "keep everything here except the house",
+     the second one said "this is the house". That kept the friends, the deck and the sunset, and changed only the mistake.
+  2. **Test the word, not only the code.** In film language a dissolve is one picture that melts into the next. In ffmpeg's
+     `xfade`, `dissolve` is random speckles and `fade` is the soft blend. Every test passed, because nobody had looked at
+     the frames in the middle.
+  3. **A cut inside a clip works with this video model** when its time is written: "At 2 s, hard cut to" gave clean cuts at
+     1.5 and 2.0 seconds, also into places that no picture shows.
+  4. **An agent may refuse to run what it can't read.** Codex on the Mac stopped at a packed script, and it was right. The
+     same script in plain text, with the reason for each number, ran at once.
+- **Proof:** `SOFT_BLEND` and `test_a_dissolve_melts_without_speckles` in `dreamclip/auto/`.

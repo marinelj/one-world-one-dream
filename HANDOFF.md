@@ -90,7 +90,7 @@ without the user's yes. The Air sleeps often: run things in the foreground once 
 | `web/wrangler.jsonc`, `web/open-next.config.ts` | Cloudflare Workers build (OpenNext) for the move off Vercel | `npx opennextjs-cloudflare build` |
 | `supabase/migrations/` | 7 SQL files, **all applied to the live database** (foundation, dream films, film options, same-dream recs, film choices, film picks, dream packs) | `setup_supabase.py migrate` on the Air |
 | `scripts/site-setup/` | Setup scripts for Supabase, Vercel, Stripe, Cloudflare and the Apple secret. Run on the Air | see its README; `setup_stripe.py` and `setup_cloudflare.py` have `--check` (reads only) |
-| `dreamclip/auto/` | **The locked film pipeline**: Qwen4-Max director → Nano Banana 3 stills → HappyWan 480P first/last-frame clips → join. About 7.7 CNY per 20 s film. Film choices go word for word into every prompt | `python3 dreamclip/auto/make_dream.py --dream-file f` (dry run); paid run: `--yes --max-cny 7.8`; `python3 -m unittest test_pipeline` |
+| `dreamclip/auto/` | **The locked film pipeline**: Qwen4-Max director → Nano Banana 3 stills → HappyWan 480P first/last-frame clips → join. 5 stills and 5 clips since 22 Dec, about 9 CNY per 20 s film. Its film-making rules: `docs/FILM-CRAFT.md`. Film choices go word for word into every prompt | `python3 dreamclip/auto/make_dream.py --dream-file f` (dry run); paid run: `--yes --max-cny 11.5`; `python3 -m unittest test_pipeline` |
 | `dreamclip/worker/` | **Film worker**: makes the films people ask for on the site, uploads them to Supabase Storage | `python3 worker.py` (status), `--fake --once` (local test), `install-mac.sh` (live, launchd). See its README |
 | `dreamclip/clips/`, `dreamclip/i2v/results/`, `dreamclip/auto/out/m0597/` | The paid clips so far, the start-frame tests, the first automated film (Havana dream, 7.68 CNY) | |
 | `dreamwalk.html`, `cliffdream.html`, `maskdream.html` | Dream walk engine and the 2 hand-tuned sample games | same server |
@@ -143,9 +143,9 @@ Only Claude can republish these. Don't edit them; change the code in git instead
   If requests hit the 10 ms CPU limit, [fall back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-)
   Workers Paid ($5 a month), only with the user's yes.
 - **Film pipeline (2026-12-12/13):** Qwen4-Max is the director (not Claude); Nano Banana 3 stills; HappyWan 480P
-  (720P is too expensive); ~7.7 CNY per 20 s film. Films run on the Mac Studio film worker from a Supabase queue
-  (no Inngest / Fly.io for the pilot). Caps: 9.5 CNY per film (it was 7.8 until 21 Dec), plus 1.8
-  for each of up to 2 redraws, so 13.1 at most; 40 CNY a day, 10 films a day, 2 per person.
+  (720P is too expensive); ~9 CNY per 20 s film since it has 5 pictures (22 Dec; 7.7 with 3). Films run on the Mac Studio film worker from a Supabase queue
+  (no Inngest / Fly.io for the pilot). Caps: 11.5 CNY per film (9.5 with 3 pictures), plus 3.2
+  for each of up to 2 redraws, so 17.9 at most; 40 CNY a day, 10 films a day, 2 per person.
 - **Film card choices:** style (plain genre words), faces and people, place, tone, voices, recurring, age, gender, work.
   Each goes word for word into every still and clip prompt. The card remembers each dreamer's picks.
 - **Same dream:** best match = 0.6 similarity + 0.25 item-item CF + 0.1 likes + 0.05 freshness, in SQL, free; 6 sorts.
@@ -174,14 +174,14 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 | Real film validation (`beach-party-v2`) | **`7.70 CNY` total** (Phase 1: `1.70 CNY` = 2-round director/critic `0.39` + 3 Nano Banana 3 2K stills `1.30` + Gate 2 `gemini-3.5-flash-lite` 5/5/5 check `0.01`; Phase 2: 20.06 s HappyWan 480P w/ Chinese audio `6.00`) | Film ID `336d4af3-12b3-45d4-8d22-ca521c9f102b` (synced live in `dream_films` & `cost_ledger`), Mac Studio `dreamclip/auto/out/beach-party-v2/` |
 | Prior film runs (baseline) | `bus-virus` `7.81 CNY` -> `bus-virus-v3` `7.46 CNY` -> `beach-party v1` `7.63 CNY` (retired root causes) -> `beach-party-v2` **`7.70 CNY`** | `docs/LEARNING-LOG.md` |
 | UI polish completed | Removed all visible `Sunny/Dusk/Uncanny/Eerie` tone UI (PR #31), added live 1s elapsed timer `#filmTimer` (PR #32), fixed consent box visibility/highlight (PR #28), fixed `user_id` column in stills API (PR #29), open posted dream directly (PR #30), exact 5 styles (PR #34), retired `recurring` (PR #35), Gate 3 review card & Me-tab `Your dream films` shortcut (PR #36) | `ANTIGRAVITY.md` log |
-| Reliability fixes | `curl --keepalive-time 20` + SSE streaming fallback for `curl 52` (PR #33); Gate 2 vision model upgraded to `gemini-3.5-flash-lite` with 404 fallback (PR #37); S4 forbids mid-clip `"Hard cut to"` inside a single 6–7 s I2V clip (PR #38) | `dreamclip/auto/pipeline.py` |
+| Reliability fixes | `curl --keepalive-time 20` + SSE streaming fallback for `curl 52` (PR #33); Gate 2 vision model upgraded to `gemini-3.5-flash-lite` with 404 fallback (PR #37); S4 forbade mid-clip `"Hard cut to"` (PR #38; since 22 Dec one well-timed cut is allowed again, because the join step caused the bug, not the cut) | `dreamclip/auto/pipeline.py` |
 
 | Work | State | Waiting for |
 |---|---|---|
 | Live site on Cloudflare (`https://onedream.topsecret-jia.workers.dev`) | Live, same code as `main` | **The user**: change one field in Supabase (step 50), then delete Vercel a week later (step 51) |
-| Dream films (3-gate quality pipeline + Gate 3 UI) | Live end-to-end & validated on real dream (`beach-party-v2`, `7.70 CNY`) | **The user**: names a dream, then a yes for each film (step 15). Then, if wanted, a redo of `clip2` (`1.80 CNY`) |
+| Dream films (3-gate quality pipeline + Gate 3 UI) | Live, with 5 pictures and 5 clips since 23 Dec (PR #42). The beach party film on the site was replaced by one made with the new rules | **The user**: names a dream, then a yes for each paid step (step 15) |
 | "Delete my account" (`/account/delete`, link on the Me tab) | Live since 22 Dec (PR #40): deletes the account, dreams, films and their files, comments, messages, credits | Nothing |
-| Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
+| Privacy page (`/privacy`) | Written, links on login, Me, consent box and film card; waits in its pull request (#41) | **The user**: approve the text, give a contact address (`web/lib/privacy.ts`), confirm the minimum age (14) |
 | Google sign-in | Built, hidden | **The user**: OWNER-STEPS 19-25 (20 minutes, free) |
 | Apple sign-in | Built, hidden | The user's later yes (99 USD a year), steps 26-33 |
 | Stripe real payments | Test mode done on Cloudflare | **The user**: steps 42 (business) and 43 (yes) |
@@ -192,17 +192,18 @@ under PIPL); Beijing vs Singapore video region; when to do restyle steps 3-4; Ap
 
 ## 8. Next steps, in order
 
-1. **Film worker on (the user's yes for each film).** On 22 Dec the user chose to keep using the Token Plan key. With it
-   the worker films one account's dreams only (`dreamclip/worker/README.md`, "Keys"). A film costs about 1.4 CNY of
-   Google pictures (at most 3.5, plus 1.8 for each redraw) and plan Credits for the rest. The user chose
-   "Only mine, one film at a time" (22 Dec): they name a dream, you say the cost, and after their yes you run
-   `worker.py --dream` on the Mac Studio, show them the 3 pictures, and ask again before the video. Filming other people's dreams with this key first needs
-   a new line in the consent box and on `/privacy`.
+1. **Films of the user's own dreams, one at a time (a yes for each paid step).** On 22 Dec the user chose to keep using the
+   Token Plan key, and "Only mine, one film at a time". With that key the worker films one account's dreams only
+   (`dreamclip/worker/README.md`, "Keys"). They name a dream, you say the cost, and after their yes you run
+   `worker.py --dream` on the Mac Studio, show them the 5 pictures, and ask again before the video. In real money a film
+   costs only Google's 5 pictures: about 2.5 CNY, more when a picture is drawn again (the cap leaves at most 5.5, plus 3.2
+   for each redraw the user asks for). The storyboard and the video use plan Credits. Filming other people's dreams with
+   this key first needs a new line in the consent box and on `/privacy`.
 2. **Finish the Cloudflare move (steps 50-51):** the user changes Supabase's `Site URL` by hand (one field, no token
    needed), then deletes Vercel a week later.
-3. **Redo `clip2` of `beach-party-v2` (6 s of video: 1.80 CNY at list price, plan Credits with the present key; only after a yes):** in its `state.json`,
-   drop `clip2` from `clip_tasks` and `clip_results` and rewrite its prompt as one continuous shot in the living room,
-   then `make_dream.py --name beach-party-v2 --only clips,join --yes --max-cny 9.6` (7.70 spent before + 1.80).
+3. **Film quality, still open:** guide pictures for houses and objects that come back in another place, and whether the
+   stricter picture check finds real faults (`docs/LEARNING-LOG.md`, 23 Dec). The old plan to redo `clip2` of
+   `beach-party-v2` is dropped: that clip was fine, the join froze it.
 4. **Before inviting friends:** the privacy page, Google sign-in (part H) and email (part E).
 5. **Going live with Stripe** (steps 42–43), then [run a pilot](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2170-run-a-pilot--pilot-project) with about 10 friends.
 6. **When the user says go:** restyle steps 3–4; phase 2 embeddings; T1 / T6 once the fal key is saved (cost notice first, e.g. ~$3 for T1).

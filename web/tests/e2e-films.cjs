@@ -137,7 +137,7 @@ const step = s => console.log('STEP', s);
   assert.notEqual(fresh[3], 'zh', 'the voices come from this dream');
   await openDream(id);
 
-  step('3 make the film: 1 credit spent, in line for Phase 1 (storyboard + 3 key stills)');
+  step('3 make the film: 1 credit spent, in line for Phase 1 (storyboard + 5 key stills)');
   const dialogs = [];
   page.on('dialog', d => dialogs.push(d.message()));
   await page.click('#filmGo');
@@ -159,12 +159,12 @@ const step = s => console.log('STEP', s);
   assert.match(dialogs[0] || '', /Also: [^\n]*中文 \(Chinese\), [^\n]*45/);
   await snap('films-2-in-line.png');
 
-  step('4a worker finishes Phase 1 (3 key stills); Gate 3 review card appears with 3 loaded stills & scene summaries');
+  step('4a worker finishes Phase 1 (5 key stills); Gate 3 review card appears with 5 loaded stills & scene summaries');
   const out1 = worker();
   console.log(' worker phase 1:', out1.trim().split('\n').slice(-2).join(' | '));
   assert.match(out1, /phase stills \(redraw 0\)/);
   assert.match(out1, /style painted_fantasy, people east_asia/);
-  assert.match(out1, /3 key stills ready for Gate 3 confirmation/);
+  assert.match(out1, /5 key stills ready for Gate 3 confirmation/);
   const told = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
   assert.match(told, /Film style: Stylised hand-painted 3D adventure look: /);
   assert.match(told, /People in the film look like East Asian people/);
@@ -174,19 +174,19 @@ const step = s => console.log('STEP', s);
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });
   await page.waitForFunction(() => {
     const imgs = [...document.querySelectorAll('#filmStills img')];
-    return imgs.length === 3 && imgs.every(img => img.complete && img.naturalWidth > 0);
+    return imgs.length === 5 && imgs.every(img => img.complete && img.naturalWidth > 0);
   }, null, { timeout: 45000 });
   assert.equal(await page.$('#filmVid'), null, 'no video element before dreamer confirms stills');
   const reviewCard1 = (await page.textContent('#filmBox')).replace(/\s+/g, ' ').trim();
   console.log(' gate 3 review:', reviewCard1);
-  assert.match(reviewCard1, /Check your 3 key stills before filming/);
-  assert.match(reviewCard1, /Act 1 \(7 s\):.*Act 2 \(6 s\):.*Act 3 \(7 s\):/);
+  assert.match(reviewCard1, /Check your 5 key stills before filming/);
+  assert.match(reviewCard1, /Act 1 \(4 s\):.*Act 2 \(4 s\):.*Act 5 \(4 s\):/);
   assert.match(reviewCard1, /Redraw for free \(2 left\)/);
   await page.$eval('#filmBox', el => el.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
   await snap('films-2b-gate3-review.png');
 
-  step('4b dreamer requests a free Gate 3 redraw with a correction note; worker redraws 3 stills');
+  step('4b dreamer requests a free Gate 3 redraw with a correction note; worker redraws the stills');
   await page.click('#filmRedrawWrap > summary');
   await page.fill('#filmNote', 'Show misty pine trunks clearly in Act 1 and keep town roofs moonlit.');
   await page.click('#filmRedraw');
@@ -202,7 +202,7 @@ const step = s => console.log('STEP', s);
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });
   await page.waitForFunction(() => {
     const imgs = [...document.querySelectorAll('#filmStills img')];
-    return imgs.length === 3 && imgs.every(img => img.complete && img.naturalWidth > 0);
+    return imgs.length === 5 && imgs.every(img => img.complete && img.naturalWidth > 0);
   }, null, { timeout: 45000 });
   assert.match(await page.textContent('#filmBox'), /Redraw for free \(1 left\)/);
 

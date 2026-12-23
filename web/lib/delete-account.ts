@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 export type DeleteResult = 'deleted' | 'payment' | 'not_ready' | 'server';
 
 /** The files a dream film has in the private `films` bucket (dreamclip/worker/worker.py puts them there). */
-const FILM_FILES = ['film.mp4', 'poster.jpg', 'still1.jpg', 'still2.jpg', 'still3.jpg'];
+const FILM_FILES = ['film.mp4', 'poster.jpg', 'still1.jpg', 'still2.jpg', 'still3.jpg', 'still4.jpg', 'still5.jpg'];
 
 /**
  * Closes the payment pages this person left open, so nobody can pay for an account that is gone.

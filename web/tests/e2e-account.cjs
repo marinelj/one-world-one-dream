@@ -34,7 +34,7 @@ const gone = async id => Boolean((await admin.auth.admin.getUserById(id)).error)
   const other = await person('b', 'A small door in my kitchen opened to a snowy station at night.');
   must(await admin.from('comments').insert({ dream_id: other.dream, user_id: me.id, author_name: 'a', text: 'I know that station.' }).select());
   const film = must(await admin.from('dream_films').insert({ dream_id: me.dream, user_id: me.id, status: 'done' }).select('id').single()).id;
-  for (const f of ['film.mp4', 'poster.jpg', 'still1.jpg'])
+  for (const f of ['film.mp4', 'poster.jpg', 'still1.jpg', 'still5.jpg'])
     must(await admin.storage.from('films').upload(`${film}/${f}`, Buffer.from('x'), { contentType: f.endsWith('mp4') ? 'video/mp4' : 'image/jpeg' }));
   await admin.from('film_settings').update({ films_open: false }).eq('id', true);
 

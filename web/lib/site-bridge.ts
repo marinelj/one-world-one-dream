@@ -119,7 +119,7 @@ const FILM_ERRORS: Record<string, string> = {
   film_gave_up: 'This film did not work after 3 tries. We are looking into it.',
   film_not_found: 'This dream film could not be found. Please reload the page.',
   film_not_in_review: 'This dream film is not waiting for still confirmation right now.',
-  redraw_limit_reached: 'You have used both free redraws for this film. Confirm the 3 stills to make the 20-second video.',
+  redraw_limit_reached: 'You have used both free redraws for this film. Confirm the stills to make the 20-second video.',
   film_review_missing: 'Two-step film confirmation is not ready on the server yet. Please try again in a minute.',
   not_your_dream: 'Only the dreamer can make a film of this dream.',
   bad_film_option: 'Please pick each film choice from its list.',
@@ -502,7 +502,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
         explain(error);
         await refreshFilms(true);
       },
-      /** Gate 3: approve the 3 key stills and queue Phase 2 (20 s video clips) with no extra credit charge. */
+      /** Gate 3: approve the key stills and queue Phase 2 (20 s video clips) with no extra credit charge. */
       async confirmFilm(dreamId: string) {
         me();
         const { error } = await sb.rpc('confirm_dream_film', { p_dream_id: dreamId });
@@ -510,7 +510,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
         explain(error);
         await refreshFilms(true);
       },
-      /** Gate 3: redraw storyboard + 3 key stills (up to 2 free redraws per film), optionally with a correction note or updated choices. */
+      /** Gate 3: redraw storyboard + key stills (up to 2 free redraws per film), optionally with a correction note or updated choices. */
       async redrawFilm(dreamId: string, opts: { note?: string; style?: string; people?: string; choices?: Record<string, string> } = {}) {
         me();
         const args: Record<string, unknown> = { p_dream_id: dreamId, p_note: String(opts.note || '').trim().slice(0, 400) };
@@ -563,7 +563,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
         }
         return out;
       },
-      /** Signed links to the 3 key stills (available live once stills finish, and after the film is done). */
+      /** Signed links to the key stills (available live once stills finish, and after the film is done). */
       async filmStills(f: Film) {
         try {
           const r = await fetch(`/api/films/${encodeURIComponent(f.id)}/stills`, { credentials: 'same-origin' });

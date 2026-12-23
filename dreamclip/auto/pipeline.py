@@ -1,17 +1,20 @@
 """Dream text -> finished clip, every step by itself (stdlib only, python 3.9 ok).
 
-  1. director  Qwen4-Max (Model Studio) writes the storyboard, 3 still prompts and 3 clip prompts (JSON).
-  2. stills    Nano Banana 3 (Gemini API) draws the 3 stills, 2K 16:9. Stills 2-3 get still 1 as a style reference.
+  1. director  Qwen4-Max (Model Studio) writes the storyboard, 5 still prompts and 5 clip prompts (JSON).
+  2. stills    Nano Banana 3 (Gemini API) draws the 5 stills, 2K 16:9. When the dream comes back to a place, the still
+               gets the earlier picture of that place as its guide, so the house stays the same house. Each still also
+               has its own light, so the picture turns cold or pale when the dream does.
   3. clips     HappyWan (Model Studio) turns each still into a clip: first frame = its still, and last frame = the
                next still when the director says the action flows straight on (no place jump).
   4. join      ffmpeg joins the clips (skipped when ffmpeg is missing).
 
 The dreamer's choices (data/film-options.json, the same list as the website): a film style (rule 9a: plain genre words),
-how the people look (rule 9b), and where it takes place, the tone, the language of the voices, whether the dream keeps
-coming back, and the dreamer's age, gender and work (rule 9c). The director is told all of them, and the pipeline also
-adds each one word for word to every still and clip prompt (art_lines), so a choice always reaches the pictures even if
-the director forgets it. A chosen tone replaces the director's tone, and a recurring dream's last clip ends on still 1.
-"auto" adds nothing.
+how the people look (rule 9b), and where it takes place, the tone, the language of the voices, and the dreamer's age,
+gender and work (rule 9c). The director is told all of them, and the pipeline also adds the ones that can be seen or
+heard word for word to every still and clip prompt (art_lines), so a choice always reaches the pictures even if the
+director forgets it. A chosen tone replaces the director's tone. "auto" adds nothing.
+
+The film craft rules F1-F10 in DIRECTOR_SYSTEM are explained, with their sources, in docs/FILM-CRAFT.md.
 
 Every paid step is checked against a CNY cap before it starts: spent so far + this step's worst case + the planned
 cost of the steps after it must stay under the cap. Each finished step is saved in out/<slug>/state.json, so a
@@ -26,8 +29,8 @@ import base64, json, os, re, shutil, subprocess, tempfile, time
 FX_CNY_PER_USD = 7.3                      # a little above the market rate, so estimates stay on the safe side
 QWEN_MODEL = "qwen4-max"
 QWEN_IN_CNY_PER_M, QWEN_OUT_CNY_PER_M = 10.0, 30.0
-QWEN_MAX_TOKENS = 5000
-QWEN_CRITIC_MAX_TOKENS = 1000
+QWEN_MAX_TOKENS = 9000                    # a 5-still storyboard is about 6,000 tokens (the model's limit is 131,072)
+QWEN_CRITIC_MAX_TOKENS = 2500
 QWEN_THINK_BUDGET = 2000                  # only used if the model refuses thinking off
 MAX_DIRECTOR_ROUNDS = int(os.environ.get("DIRECTOR_MAX_ROUNDS", "5"))
 BANANA_MODEL = "gemini-nano-banana-3"
@@ -41,8 +44,11 @@ MAX_STILL_REDRAWS = int(os.environ.get("STILL_MAX_REDRAWS", "2"))
 VIDEO_MODEL = "happywan"
 VIDEO_RES = "480P"
 VIDEO_CNY_PER_S = 0.30
-N_STILLS = 3
+N_STILLS = 5                              # pictures and clips in a new film; films made before 22 Dec 2026 have 3
 SECONDS = 20
+MIN_CLIP_S = 3
+SHOT_SIZES = ("wide", "medium", "close")
+MIN_CUT_PART_S = 1.5                      # with a cut inside a clip, each side of the cut lasts at least this long
 
 QWEN_URL = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/") + "/chat/completions"
 GEMINI_URL = os.environ.get("GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta/interactions")
@@ -158,13 +164,13 @@ def style_text(style):
 def people_text(people):
     return film_options()["people"][people]["director"] if people else ""
 
-DIRECTOR_SYSTEM = """You are the director of a short dream film. You turn one person's night dream into (a) a storyboard, (b) 3 still images that an image model will draw, and (c) 3 video clips that a video model will animate, each clip starting from one still. Nobody edits anything afterwards, so everything you write must be complete and concrete. Reply with one JSON object only.
+DIRECTOR_SYSTEM = """You are the director of a short dream film. You turn one person's night dream into (a) a storyboard, (b) %(n)d still images that an image model will draw, and (c) %(n)d video clips that a video model will animate, each clip starting from one still. Nobody edits anything afterwards, so everything you write must be complete and concrete. Reply with one JSON object only.
 
 Storyboard rules
 1. Dream fidelity is #1: follow the dream's actual story, locations, clothes, props and twists in the exact order written. NEVER overwrite an explicitly named setting (for example beachfront mansions, a park, a bus, a railway station) with unrelated buildings, NEVER dress modern characters in costumes/cloaks/robes the dream did not mention, and NEVER invent unrelated props (floating candles, headphones, motorbikes) that distract from the dream. Add only what a camera needs: light, weather, textures and concrete visual details that serve the dream.
 1a. Where: when the message says where the dreamer lives and the dream does not say where it happens, let places and everyday details feel naturally local there, not like a postcard. Whenever the dream names a specific place or architecture, show THAT exact place.
 2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the dream's main narrative arc without contradicting or inventing events. Lines that are not part of the dream itself ("Last night I had this dream", "Note: Dreamer adds...") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
-2a. Coverage check: before writing "stills" and "clips", fill "coverage" with every core person, group, animal, place, hybrid space and key object/twist from the dream, mapped to which still ("still1", "still2", "still3") visibly shows it (for example {"item":"boyfriend in adjacent seat","still":"still1"}). Every entry in "coverage" MUST appear visibly in its assigned still prompt — never silently drop key story beats or twists.
+2a. Coverage check: before writing "stills" and "clips", fill "coverage" with every core person, group, animal, place, hybrid space and key object/twist from the dream, mapped to which still ("still1" to "still%(n)d") visibly shows it (for example {"item":"boyfriend in adjacent seat","still":"still1"}). Every entry in "coverage" MUST appear visibly in its assigned still prompt — never silently drop key story beats or twists.
 3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Do NOT show floating hands at the bottom of the frame — show hands ONLY during a moment where the dream explicitly describes the dreamer holding, pushing, gripping or touching something.
 3a. Chases: when someone or something chases the dreamer, show it the way a person running away sees it: the view looks back over the shoulder at the pursuer behind, then turns ahead to where they run. A still or clip that starts a chase looks back over the shoulder; the pursuer is never in front, facing the camera.
 3b. Felt, not seen: when the dream says the dreamer felt, sensed or knew that someone or something was there, but not that they saw it, keep it at the edge of the view: a dark blur, a shadow or an out-of-focus shape at the side of the frame, never clear and never in the centre. Show it clearly only if the dream says the dreamer saw it.
@@ -173,24 +179,39 @@ Storyboard rules
 5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
 6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
 7. Sound: ambient sound and effects. Spoken words only when the dream gives them (quote them in the dream's language or the chosen Voices language). No music unless the dream mentions music.
-8. Timing: shots run back to back from 0 to exactly %(seconds)d seconds; each shot lasts 2 to 8 seconds.
-9. "look" sets one cohesive visual style (medium, palette, light, lens): cinematic and photoreal unless the message gives a film style or the dream suggests another look. "world" lists what must stay consistent: places, each person's age, look and everyday clothes, key objects and colours.
-9a. Film style: when the message gives a film style, "look" is that visual treatment (cinematography, colour grade, lighting, brushwork/texture, camera feel). The style changes HOW the image is rendered and lit — NEVER what happens, NEVER the setting, and NEVER the characters' clothes or props (for example, warm fantasy cinema lighting on a beach house party keeps modern beach-party clothes and a real beach house — never wizard cloaks or daytime floating candles). Use only plain style words: never name or copy a film, game, studio, franchise or artist. Every person and place is an original design faithful to the dream.
-9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that: real, dignified, individual faces with natural variety of ages and builds, wearing ordinary modern clothes appropriate to the dream's scene (beachwear/casual clothes at a beach party, commuters on a bus, etc.). No caricature, no matching uniforms/costumes unless the dream specifies them. Write each person's look into "world" and into every still that shows them. What the dream says about a person always wins.
+8. Timing: shots run back to back from 0 to exactly %(seconds)d seconds; each shot lasts 2 to 6 seconds.
+9. "look" sets the one visual style that never changes in the film: medium, lens, texture, grain. It is cinematic and photoreal unless the message gives a film style or the dream suggests another look. "look" must NOT fix the light, the colours or the time of day: those belong to each scene (rule 9d). "world" says in 2-4 sentences where and when the dream plays and what its places look like (people and objects go in "fixed", rule F5). For a place that the film shows more than once, "world" names its fixed parts: room shape, windows, doors, stairs, ceiling, floor, and where the big furniture stands.
+9a. Film style: when the message gives a film style, "look" is that visual treatment (cinematography, brushwork/texture, camera feel). If the style names a light or a palette (for example golden light), use it for the scenes whose mood fits it; a scene with another mood takes its own light (rule 9d). The style changes HOW the image is rendered — NEVER what happens, NEVER the setting, and NEVER the characters' clothes or props (for example, warm fantasy cinema lighting on a beach house party keeps modern beach-party clothes and a real beach house — never wizard cloaks or daytime floating candles). Use only plain style words: never name or copy a film, game, studio, franchise or artist. Every person and place is an original design faithful to the dream.
+9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that: real, dignified, individual faces with natural variety of ages and builds, wearing ordinary modern clothes appropriate to the dream's scene (beachwear/casual clothes at a beach party, commuters on a bus, etc.). No caricature, no matching uniforms/costumes unless the dream specifies them. Write each person's look into "fixed" (rule F5), or into the still when they are in only one. What the dream says about a person always wins.
 9c. Dreamer's choices: treat them as subtle flavour that NEVER fights the dream's story. "Where" gives gentle regional atmosphere ONLY where the dream leaves the location unspecified (an explicitly named place like a beachfront mansion always wins). "Light and mood" sets light, colour and pace when given. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote spoken words in that language). Age, gender and work are background context ONLY — NEVER put unmentioned hands, hoodie sleeves, cables, headphones or work tools on screen.
+9d. Light follows the story: every still has its own "light", one sentence with the light source, the time of day, the main colours, the contrast and the feeling at THIS moment. When the mood turns, the light must visibly turn with it: warm lamps and moving coloured light while a party is wild, hard cold light when someone starts to shout, flat pale light without shadows in a room that is clean when it should not be. Never give every scene the same light. Two stills joined by "last_still" keep the same light. When the message gives a "Light and mood" choice, stay inside it and change only brightness, direction and contrast. The still prompt and the clip prompt describe the same light as "light".
 
-Still rules (exactly 3 stills, in dream order)
-10. Each still depicts ONE clear, coherent dramatic moment and place — the start frame of its clip. For a multi-beat dream, pick the 3 strongest narrative turning points (setup -> climax/conflict -> twist/ending) rather than cramming 2-3 contradictory events into one picture. If a later beat reverses an earlier state (for example a trashed party house becoming astonishingly spotless and clean), show that new state cleanly with ZERO leftover mess or ghost artefacts.
-11. Each still "prompt" stands alone (the image model sees nothing else): a film still in the film's visual look, first-person view at eye height, 16:9, the exact place, light, palette, lens and every person or object in view with their look and everyday clothes, as in "look" and "world". Do NOT include floating hands at the bottom of the frame unless the dreamer is actively gripping or pushing an object in this exact beat; otherwise state cleanly that no hands or body parts are in frame. End with: no text, no captions, no logos, no watermark.
-11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, furniture piece, object and spatial clue for THAT clip's beat visibly inside its starting still (not an empty frame hoping the video model will invent people later).
+Film craft rules (for every dream; when a rule fights the dream's own words, the dream wins)
+F1. One turning point: find the moment after which the dream is not the same any more (someone comes, something appears, a place is suddenly different). Write it in "turn": what changes, the still that shows the world before it ("before") and the later still that shows it changed ("after"). Every other still leads to that moment or comes out of it. If nothing turns, "after" is the dream's strongest image and "before" is what leads to it.
+F2. One shot, one job: "job" says in a few words the ONE new fact or feeling a still gives. No two stills have the same job.
+F3. Set up, then pay off: a change only surprises when the viewer clearly saw the state before it. The "before" still shows the thing that will change large and clear. When "before" and "after" are the same place, "after" is seen from the same spot and the same angle, so that only the change is different. An important thing that the dream leaves behind, loses or comes back for is clearly seen in the "before" still, where it was left. It is still there in the "after" still, unless the dream itself says that it is gone.
+F4. Distance is emotion: "size" is "wide" (a place, loneliness, a crowd), "medium" (people and what they do) or "close" (a feeling, a threat, one important object). The camera is the dreamer's eyes, so "close" means that the person or thing is really near. Use at least two sizes in the film, and write the size into the still prompt.
+F5. One fixed list: "fixed" names every person, outfit, object and building (seen from outside) that is in more than one still, once each, with its look in 10-25 words (age, face, hair, clothes, or material, colour, size). "shows" in each still names the ones that are in that picture. These words are added to the picture and its clip exactly as you write them, so never describe the same thing differently in a prompt.
+F6. Light follows the feeling: rule 9d. Keep the light while the mood stays; change it when the mood changes.
+F7. Cut on movement or on a matching shape, where it comes naturally: the last beat of a clip ends on a movement or a shape that the next still takes up (something rolls to the right, and the next picture also moves to the right; a round lamp, then the moon). Mark that next shot's transition "match cut". Never add an object only for this. A plain "cut" is the normal transition; use "dissolve" only when time passes or one thing melts into another, and a fade only for falling asleep or waking.
+F8. Sound carries the mood: each clip has its own "sound": only what is heard in that clip, and in its last second, if it helps, the first soft sound of the next scene. For an empty or eerie moment write near silence and one small sound.
+F9. Dreams stay a little wrong: keep every strange detail exactly as the dream tells it (a house that does not exist, a wrong size, a thing in the wrong place), show it as if it were normal, and never explain it. Add no strange things of your own.
+F10. Rhythm: shorter clips while the tension grows; the longest clip, longer than the others, for the "after" of the turn, with a slow camera, so that the viewer has time to see what changed.
 
-Clip rules (exactly 3 clips; clip i starts on still i)
-12. "duration" is a whole number of seconds, at least 3; the 3 durations add up to exactly %(seconds)d. Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
+Still rules (exactly %(n)d stills, in dream order)
+10. Each still depicts ONE clear, coherent dramatic moment and place — the start frame of its clip. Pick the %(n)d moments that carry the dream from its beginning to its end, and never cram 2-3 contradictory events into one picture. Show the cause before the effect: something the dreamer goes to fetch is seen being fetched; someone who arrives later is NOT in the picture before they arrive; something left behind is missed before it is looked for. If the dream has fewer moments than stills, show a moment again from a new view that adds a fact or a feeling (wide, close, what the dreamer turns to), never an invented event. If a later beat reverses an earlier state (for example a trashed party house becoming astonishingly spotless and clean), show that new state cleanly with ZERO leftover mess or ghost artefacts.
+10a. Same place, same picture: every still has "place", a short name for where it is. When a still shows a place that an earlier still already showed, give it exactly the same "place" name and set "same_place_as" to that earlier still's id (the one that shows the place best); otherwise "same_place_as" is null. The image model then gets that earlier picture as its guide. So describe the same walls, windows, doors, stairs, floor and big furniture in the same positions, seen from a similar spot, and say clearly what has changed: tidy instead of trashed, empty instead of crowded, another light.
+11. Each still "prompt" stands alone (the image model sees nothing else): a film still in the film's visual look, first-person view at eye height, 16:9, the exact place, light, palette, lens and every person or object in view, by its name in "fixed" or with its look and everyday clothes. Do NOT include floating hands at the bottom of the frame unless the dreamer is actively gripping or pushing an object in this exact beat; otherwise state cleanly that no hands or body parts are in frame. End with: no text, no captions, no logos, no watermark. Keep it to 90-150 words.
+11a. Stage what matters inside the still: the video model can only animate what it can see. Put every key person, furniture piece, object and spatial clue for THAT clip's beat visibly inside its starting still (not an empty frame hoping the video model will invent people later). Show each thing from the side that the dreamer really sees in that moment: someone who pushes an armchair stands behind it, so its tall back is towards the camera, the hands hold the top of the back, and the seat can't be seen.
+
+Clip rules (exactly %(n)d clips; clip i starts on still i)
+12. "duration" is a whole number of seconds, at least 3; the %(n)d durations add up to exactly %(seconds)d. Most clips last 3 to 5 seconds; the longest one is for the turn (rule F10). Clip boundaries fall on shot boundaries where possible. List the shots each clip covers in "covers_shots".
 13. "last_still": DEFAULT TO null! Only set last_still to the next still's id when clip i and still i+1 happen in the EXACT SAME location, lighting and uninterrupted continuous movement (for example stepping off a cliff edge and beginning to fall). Whenever the dream jumps to another place, time, crowd or visual state (such as messy party -> clean empty house, or outdoor beach -> indoor room), last_still MUST be null so the video animates freely without freezing or ghost-morphing. The last clip's last_still is ALWAYS null.
-14. Each clip "prompt" starts with "The video starts on this exact frame:" and, ONLY when last_still is non-null, also says "and it ends exactly on the last frame". Each clip is ONE continuous camera shot starting in still[i]'s exact location and layout — NEVER write "Hard cut to...", "Jump cut to..." or cut to a different place mid-clip (otherwise the video model may discard still[i]; scene cuts happen between clip1, clip2 and clip3, and only clip3's final 1-2 seconds may fade/dissolve into waking if the dream ends by waking). Write timed beats inside the clip ("0-3 s: ..., 3-6 s: ...") counted from the clip's own start, with concrete filmable motion and sound. Keep rule 3 (first-person eye-level view; no floating hands unless actively gripping/touching something).
+14. Each clip "prompt" starts with "The video starts on this exact frame:" and, ONLY when last_still is non-null, also says "and it ends exactly on the last frame". Then come timed beats ("0-2 s: ..., 2-4 s: ...") counted from the clip's own start, with concrete filmable motion. Something already moves in the first beat, so that the cut into the clip does not stand still. In 3-5 seconds one or two actions fit, not four. Spoken words stay in the beats; all other sound goes in "sound". Keep rule 3 (first-person eye-level view; no floating hands unless actively gripping/touching something). Keep it to 50-110 words.
+14a. A clip is normally one continuous camera shot. It may hold ONE cut when the dream has a moment that no still shows, for example a short walk between two places. Write the cut with its time: "At 2 s, hard cut to: ...", with at least 2 seconds before it and 2 seconds after it, so only in a clip of 4 seconds or more, and only when last_still is null. The video model has no picture for what comes after the cut, so describe it completely: the place, the light, who is there and what they wear. NEVER cut to a place that has its own still (the video model would invent a different version of it), and never cut twice in one clip. The last clip's final 1-2 seconds may fade or dissolve into waking if the dream ends by waking.
 
 JSON shape:
-{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3"}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","prompt":""},{"id":"still2","prompt":""},{"id":"still3","prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":null,"duration":7,"covers_shots":[1,2],"prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":6,"covers_shots":[3],"prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":7,"covers_shots":[4,5],"prompt":""}]}"""
+{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","look":"","world":"","sound":"","turn":{"what":"","before":"still3","after":"still5"},"fixed":[{"name":"","look":""}],"coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3|still4|still5"}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|cut|dissolve|match cut|morph|whip pan|fade to black|fade to white"}],"stills":[{"id":"still1","job":"","place":"","same_place_as":null,"size":"wide|medium|close","light":"","shows":["name from fixed"],"prompt":""},{"id":"still2","job":"","place":"","same_place_as":null,"size":"wide|medium|close","light":"","shows":["name from fixed"],"prompt":""},{"id":"still3","job":"","place":"","same_place_as":null,"size":"wide|medium|close","light":"","shows":["name from fixed"],"prompt":""},{"id":"still4","job":"","place":"","same_place_as":null,"size":"wide|medium|close","light":"","shows":["name from fixed"],"prompt":""},{"id":"still5","job":"","place":"","same_place_as":"still3","size":"wide|medium|close","light":"","shows":["name from fixed"],"prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":null,"duration":4,"covers_shots":[1],"sound":"","prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":4,"covers_shots":[2],"sound":"","prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":4,"covers_shots":[3,4],"sound":"","prompt":""},{"id":"clip4","first_still":"still4","last_still":null,"duration":4,"covers_shots":[5],"sound":"","prompt":""},{"id":"clip5","first_still":"still5","last_still":null,"duration":4,"covers_shots":[6],"sound":"","prompt":""}]}"""
 
 
 class PipelineError(Exception):
@@ -302,6 +323,44 @@ def parse_json(text):
         pos = a + 1
 
 
+def parse_storyboard(text, base=None):
+    """The director's reply as a storyboard. Asked for corrections, the director sometimes sends back only the part it
+    changed (seen 2026-12-22: just the list of stills, four times in a row). With base, the storyboard it was asked to
+    correct, such a part is put into it, so the correction counts instead of being thrown away."""
+    raw = re.sub(r"^```(?:json)?|```$", "", str(text or "").strip(), flags=re.M).strip()
+    d = None
+    if raw.startswith("["):
+        try:
+            d = json.JSONDecoder().raw_decode(raw)[0]
+        except ValueError:
+            pass
+    if d is None:
+        d = parse_json(text)
+    if isinstance(d, list) and any(isinstance(x, dict) and ("stills" in x or "clips" in x) for x in d):
+        d = {k: v for x in d if isinstance(x, dict) for k, v in x.items()}  # [{the whole storyboard}], also seen live
+    inner = [v for v in d.values() if isinstance(v, dict) and ("stills" in v or "clips" in v)] if isinstance(d, dict) else []
+    if inner and "stills" not in d and "clips" not in d:
+        d = inner[0]  # {"storyboard": {...}}
+    parts = d if isinstance(d, list) else [d] if re.match(r"(still|clip)\d", str(d.get("id") or "")) else None
+    if parts is not None:
+        parts = [x for x in parts if isinstance(x, dict)]
+        d = {kind + "s": [x for x in parts if str(x.get("id") or "").startswith(kind)] for kind in ("still", "clip")}
+    if not base:
+        return d
+    merged = dict(base)
+    for k, v in d.items():
+        if k not in ("stills", "clips"):
+            if v not in (None, "", [], {}):
+                merged[k] = v
+            continue
+        new = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+        if len(new) < len(base[k]):
+            by_id = {x.get("id"): x for x in new}
+            new = [by_id.get(old["id"], {}) for old in base[k]]
+        merged[k] = [dict(old, **x) for old, x in zip(base[k], new)]
+    return merged
+
+
 def r2(x):
     return round(x + 1e-9, 2)
 
@@ -318,40 +377,105 @@ def to_jpeg(src, dest, max_px=None):
 
 
 # ---------- the plan the director must return ----------
-def normalize(d, seconds=SECONDS):
+CUT = re.compile(r"\b(?:hard|jump|smash)\s+cut\b(?:\s+to\b)?|\bcuts?\s+to\b", re.I)
+_CUT_RANGE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:s\s*)?(?:[-\u2013\u2014]|to)\s*(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?\b", re.I)
+_CUT_AT = re.compile(r"\bat\s+(?:second\s+)?(\d+(?:\.\d+)?)\s*(?:s(?:ec(?:onds?)?)?\b)?", re.I)
+
+
+def mid_clip_cuts(prompt):
+    """The scene cuts written inside a clip prompt: [(words, second it happens or None)]. "At 2 s, hard cut to" and
+    "2-4 s: hard cut to" both mean second 2; a cut written after a beat's action happens at the end of that beat."""
+    out = []
+    for m in CUT.finditer(prompt):
+        before, at = prompt[:m.start()], None
+        marks = [(x.start(), x.end(), x) for x in _CUT_RANGE.finditer(before)]
+        marks += [(x.start(), x.end(), x) for x in _CUT_AT.finditer(before)]
+        if marks:
+            _, end, x = max(marks, key=lambda k: (k[1], -k[0]))
+            if x.re is _CUT_AT or not re.search(r"\w", before[end:]):
+                at = float(x.group(1))
+            else:
+                at = float(x.group(2))
+        out.append((m.group(0), at))
+    return out
+
+
+def _place_key(name):
+    return re.sub(r"\W+", " ", str(name or "").lower()).strip()
+
+
+def same_place_ids(stills):
+    """For each still, the earlier still that shows the same place, or None. Takes the director's "same_place_as" when
+    it names an earlier still, else the latest earlier still with the same "place" name."""
+    raw = {str(s.get("id") or "").strip(): i for i, s in enumerate(stills)}
+    names = [_place_key(s.get("place")) for s in stills]
+    out = []
+    for i, s in enumerate(stills):
+        want = str(s.get("same_place_as") or "").strip()
+        m = re.match(r"still(\d+)$", want)
+        j = raw.get(want, int(m.group(1)) - 1 if m else None)
+        if j is None or not 0 <= j < i:
+            j = max((k for k in range(i) if names[i] and names[k] == names[i]), default=None)
+        out.append(None if j is None else "still%d" % (j + 1))
+    return out
+
+
+def normalize(d, seconds=SECONDS, n=N_STILLS):
     """Check and repair the director's JSON. Raises PipelineError when it can't be used."""
     if not isinstance(d, dict):
         raise PipelineError("director answer is not an object")
     stills = [s for s in d.get("stills") or [] if isinstance(s, dict) and str(s.get("prompt", "")).strip()]
     clips = [c for c in d.get("clips") or [] if isinstance(c, dict) and str(c.get("prompt", "")).strip()]
-    if len(stills) < N_STILLS or len(clips) < N_STILLS:
-        raise PipelineError("director gave %d stills and %d clips, need %d of each" % (len(stills), len(clips), N_STILLS))
-    stills, clips = stills[:N_STILLS], clips[:N_STILLS]
-    ids = ["still%d" % (i + 1) for i in range(N_STILLS)]
-    out_stills = [{"id": ids[i], "prompt": str(s["prompt"]).strip()} for i, s in enumerate(stills)]
+    if len(stills) < n or len(clips) < n:
+        raise PipelineError("director gave %d stills and %d clips, need %d of each" % (len(stills), len(clips), n))
+    stills, clips = stills[:n], clips[:n]
+    ids = ["still%d" % (i + 1) for i in range(n)]
+    text = lambda v: str(v or "").strip()
+    fixed = [{"name": text(f.get("name")), "look": text(f.get("look"))} for f in d.get("fixed") or []
+             if isinstance(f, dict) and text(f.get("name")) and text(f.get("look"))]
+    known = {f["name"].lower(): f["name"] for f in fixed}
+    out_stills = []
+    for i, (s, same) in enumerate(zip(stills, same_place_ids(stills))):
+        size = text(s.get("size")).lower()
+        shows = s.get("shows") if isinstance(s.get("shows"), list) else []
+        out_stills.append({"id": ids[i], "job": text(s.get("job")), "place": text(s.get("place")), "same_place_as": same,
+                           "size": size if size in SHOT_SIZES else "", "light": text(s.get("light")),
+                           "shows": [known[text(x).lower()] for x in shows if text(x).lower() in known], "prompt": text(s["prompt"])})
+    turn = d.get("turn") if isinstance(d.get("turn"), dict) else {}
+    before, after = text(turn.get("before")), text(turn.get("after"))
+    if after in ids[1:]:
+        if before not in ids[:ids.index(after)]:
+            before = ids[ids.index(after) - 1]
+        b, a = out_stills[ids.index(before)], out_stills[ids.index(after)]
+        if b["place"] and _place_key(b["place"]) == _place_key(a["place"]):
+            a["same_place_as"] = before  # the changed place is drawn from the picture that set it up (rule F3)
+    else:
+        before = after = ""
+    turn = {"what": text(turn.get("what")), "before": before, "after": after}
     durs = []
     for c in clips:
         try:
-            durs.append(max(3, int(round(float(c.get("duration") or 0)))))
+            durs.append(max(MIN_CLIP_S, int(round(float(c.get("duration") or 0)))))
         except (TypeError, ValueError):
             durs.append(0)
     if sum(durs) <= 0 or 0 in durs:
-        durs = [seconds // N_STILLS] * N_STILLS
-    # make the durations add up to exactly `seconds`, at least 3 s each
+        durs = [seconds // n] * n
+    # make the durations add up to exactly `seconds`, at least MIN_CLIP_S each; the clip of the "after" stays the longest
+    longest = ids.index(after) if after else -1
     while sum(durs) != seconds:
         if sum(durs) > seconds:
-            i = max(range(N_STILLS), key=lambda k: durs[k])
-            if durs[i] <= 3:
+            i = max(range(n), key=lambda k: durs[k] - (k == longest))
+            if durs[i] <= MIN_CLIP_S:
                 raise PipelineError("clip durations can't fit %d s" % seconds)
             durs[i] -= 1
         else:
-            durs[min(range(N_STILLS), key=lambda k: durs[k])] += 1
+            durs[min(range(n), key=lambda k: durs[k])] += 1
     shots = [s for s in d.get("shots") or [] if isinstance(s, dict)]
     jump_transitions = {"cut", "dissolve", "morph", "fade to black", "fade to white"}
     out_clips = []
     for i, c in enumerate(clips):
         last = c.get("last_still")
-        last = ids[i + 1] if (i + 1 < N_STILLS and last not in (None, "", "null", False)) else None
+        last = ids[i + 1] if (i + 1 < n and last not in (None, "", "null", False)) else None
         # Pre-stills/clips Gate 1: if the next clip starts on an explicit scene-jump transition, break last_still so
         # Nano Banana 3 never bleeds pixels across scenes and HappyWan never freezes on an impossible start->end morph.
         if last and i + 1 < len(clips):
@@ -361,12 +485,14 @@ def normalize(d, seconds=SECONDS):
                 if tr in jump_transitions:
                     last = None
         prompt = str(c["prompt"]).strip()
+        if mid_clip_cuts(prompt):
+            last = None  # a clip that cuts to another moment can't also glide into the next picture
         if last is None:
             prompt = re.sub(r",?\s*and it ends exactly on the last frame\.?", "", prompt, flags=re.I)
         if not prompt.lower().startswith("the video starts on this exact frame"):
             prompt = "The video starts on this exact frame: " + prompt
         out_clips.append({"id": "clip%d" % (i + 1), "first_still": ids[i], "last_still": last, "duration": durs[i],
-                          "covers_shots": c.get("covers_shots") or [], "prompt": prompt})
+                          "covers_shots": c.get("covers_shots") or [], "sound": text(c.get("sound")), "prompt": prompt})
     coverage = [{"item": str(c["item"]).strip(), "still": str(c.get("still") or "").strip()}
                 for c in (d.get("coverage") or []) if isinstance(c, dict) and str(c.get("item", "")).strip()]
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"
@@ -378,6 +504,8 @@ def normalize(d, seconds=SECONDS):
         "look": str(d.get("look") or "").strip(),
         "world": str(d.get("world") or "").strip(),
         "sound": str(d.get("sound") or "").strip(),
+        "turn": turn,
+        "fixed": fixed,
         "coverage": coverage,
         "shots": shots,
         "stills": out_stills,
@@ -386,11 +514,20 @@ def normalize(d, seconds=SECONDS):
     }
 
 
-def clip_header(plan):
-    """Compact style, mood and framing block attached to every clip prompt."""
-    mood = plan["mood"] or TONES.get(plan["tone"], "")
-    lines = ["First-person eye-level POV camera; hold the start frame's look, light and layout; "
-             "show only the dreamer's hands when noted above. Clean picture, no on-screen text or logos."]
+def fixed_lines(plan, still):
+    """The fixed list (rule F5) for the people and things in one picture, word for word the same every time."""
+    shows = still.get("shows") or []
+    return ["- %s: %s" % (f["name"], f["look"]) for f in plan.get("fixed") or [] if f["name"] in shows]
+
+
+def clip_header(plan, c=None):
+    """Compact style, light, sound and framing block attached to a clip prompt. With a clip, it is that clip's own light,
+    sound, people and objects; plans made before 22 Dec 2026 don't have those and get the film-wide ones."""
+    c = c or {}
+    still = next((s for s in plan["stills"] if s["id"] == c.get("first_still")), {})
+    until = " until the cut" if mid_clip_cuts(c.get("prompt") or "") else ""
+    lines = ["First-person eye-level POV camera; hold the start frame's look, light and layout%s; "
+             "show only the dreamer's hands when noted above. Clean picture, no on-screen text or logos." % until]
     if plan.get("style"):
         lines.append("Film style (every frame): " + style_text(plan["style"]))
     extra = art_lines(plan, "clip")
@@ -398,12 +535,24 @@ def clip_header(plan):
         lines.append("The dreamer's choices (every frame, follow them exactly):\n" + "\n".join("- " + x for x in extra))
     if plan["look"]:
         lines.append("Look: " + plan["look"])
-    lines.append("Mood (%s): %s" % (plan["tone"], mood))
+    if not still.get("light") or (plan.get("choices") or {}).get("tone"):
+        lines.append("Mood (%s): %s" % (plan["tone"], plan["mood"] or TONES.get(plan["tone"], "")))
+    if still.get("light"):
+        lines.append("%s: %s" % (light_head(plan, "clip" + until), still["light"]))
     if plan["world"]:
         lines.append("Keep the same: " + plan["world"])
-    if plan["sound"]:
-        lines.append("Sound: " + plan["sound"])
+    if fixed_lines(plan, still):
+        lines.append("Always look exactly like this:\n" + "\n".join(fixed_lines(plan, still)))
+    if c.get("sound") or plan["sound"]:
+        lines.append("Sound: " + (c.get("sound") or plan["sound"]))
     return "\n".join(lines)
+
+
+def light_head(plan, what):
+    """A scene's own light beats the light in the film style, but stays inside a light the dreamer chose."""
+    if (plan.get("choices") or {}).get("tone"):
+        return "Light and colours of this %s (inside the dreamer's chosen light and mood; it wins over the light of the film style)" % what
+    return "Light and colours of this %s (it wins over any other light or colour named here)" % what
 
 
 # ---------- cost ledger ----------
@@ -416,21 +565,32 @@ class Ledger:
     def total(self):
         return r2(sum(x["cny"] for x in self.state["spent"]))
 
-    def add(self, step, cny, detail):
-        self.state["spent"].append({"step": step, "cny": r2(cny), "detail": detail})
+    @property
+    def counted(self):
+        """What counts toward the cap: everything except storyboard calls paid with Token Plan credits. The owner decided
+        on 2026-12-22 that the storyboard stage needs no cost limit there, so it can't take money from the pictures."""
+        return r2(sum(x["cny"] for x in self.state["spent"] if not x.get("plan")))
+
+    def add(self, step, cny, detail, plan=False):
+        self.state["spent"].append(dict({"step": step, "cny": r2(cny), "detail": detail}, **({"plan": True} if plan else {})))
 
     def check(self, step, worst_now, planned_after):
-        need = r2(self.total + worst_now + planned_after)
+        need = r2(self.counted + worst_now + planned_after)
         if need > self.cap + 1e-9:
             raise CapError("Stopped before %s: spent %.2f + this step up to %.2f + later steps %.2f = %.2f CNY, above the cap %.2f CNY."
-                           % (step, self.total, worst_now, planned_after, need, self.cap))
+                           % (step, self.counted, worst_now, planned_after, need, self.cap))
+
+
+def on_token_plan(headers):
+    """True when Qwen is paid with the credits of an Alibaba Token Plan (sk-sp- key), not per call."""
+    return headers.get("Authorization", "").startswith("Bearer sk-sp-")
 
 
 def planned(steps_left):
     """Planned (typical) cost in CNY of the steps not started yet."""
     c = 0.0
     if "director" in steps_left:
-        c += 0.15
+        c += 0.30
     if "stills" in steps_left:
         c += N_STILLS * BANANA_PLAN_USD * FX_CNY_PER_USD
     if "clips" in steps_left:
@@ -441,7 +601,7 @@ def planned(steps_left):
 def estimate():
     """Cost lines for the dry run."""
     return {
-        "director (Qwen4-Max, ~2k tokens in, up to %d out)" % QWEN_MAX_TOKENS: "0.05-0.23 CNY",
+        "director and its critic (Qwen4-Max)": "about 0.3 CNY a round, usually 1-2 rounds, at most %d" % MAX_DIRECTOR_ROUNDS,
         "stills (Nano Banana 3, %d x 2K)" % N_STILLS: "%.2f CNY typical, %.2f worst" % (N_STILLS * BANANA_PLAN_USD * FX_CNY_PER_USD, N_STILLS * BANANA_WORST_USD * FX_CNY_PER_USD),
         "clips (HappyWan %s, %d s)" % (VIDEO_RES, SECONDS): "%.2f CNY" % (SECONDS * VIDEO_CNY_PER_S),
         "typical total": "%.2f CNY" % planned({"director", "stills", "clips"}),
@@ -450,13 +610,18 @@ def estimate():
 
 # ---------- Storyboard Quality Standards (Gate 1 + Iterative Director Critic, up to 5 rounds) ----------
 STORYBOARD_STANDARDS = (
-    "S1_STRUCTURE_TIMING: 3 concrete stills (>=50 chars each), 3 clips with explicit timed motion beats (0-3 s: ...) summing to exact target seconds, contiguous shots 0..target.",
-    "S2_COVERAGE_COMPLETENESS: coverage maps every core dream person, place, object and twist to still1/still2/still3, all 3 stills participate, and covered items visibly appear in their assigned still prompt.",
+    "S1_STRUCTURE_TIMING: 5 concrete stills (>=45 chars each), 5 clips with explicit timed motion beats (0-2 s: ...) summing to exact target seconds, contiguous shots 0..target.",
+    "S2_COVERAGE_COMPLETENESS: coverage maps every core dream person, place, object and twist to a still, all 5 stills participate, and covered items visibly appear in their assigned still prompt.",
     "S3_ZERO_PROMPT_HIJACK: zero disembodied floating hands/hoodie sleeves/earphone wires and zero unrequested wizard cloaks/robes/floating candles/shophouses/motorbikes/ghost-doubles unless written in the dream itself.",
-    "S4_SCENE_JUMP_CONTINUITY: clip3.last_still is always null; any place/time/state jump uses last_still=null without orphan 'ends on last frame' wording.",
+    "S4_CUTS: the last clip's last_still is always null; any place/time/state jump uses last_still=null without orphan 'ends on last frame' wording; at most one cut inside a clip, with its time, and >=1.5 s on both sides of it.",
     "S5_PURE_SCREENPLAY: no 'Dreamer adds' meta-notes in shots, and no readable text/subtitles/logos on screen.",
     "S6_NARRATIVE_AND_TWIST_FIDELITY (Critic >=4/5): faithful chronological arc (setup -> conflict -> twist/ending), explicit dream settings preserved, one coherent moment per still (spotless state reversals have zero leftover debris).",
+    "S7_PLACE_AND_LIGHT: every still names its place and its own light, a place that comes back is drawn from its earlier picture, and the light is not the same in every still.",
+    "S8_FILM_CRAFT: one turning point with a 'before' and an 'after' still, every still has its own job, the film uses at least two shot sizes, and the clip of the 'after' is the longest.",
 )
+
+# A film that only breaks these after the last round is still made: it is less good, but it is not wrong.
+CRAFT_STANDARDS = ("S7", "S8")
 
 _STOPWORDS = {
     "with", "from", "into", "onto", "over", "under", "near", "next", "side", "half", "part", "some", "many",
@@ -477,6 +642,9 @@ _HIJACK_PATTERNS = (
     ("unrequested shophouse/motorbike override", r"\b(?:shophouses?|motorbikes?|auto-rickshaws?)\b"),
     ("unrequested déjà-vu ghost double", r"(?:ghost\s+double\s+image|d[eé]j[aà]\s+vu)"),
 )
+
+
+_NOT_VISIBLE = re.compile(r"\b(?:aloud|voices?|wonder\w*|reali[sz]\w*|remember\w*|think\w*|thought\w*|feel\w*|dread|relief)\b", re.I)
 
 
 def audit_storyboard(plan, dream, style=None, choices=None):
@@ -502,14 +670,20 @@ def audit_storyboard(plan, dream, style=None, choices=None):
     for i, c in enumerate(clips):
         p = str(c.get("prompt") or "").strip()
         if not re.search(r"\b\d+\s*(?:[-–—]|to)\s*\d+\s*s\b|\b\d+\s*s\s*:", p, flags=re.I):
-            issues.append("S1: %s prompt lacks timed motion beats (for example '0-3 s: ..., 3-%d s: ...')." % (c["id"], c["duration"]))
+            issues.append("S1: %s prompt lacks timed motion beats (for example '0-2 s: ..., 2-%d s: ...')." % (c["id"], c["duration"]))
         if i == len(clips) - 1 and c.get("last_still") is not None:
             issues.append("S4: %s is the final clip so last_still must be null." % c["id"])
         if c.get("last_still") is None and re.search(r"ends\s+exactly\s+on\s+the\s+last\s+frame", p, flags=re.I):
             issues.append("S4: %s has last_still=null but its prompt still claims 'ends exactly on the last frame'." % c["id"])
-        m_cut = re.search(r"\b(?:hard\s+cut|jump\s+cut|smash\s+cut)\b|\bcuts?\s+to\b", p, flags=re.I)
-        if m_cut:
-            issues.append("S4: %s prompt contains a mid-clip scene cut (%r); keep each clip as ONE continuous shot starting from %s (put scene cuts between clip1, clip2 and clip3)." % (c["id"], m_cut.group(0), c.get("first_still") or "its still"))
+        cuts = mid_clip_cuts(p)
+        if len(cuts) > 1:
+            issues.append("S4: %s has %d cuts inside it (%s); keep at most one and move the others to the borders between clips." % (c["id"], len(cuts), ", ".join(repr(w) for w, _ in cuts)))
+        elif cuts:
+            words, at = cuts[0]
+            if at is None:
+                issues.append("S4: %s cuts inside the clip (%r) without a time; write 'At N s, hard cut to: ...'." % (c["id"], words))
+            elif not MIN_CUT_PART_S <= at <= c["duration"] - MIN_CUT_PART_S:
+                issues.append("S4: %s cuts at %g s of %d s; leave about 2 seconds on both sides of the cut, or drop it." % (c["id"], at, c["duration"]))
 
     if not shots:
         issues.append("S1: 'shots' list is empty.")
@@ -529,29 +703,60 @@ def audit_storyboard(plan, dream, style=None, choices=None):
     cov = plan.get("coverage") or []
     min_cov = 2 if len(dream_low) >= 60 else 1
     if len(cov) < min_cov:
-        issues.append("S2: 'coverage' has %d item(s); list all key people, places, props and twists mapped to still1, still2, still3." % len(cov))
+        issues.append("S2: 'coverage' has %d item(s); list all key people, places, props and twists, each mapped to one of %s." % (len(cov), ", ".join(still_by_id)))
     else:
         used_stills = set()
         for entry in cov:
             sid = entry.get("still")
             item = entry.get("item") or ""
             if sid not in still_by_id:
-                issues.append("S2: coverage item %r points to invalid still %r (must be still1, still2 or still3)." % (item, sid))
+                issues.append("S2: coverage item %r points to invalid still %r (must be one of %s)." % (item, sid, ", ".join(still_by_id)))
                 continue
             used_stills.add(sid)
             # Only require English root-word match when coverage item is ASCII English (non-ASCII / Spanish items are checked by semantic critic).
             if is_english_dream or item.isascii():
                 words = [w for w in re.findall(r"[a-z]{4,}", item.lower()) if w not in _STOPWORDS]
                 if words and (is_english_dream or any(w in " ".join(s.get("prompt", "").lower() for s in stills) for w in words)):
-                    sp_low = still_by_id[sid]["prompt"].lower()
-                    if not any(w in sp_low or w[:4] in sp_low for w in words):
+                    # A thought or a voice can't be seen, and what comes after a cut inside the clip is not in the still.
+                    after_cut = " ".join(CUT.split(c.get("prompt", ""), 1)[1] for c in clips
+                                         if c.get("first_still") == sid and CUT.search(c.get("prompt", "")))
+                    sp_low = (still_by_id[sid]["prompt"] + " " + after_cut).lower()
+                    if not _NOT_VISIBLE.search(item) and not any(w in sp_low or w[:4] in sp_low for w in words):
                         issues.append("S2: coverage assigns %r to %s, but %s prompt never mentions it (%s)." % (item, sid, sid, "/".join(words[:3])))
-        if len(cov) >= N_STILLS and len(used_stills) < N_STILLS:
+        if len(cov) >= len(stills) and len(used_stills) < len(stills):
             missing = sorted(set(still_by_id) - used_stills)
-            issues.append("S2: coverage leaves %s with no mapped dream elements; distribute the dream's 3 key acts across all 3 stills." % ", ".join(missing))
+            issues.append("S2: coverage leaves %s with no mapped dream elements; spread the dream's key moments over all %d stills." % (", ".join(missing), len(stills)))
+
+    for field, why in (("place", "S7: %s has no 'place' (a short name for where it is)."),
+                       ("light", "S7: %s has no 'light' (light source, time of day, colours and feeling of this moment)."),
+                       ("job", "S8: %s has no 'job' (the one new fact or feeling it gives).")):
+        empty = [s["id"] for s in stills if not s.get(field)]
+        if empty:
+            issues.append(why % ", ".join(empty))
+    lights = [_place_key(s.get("light")) for s in stills if s.get("light")]
+    if len(lights) == len(stills) > 1 and len(set(lights)) == 1:
+        issues.append("S7: every still has the same 'light'; let it change where the mood of the dream changes.")
+    jobs = {}
+    for s in stills:
+        if s.get("job"):
+            jobs.setdefault(_place_key(s["job"]), []).append(s["id"])
+    for ids in jobs.values():
+        if len(ids) > 1:
+            issues.append("S8: %s have the same 'job'; each still must give something new." % " and ".join(ids))
+    sizes = {s.get("size") for s in stills}
+    if "" in sizes or None in sizes or len(sizes) < 2:
+        issues.append("S8: give every still a 'size' (wide, medium or close) and use at least two of them in the film.")
+    turn = plan.get("turn") or {}
+    if not turn.get("what") or not turn.get("after"):
+        issues.append("S8: 'turn' is incomplete; say what changes, and name the 'before' still and the later 'after' still.")
+    durs = {c.get("first_still"): c.get("duration") or 0 for c in clips}
+    if turn.get("after") in durs and (durs[turn["after"]] < max(durs.values()) or len(set(durs.values())) == 1):
+        issues.append("S8: the clip of %s (the 'after' of the turn) lasts %d s; make it the longest clip, and give it time to look around slowly." % (
+            turn["after"], durs[turn["after"]]))
 
     scan_blocks = [("look", plan.get("look", "")), ("world", plan.get("world", ""))]
-    scan_blocks += [(s["id"], s.get("prompt", "")) for s in stills]
+    scan_blocks += [("fixed", "%s: %s" % (f["name"], f["look"])) for f in plan.get("fixed") or []]
+    scan_blocks += [(s["id"], "%s %s" % (s.get("prompt", ""), s.get("light", ""))) for s in stills]
     scan_blocks += [(c["id"], c.get("prompt", "")) for c in clips]
     for label, pat in _HIJACK_PATTERNS:
         if re.search(pat, dream_low, flags=re.I):
@@ -573,26 +778,30 @@ def audit_storyboard(plan, dream, style=None, choices=None):
 
 
 STORYBOARD_CRITIC_SYSTEM = """[STORYBOARD_QUALITY_CRITIC]
-You are the chief storyboard quality critic for OneDream. Before any image or video money is spent, you audit a draft 3-still / 3-clip storyboard JSON against the dreamer's original dream text. Reply with one JSON object only.
+You are the chief storyboard quality critic for OneDream. Before any image or video money is spent, you audit a draft 5-still / 5-clip storyboard JSON against the dreamer's original dream text. Reply with one JSON object only.
 
-Score each of these 6 dimensions from 1 (broken) to 5 (excellent):
-1. plot_and_twist: Do the 3 stills and 3 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot or dropping the emotional climax/reversal?
-2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks, castles, or regional stereotypes?
+The dreamer's choices for this film (where it is set, how the people look, the spoken language, the film style, the light) are part of the request, just like the dream itself. A storyboard that follows them is right: never call them invented or a stereotype, and never ask to remove them. The film style changes only light, colour and medium, never plot, buildings or clothes.
+
+Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
+1. plot_and_twist: Do the 5 stills and 5 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot (for example, an object that is gone although the dream never says so) or dropping the emotional climax/reversal? Is the cause seen before the effect (nobody is in the picture before they arrive)?
+2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks or castles, or by regional stereotypes that the dreamer did not choose? Are the dream's strange details kept as told, without an explanation?
 3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
 4. pov_and_wardrobe: Clean first-person eye-level POV (ZERO disembodied hands pinned to the bottom edge unless actively gripping/pushing an object in that exact beat) and authentic everyday clothes matching the dream scene (ZERO unrequested robes/cloaks/uniforms)?
-5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps?
-6. style_harmony: Does the visual look/style enhance lighting, palette, lens, and rendering texture WITHOUT hijacking the dream's plot, architecture, or clothing?
+5. frame1_staging: Are all people, crowds, furniture, props, and hybrid spatial splits needed for clip[i]'s motion visibly staged inside still[i], and is last_still null whenever location, time, crowd, or room state jumps? One cut inside a clip is allowed when it shows a moment that no still shows and describes the new view completely; it must never cut to a place that has its own still.
+6. style_harmony: Does the visual look/style enhance lens and rendering texture WITHOUT hijacking the dream's plot, architecture, or clothing?
+7. place_and_light: When the dream returns to a place, does "same_place_as" name the earlier still, and do both prompts describe the same walls, windows, doors and furniture? Does each still's "light" fit the feeling of that moment, does it change where the mood changes, and do the prompts agree with it (no warm golden light in a cold or eerie moment only because the style is warm)?
+8. turn_and_shots: Does "turn" name the moment that really changes the dream? Does the "before" still show the thing that will change large and clear, so that the "after" still surprises? Is an object that the dream leaves behind or comes back for visible where it was left? Does every still give one new fact or feeling, at a distance that fits it (wide for a place or loneliness, close for a feeling or a threat)?
 
-Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. If anything scores < 4, set "pass": false, list each concrete defect in "issues", and write exact surgical fixes in "rewrite_instructions".
+Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues" (at most 5, one sentence each), and write exact surgical fixes in "rewrite_instructions" (at most 150 words). The fixes must fit 5 stills, 5 clips and at most one cut inside a clip.
 
 JSON shape:
-{"pass":true,"scores":{"plot_and_twist":5,"setting_fidelity":5,"one_moment_per_still":5,"pov_and_wardrobe":5,"frame1_staging":5,"style_harmony":5},"issues":[],"rewrite_instructions":""}"""
+{"pass":true,"scores":{"plot_and_twist":5,"setting_fidelity":5,"one_moment_per_still":5,"pov_and_wardrobe":5,"frame1_staging":5,"style_harmony":5,"place_and_light":5,"turn_and_shots":5},"issues":[],"rewrite_instructions":""}"""
 
 
 # ---------- step 1: director ----------
-def director_message(dream, place=None, style=None, people=None, choices=None, note=None):
-    """The director's user message: where the dreamer lives (rule 1a), the film style (9a), how the people look (9b),
-    the dreamer's other choices (9c), optional dreamer revision note, the dream, and the length."""
+def choices_head(place=None, style=None, people=None, choices=None, note=None):
+    """What the dreamer chose, for the director and for its critic: where the dreamer lives (rule 1a), the film style
+    (9a), how the people look (9b), the dreamer's other choices (9c) and the revision note."""
     head = ""
     if place and place.strip():
         head += "The dreamer lives in %s.\n" % place.strip()
@@ -606,6 +815,12 @@ def director_message(dream, place=None, style=None, people=None, choices=None, n
         head += "The dreamer's choices (rule 9c), each must be visible or audible in the film:\n%s\n" % "\n".join(lines)
     if note and str(note).strip():
         head += "Dreamer's revision note (must honour while staying true to the dream):\n%s\n" % str(note).strip()[:400]
+    return head
+
+
+def director_message(dream, place=None, style=None, people=None, choices=None, note=None):
+    """The director's user message: the dreamer's choices, the dream, and the length."""
+    head = choices_head(place, style, people, choices, note)
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the JSON object only." % (head, dream.strip(), SECONDS)
 
 
@@ -641,18 +856,18 @@ def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix,
     fallbacks = [lambda b: b.pop("response_format", None),
                  lambda b: b.update({"enable_thinking": True, "thinking_budget": QWEN_THINK_BUDGET, "reasoning_effort": "low"})]
     t0 = time.time()
-    code, text = post_model_studio(qwen_url, headers, body, 300, log_prefix, log)
+    code, text = post_model_studio(qwen_url, headers, body, 600, log_prefix, log)
     while code == 400 and fallbacks:
         log("%s: HTTP 400 (%s), changing one setting and trying again" % (log_prefix, text[:200]))
         fallbacks.pop(0)(body)
-        code, text = post_model_studio(qwen_url, headers, body, 300, log_prefix, log)
+        code, text = post_model_studio(qwen_url, headers, body, 600, log_prefix, log)
     if code in (0, 502, 503, 504):
         log("%s: transient HTTP %s (%s), retrying with SSE stream" % (log_prefix, code, text[:160]))
         sbody = dict(body, stream=True, stream_options={"include_usage": True})
-        code, text = post_model_studio(qwen_url, headers, sbody, 300, log_prefix, log)
+        code, text = post_model_studio(qwen_url, headers, sbody, 600, log_prefix, log)
         if code == 400 and "stream_options" in sbody:
             sbody.pop("stream_options", None)
-            code, text = post_model_studio(qwen_url, headers, sbody, 300, log_prefix, log)
+            code, text = post_model_studio(qwen_url, headers, sbody, 600, log_prefix, log)
     try:
         resp = json.loads(text)
     except ValueError:
@@ -663,18 +878,18 @@ def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix,
     return content, (resp.get("usage") or {}), round(time.time() - t0, 1)
 
 
-def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, style=None, note=None):
+def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, place=None, style=None, people=None,
+                        choices=None, note=None):
     """Semantic quality check of the storyboard via Qwen4-Max before spending money on stills or video."""
-    critic_plan = {k: plan.get(k) for k in ("title", "tone", "look", "world", "coverage", "shots", "stills", "clips")}
+    critic_plan = {k: plan.get(k) for k in ("title", "tone", "look", "world", "turn", "fixed", "coverage", "shots", "stills", "clips")}
     user_msg = "Original dream:\n<<<\n%s\n>>>\n" % dream.strip()
-    if style:
-        user_msg += "Requested visual style (lighting/palette/medium only, never costume/plot hijack): %s\n" % style_text(style)
-    if note and str(note).strip():
-        user_msg += "Dreamer's revision note: %s\n" % str(note).strip()[:400]
+    head = choices_head(place, style, people, choices, note)
+    if head:
+        user_msg += "\nWhat the dreamer chose for this film:\n" + head
     user_msg += "\nDraft storyboard JSON to audit:\n" + json.dumps(critic_plan, ensure_ascii=False)
     in_guess = (len(STORYBOARD_CRITIC_SYSTEM) + len(user_msg)) // 3
     worst = r2((in_guess * QWEN_IN_CNY_PER_M + QWEN_CRITIC_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
-    if ledger.total + worst + planned(later) > ledger.cap + 1e-9:
+    if not on_token_plan(headers) and ledger.counted + worst + planned(later) > ledger.cap + 1e-9:
         log("director critic: skipped on round %d (tight cap %.2f CNY)" % (round_i, ledger.cap))
         return {"pass": True, "skipped": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
     content, u, secs = _qwen_chat(
@@ -683,13 +898,14 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
         QWEN_CRITIC_MAX_TOKENS, 0.1, "director critic", log,
     )
     cny = (u.get("prompt_tokens", in_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", 250) * QWEN_OUT_CNY_PER_M) / 1e6
-    ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs})
+    ledger.add("director critic %d" % round_i, cny, {"usage": u, "seconds": secs}, plan=on_token_plan(headers))
     try:
         raw = parse_json(content)
     except PipelineError:
         log("director critic: non-JSON reply on round %d, treating as advisory pass" % round_i)
         return {"pass": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
-    dims = ("plot_and_twist", "setting_fidelity", "one_moment_per_still", "pov_and_wardrobe", "frame1_staging", "style_harmony")
+    dims = ("plot_and_twist", "setting_fidelity", "one_moment_per_still", "pov_and_wardrobe", "frame1_staging", "style_harmony",
+            "place_and_light", "turn_and_shots")
     raw_scores = raw.get("scores") if isinstance(raw.get("scores"), dict) else {}
     scores = {}
     for k in dims:
@@ -719,13 +935,14 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
     if is_token_plan(key) and "QWEN_BASE_URL" not in os.environ:
         qwen_url = TOKEN_PLAN_URL + "/compatible-mode/v1/chat/completions"
     rounds = max(1, int(MAX_DIRECTOR_ROUNDS if max_rounds is None else max_rounds))
-    system = DIRECTOR_SYSTEM % {"seconds": SECONDS}
+    system = DIRECTOR_SYSTEM % {"seconds": SECONDS, "n": N_STILLS}
     base_user = director_message(dream, place, style, people, choices, note=note)
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     later = {"stills", "clips"} if after is None else set(after)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": base_user}]
     reviews = reviews_out if isinstance(reviews_out, list) else []
     best = None  # (rank_tuple, plan, issues)
+    base = None  # the storyboard the director is asked to correct
     last_err = None
 
     def save_reviews():
@@ -736,9 +953,11 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
         in_tokens_guess = sum(len(m["content"]) for m in messages) // 3
         # Initial check uses non-thinking token ceiling; round > 1 stops gracefully if tight cap only fits round 1.
         worst = r2((in_tokens_guess * QWEN_IN_CNY_PER_M + QWEN_MAX_TOKENS * QWEN_OUT_CNY_PER_M) / 1e6)
-        if attempt == 1:
+        if on_token_plan(headers):
+            pass  # plan credits: no cost limit for the storyboard
+        elif attempt == 1:
             ledger.check("director (round 1)", worst, planned(later))
-        elif ledger.total + worst + planned(later) > ledger.cap + 1e-9:
+        elif ledger.counted + worst + planned(later) > ledger.cap + 1e-9:
             log("director: stopping revisions before round %d/%d (tight cap %.2f CNY)" % (attempt, rounds, ledger.cap))
             break
 
@@ -746,33 +965,31 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
                                       "director", log)
         cny = (u.get("prompt_tokens", in_tokens_guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", QWEN_MAX_TOKENS) * QWEN_OUT_CNY_PER_M) / 1e6
         ledger.add("director" if attempt == 1 else ("director round %d" % attempt), cny,
-                   {"usage": u, "seconds": secs, "round": attempt})
+                   {"usage": u, "seconds": secs, "round": attempt}, plan=on_token_plan(headers))
         with open(os.path.join(out, "director-raw-%d.txt" % attempt), "w", encoding="utf-8") as f:
             f.write(content)
 
         try:
-            plan = normalize(parse_json(content))
+            plan = normalize(parse_storyboard(content, base))
             plan["style"], plan["people"] = style, people
         except (PipelineError, ValueError) as e:
             last_err = str(e)
             reviews.append({"round": attempt, "pass": False, "stage": "parse_normalize", "issues": [last_err]})
             save_reviews()
             log("director: round %d/%d unusable (%s)" % (attempt, rounds, last_err))
-            if attempt < rounds:
-                messages = [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": base_user},
-                    {"role": "assistant", "content": content[:12000]},
-                    {"role": "user", "content": "Your reply failed JSON/schema validation (%s). Return ONE valid JSON object matching the exact JSON shape, with 3 stills and 3 clips." % last_err},
-                ]
+            # The unusable reply is not shown again: the director would only repeat it.
+            again = "\n\nYour last reply could not be used (%s). Reply with ONE complete JSON object in the exact JSON shape, with %d stills and %d clips, not only the part you change." % (last_err, N_STILLS, N_STILLS)
+            messages = messages[:-1] + [dict(messages[-1], content=messages[-1]["content"].split("\n\nYour last reply could not be used (")[0] + again)]
             continue
 
+        base = plan
         det_issues = audit_storyboard(plan, dream, style=style, choices=choices)
         if det_issues:
             last_err = "; ".join(det_issues)
             reviews.append({"round": attempt, "pass": False, "stage": "audit", "issues": det_issues})
             save_reviews()
-            rank = (0, -len(det_issues), 0, 0.0)
+            must_fix = sum(1 for x in det_issues if not x.startswith(CRAFT_STANDARDS))
+            rank = (0, -must_fix, -len(det_issues), 0.0)
             if best is None or rank > best[0]:
                 best = (rank, plan, det_issues)
             log("director: round %d/%d failed quality audit (%d issue(s): %s)" % (attempt, rounds, len(det_issues), det_issues[0]))
@@ -786,7 +1003,8 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
                 ]
             continue
 
-        crit = critique_storyboard(dream, plan, qwen_url, headers, ledger, later, attempt, log=log, style=style, note=note)
+        crit = critique_storyboard(dream, plan, qwen_url, headers, ledger, later, attempt, log=log, place=place, style=style,
+                                   people=people, choices=choices, note=note)
         rev_entry = dict(crit, round=attempt, stage="critic")
         reviews.append(rev_entry)
         save_reviews()
@@ -818,6 +1036,9 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
     if best is None:
         raise PipelineError("director failed all %d rounds: %s" % (rounds, last_err))
     best_rank, best_plan, best_issues = best
+    if best_rank[0] < 1 and best_rank[1] == 0:
+        log("director: using the best storyboard after %d round(s), it still breaks film craft rules (%s)" % (len(reviews), "; ".join(best_issues)[:200]))
+        return best_plan
     if best_rank[0] < 1 or (best_rank[2] and best_rank[2] < 3):
         raise PipelineError("storyboard failed quality standard after %d round(s): %s" % (len(reviews), "; ".join(best_issues)[:320]))
     log("director: using best storyboard across %d round(s) (min_score=%s/5)" % (len(reviews), best_rank[2]))
@@ -826,24 +1047,47 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
 
 # ---------- step 2: stills + Gate 2 multimodal visual critic ----------
 VISUAL_CRITIC_SYSTEM = """[STILL_VISUAL_QUALITY_CRITIC]
-You are the visual continuity and fidelity inspector for OneDream films. You inspect the 3 rendered start-frame images (still1, still2, still3) against the original dream text and intended storyboard prompts BEFORE expensive video generation starts. Reply with one JSON object only.
+You are the visual continuity and fidelity inspector for OneDream films. You inspect the rendered start-frame images (still1, still2, ...) against the original dream text and intended storyboard prompts BEFORE expensive video generation starts. Reply with one JSON object only.
 
-Check every image strictly for these 5 visual defects:
-1. Plot or physical-state mismatch: missing key person/object/twist, or leftover mess/debris/chairs when the dream says the room is spotless and clean, or missing half of a hybrid space (e.g. bedroom + cloakroom).
+Look before you judge: for each still, first write in "seen" what the image really shows (people, objects and their visible parts, buildings, light), in 20-40 words, without copying the prompt. Then compare "seen" with the text and with the other images.
+
+Check every image strictly for these 9 visual defects:
+1. Plot or physical-state mismatch: missing key person/object/twist, or leftover mess/debris/chairs when the dream says the room is spotless and clean, or missing half of a hybrid space (e.g. bedroom + cloakroom). A strange detail that the dream itself tells is right, not a defect.
 2. Zombie hands / profile-prop pollution: disembodied floating hands, grey hoodie sleeves, tangled earphone/headphone wires, or laptops/cables pinned to the lower edge of the frame when the dreamer is NOT actively gripping or pushing something in that exact beat.
 3. Costume or building hijacking: people dressed in wizard cloaks/robes, floating candles added to ordinary scenes, or explicit dream architecture (like beachfront mansions) replaced by shacks/stalls.
 4. Cross-scene bleed: characters, clothes, or room clutter from an earlier scene wrongly appearing in a different place/time.
 5. On-screen text, subtitles, watermarks, or severely broken anatomy.
+6. A different place: when the text says that a still shows the same place as an earlier still, compare the two images. The room shape, windows, doors, stairs, ceiling, floor and big furniture must be recognisably the same; only what the prompt changes may differ. Answer in "same_place": true or false, or null when the still has no earlier picture.
+7. Wrong light: the light and colours do not match the still's intended light (for example a warm golden glow where cold, pale light was asked).
+8. An impossible object or view: something has a missing, doubled or wrong part (an armchair without a back, a table with three legs), or it is seen from a side that the viewer could not see in that moment (someone who pushes an armchair away from himself sees its back, not its seat).
+9. A thing that changes: the same building, piece of furniture, vehicle or outfit looks clearly different from an earlier still, also when the two stills show different places (a big white mansion from the beach that has become a small wooden cottage from its deck).
 
 Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still, write a concrete "prompt_fix" sentence telling the image generator exactly what to remove/change on redraw.
 
-JSON shape:
-{"pass":true,"stills":[{"id":"still1","pass":true,"score":5,"issues":[],"prompt_fix":""},{"id":"still2","pass":true,"score":5,"issues":[],"prompt_fix":""},{"id":"still3","pass":true,"score":5,"issues":[],"prompt_fix":""}]}"""
+JSON shape, with one entry for every still:
+{"pass":true,"stills":[{"id":"still1","seen":"","pass":true,"score":5,"same_place":null,"issues":[],"prompt_fix":""}]}"""
 
 
-def still_text(plan, i, with_ref):
-    """The exact text Nano Banana 3 gets for still i: the director's prompt, consistent look, and the dreamer's choices."""
-    text = plan["stills"][i]["prompt"]
+def still_reference(plan, i, no_ref=()):
+    """The earlier still that still i is drawn from: ("flow", id) when the clip before it runs straight into it,
+    ("place", id) when the dream comes back to a place that was already drawn, or (None, None)."""
+    still, clips = plan["stills"][i], plan.get("clips") or []
+    if still["id"] in no_ref:
+        return None, None
+    if 0 < i <= len(clips) and clips[i - 1].get("last_still") == still["id"]:
+        return "flow", plan["stills"][i - 1]["id"]
+    if still.get("same_place_as"):
+        return "place", still["same_place_as"]
+    return None, None
+
+
+def still_text(plan, i, ref=None):
+    """The exact text Nano Banana 3 gets for still i: the director's prompt, consistent look, the dreamer's choices and
+    the scene's own light. ref says what the attached image is for: "flow", "place" or None (see still_reference)."""
+    still = plan["stills"][i]
+    text = still["prompt"]
+    if fixed_lines(plan, still):
+        text += "\n\nThese always look exactly like this:\n" + "\n".join(fixed_lines(plan, still))
     if plan.get("look"):  # keeps lens, colour grade and texture cohesive across scene jumps without pixel bleed
         text += "\n\nConsistent visual look across all scenes: " + plan["look"]
     if plan.get("style"):  # the dreamer's film style, word for word, so the picture can't drift back to photoreal
@@ -851,9 +1095,16 @@ def still_text(plan, i, with_ref):
     extra = art_lines(plan, "still1" if i == 0 else "still")  # the other choices, word for word too
     if extra:
         text += "\n\nThe dreamer's choices for this picture (follow them exactly):\n" + "\n".join("- " + x for x in extra)
-    if with_ref:
+    if still.get("light"):
+        text += "\n\n%s: %s" % (light_head(plan, "picture"), still["light"])
+    if ref == "flow":
         text += ("\n\nKeep the same visual style, palette, light and film grain as the reference image. "
                  "Only keep a person or place from the reference image if this prompt explicitly describes them.")
+    elif ref == "place":
+        text += ("\n\nThe reference image shows this same place earlier in the film. It is the same room or the same spot, so keep "
+                 "its shape, walls, windows, doors, stairs, ceiling, floor and big furniture where they are, seen from the same "
+                 "position and angle, unless this prompt asks for another view. Take the state of the place (tidy or messy, full or "
+                 "empty), the people, the time of day and the light only from this prompt, not from the reference image.")
     return text
 
 
@@ -892,9 +1143,9 @@ def banana_cost_usd(usage):
 
 
 def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=print):
-    """Gate 2: inspect all 3 rendered stills with Gemini multimodal vision (~0.01 CNY) before video generation."""
-    worst_cny = 0.03
-    if ledger.total + worst_cny + planned(later) > ledger.cap + 1e-9:
+    """Gate 2: inspect all rendered stills with Gemini multimodal vision (~0.02 CNY) before video generation."""
+    worst_cny = 0.10
+    if ledger.counted + worst_cny + planned(later) > ledger.cap + 1e-9:
         log("stills critic: skipped on round %d (tight cap %.2f CNY)" % (round_num, ledger.cap))
         return {"pass": True, "skipped": True, "stills": []}
 
@@ -902,6 +1153,10 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
              "Film title: %s\nVisual look: %s" % (plan.get("title", ""), plan.get("look", ""))]
     for s in plan["stills"]:
         brief.append("Intended %s: %s" % (s["id"], s["prompt"]))
+        if s.get("light"):
+            brief.append("Intended light of %s: %s" % (s["id"], s["light"]))
+        if s.get("same_place_as"):
+            brief.append("%s shows the same place as %s: compare these two images." % (s["id"], s["same_place_as"]))
     user_parts = [{"text": "\n\n".join(brief)}]
 
     with tempfile.TemporaryDirectory() as td:
@@ -915,7 +1170,7 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
     body = {
         "systemInstruction": {"parts": [{"text": VISUAL_CRITIC_SYSTEM}]},
         "contents": [{"role": "user", "parts": user_parts}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1000, "responseMimeType": "application/json"},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4000, "responseMimeType": "application/json"},
     }
     t0 = time.time()
     models_to_try = [GEMINI_VISION_MODEL] + [m for m in ("gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash") if m != GEMINI_VISION_MODEL]
@@ -959,12 +1214,15 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
             sc = 5
         iss = [str(x).strip() for x in (entry.get("issues") or []) if str(x).strip()]
         fix = str(entry.get("prompt_fix") or "").strip()
+        same = entry.get("same_place") if s.get("same_place_as") and isinstance(entry.get("same_place"), bool) else None
+        if same is False and not iss:
+            iss = ["it is not the same place as in %s" % s["same_place_as"]]
         ok = bool(entry.get("pass", True)) and sc >= 4 and not iss
         if not ok:
             all_ok = False
             if not iss:
                 iss = ["score %d/5 below visual threshold 4/5" % sc]
-        norm_stills.append({"id": sid, "pass": ok, "score": sc, "issues": iss, "prompt_fix": fix})
+        norm_stills.append({"id": sid, "pass": ok, "score": sc, "same_place": same, "issues": iss, "prompt_fix": fix})
     return {"pass": all_ok, "stills": norm_stills}
 
 
@@ -973,7 +1231,6 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     done = state.setdefault("stills_done", {})
     no_ref = set(state.get("stills_no_ref") or [])
-    clips = plan.get("clips") or []
     later = {"clips"} if after is None else set(after)
     redraw_limit = max(0, int(MAX_STILL_REDRAWS if max_redraws is None else max_redraws))
 
@@ -989,17 +1246,16 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
         for pos, i in enumerate(todo_indices):
             s = plan["stills"][i]
             path = os.path.join(out, "stills", s["id"] + ".jpg")
-            # Only pass the previous still as an image reference when the previous clip flows directly into this still
-            # (last_still == s["id"]) AND this still wasn't flagged by Gate 2 for reference bleed.
-            ref_path = None
-            if s["id"] not in no_ref and i > 0 and i - 1 < len(clips) and clips[i - 1].get("last_still") == s["id"]:
-                cand = os.path.join(out, "stills", plan["stills"][i - 1]["id"] + ".jpg")
-                if os.path.isfile(cand):
-                    ref_path = cand
+            # An earlier still is the guide when the clip before it runs straight into this one, or when the dream comes
+            # back to that place, unless Gate 2 took the guide away (see below).
+            ref, ref_id = still_reference(plan, i, no_ref)
+            ref_path = os.path.join(out, "stills", ref_id + ".jpg") if ref else None
+            if ref and not os.path.isfile(ref_path):
+                ref = ref_path = None
             left = len(todo_indices) - pos - 1
             worst = BANANA_WORST_USD * FX_CNY_PER_USD
             ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned(later)))
-            text = still_text(plan, i, bool(ref_path))
+            text = still_text(plan, i, ref)
             parts = [{"type": "text", "text": text}]
             if ref_path:
                 parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(ref_path)).decode()})
@@ -1038,7 +1294,7 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             done[s["id"]] = os.path.relpath(path, out)
             drew_any = True
             save()
-            log("stills: %s saved in %ds, about $%.3f" % (s["id"], time.time() - t0, usd))
+            log("stills: %s saved in %ds, about $%.3f%s" % (s["id"], time.time() - t0, usd, ", same place as %s" % ref_id if ref == "place" else ""))
 
         if not drew_any and state.get("stills_critic_done"):
             return
@@ -1055,7 +1311,7 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             save()
             scores_str = ",".join("%s=%s/5" % (x["id"], x["score"]) for x in (vrev.get("stills") or []))
             if scores_str:
-                log("stills critic: all 3 stills passed visual gate (%s)" % scores_str)
+                log("stills critic: all stills passed visual gate (%s)" % scores_str)
             return
 
         bad_desc = "; ".join("%s (%s)" % (x["id"], ", ".join(x.get("issues") or [])) for x in failed)
@@ -1067,18 +1323,27 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             save()
             return
 
-        redraw_cost = len(failed) * BANANA_WORST_USD * FX_CNY_PER_USD + planned(later)
-        if ledger.total + redraw_cost > ledger.cap + 1e-9:
+        # A still drawn from a picture that is drawn again must follow it, or the place would no longer match.
+        bad_ids = {x["id"] for x in failed}
+        follow = []
+        for i, s in enumerate(plan["stills"]):
+            ref, ref_id = still_reference(plan, i, no_ref)
+            if ref == "place" and s["id"] not in bad_ids and (ref_id in bad_ids or ref_id in follow):
+                follow.append(s["id"])
+
+        redraw_cost = (len(failed) + len(follow)) * BANANA_WORST_USD * FX_CNY_PER_USD + planned(later)
+        if ledger.counted + redraw_cost > ledger.cap + 1e-9:
             log("stills critic: %s flagged (%s), but cap %.2f CNY leaves no budget to redraw" % (
                 ",".join(x["id"] for x in failed), bad_desc[:160], ledger.cap))
             state["stills_critic_done"] = True
             save()
             return
 
-        log("stills critic: round %d flagged %s -> selectively redrawing (%s)" % (
-            round_idx + 1, ",".join(x["id"] for x in failed), bad_desc[:200]))
+        log("stills critic: round %d flagged %s -> selectively redrawing (%s)%s" % (
+            round_idx + 1, ",".join(x["id"] for x in failed), bad_desc[:200],
+            "; also %s, to keep the same place" % ",".join(follow) if follow else ""))
         idx_by_id = {s["id"]: idx for idx, s in enumerate(plan["stills"])}
-        for x in failed:
+        for x in failed + [{"id": sid, "follows": True} for sid in follow]:
             sid = x["id"]
             if sid not in idx_by_id:
                 continue
@@ -1091,7 +1356,13 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
                 if os.path.isfile(stale):
                     os.remove(stale)
             done.pop(sid, None)
-            no_ref.add(sid)
+            if x.get("follows"):
+                continue
+            # The guide itself can cause the defect (old mess or people coming along). A picture of the same place gets one
+            # more try with its guide, because without it the house changes; after that the picture matters more.
+            ref, _ = still_reference(plan, idx_by_id[sid], no_ref)
+            if ref == "flow" or (ref == "place" and round_idx > 0 and x.get("same_place") is not False):
+                no_ref.add(sid)
             fix = x.get("prompt_fix") or ("Fix visual defects: " + "; ".join(x.get("issues") or []))
             marker = "\n\nVisual quality fix (must correct from previous draft): "
             base_p = plan["stills"][idx_by_id[sid]]["prompt"].split(marker)[0]
@@ -1121,7 +1392,7 @@ def storyboard_summary(plan, state=None):
             summary = str(s.get("prompt") or "")[:200]
         scenes.append({
             "id": s.get("id") or ("still%d" % (i + 1)),
-            "seconds": c.get("duration") or (SECONDS // N_STILLS),
+            "seconds": c.get("duration") or (SECONDS // len(stills)),
             "from_dream": from_dream[:240],
             "summary": summary[:260],
         })
@@ -1143,9 +1414,9 @@ def storyboard_summary(plan, state=None):
 
 
 # ---------- step 3: clips ----------
-def clip_text(plan, c, header=None):
-    """The exact text HappyWan gets for clip c: concrete timed motion first, then the film's style/mood/sound block."""
-    return c["prompt"] + "\n\n" + (header or clip_header(plan))
+def clip_text(plan, c):
+    """The exact text HappyWan gets for clip c: concrete timed motion first, then its style/light/sound block."""
+    return c["prompt"] + "\n\n" + clip_header(plan, c)
 
 
 def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40 * 60, retry_failed=False):
@@ -1167,7 +1438,6 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
     new_secs = sum(c["duration"] for c in todo)
     if todo:
         ledger.check("clips", new_secs * VIDEO_CNY_PER_S, 0)
-    header = clip_header(plan)
 
     def data_uri(still_id):
         # The clip is 480P, so a 1920 px copy is plenty and keeps the request small.
@@ -1182,7 +1452,7 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
         media = [{"type": "first_frame", "url": data_uri(c["first_still"])}]
         if c["last_still"]:
             media.append({"type": "last_frame", "url": data_uri(c["last_still"])})
-        body = {"model": VIDEO_MODEL, "input": {"prompt": clip_text(plan, c, header), "media": media},
+        body = {"model": VIDEO_MODEL, "input": {"prompt": clip_text(plan, c), "media": media},
                 "parameters": {"reference_task_type": "auto", "resolution": VIDEO_RES, "ratio": "adaptive",
                                "duration": c["duration"], "audio": True, "watermark": False}}
         code, text = post_model_studio(base + SYNTH, dict(auth, **{"Content-Type": "application/json", "X-DashScope-Async": "enable"}),
@@ -1233,18 +1503,23 @@ def run_clips(plan, out, ledger, state, save, log=print, interval=15, timeout=40
 
 
 # ---------- step 4: join ----------
+# A film dissolve is ffmpeg's "fade": one picture melts into the next. ffmpeg's own "dissolve" is random speckles, which
+# looks like a broken video file.
+SOFT_BLEND = ("fade", 0.50)
+
+
 def join_transitions(plan):
     """Pick (xfade_name, seconds) for each boundary between consecutive clips from the director's shot transitions."""
     clips = plan.get("clips") or []
     shots = plan.get("shots") or []
     mapping = {
-        "dissolve": ("dissolve", 0.35),
-        "morph": ("dissolve", 0.35),
+        "dissolve": SOFT_BLEND,
+        "morph": SOFT_BLEND,
         "fade to black": ("fadeblack", 0.40),
         "fade to white": ("fadewhite", 0.40),
         "whip pan": ("smoothleft", 0.25),
-        "cut": ("fade", 0.05),
-        "match cut": ("fade", 0.05),
+        "cut": ("cut", 0.0),
+        "match cut": ("cut", 0.0),
     }
     out = []
     for b in range(len(clips) - 1):
@@ -1255,9 +1530,9 @@ def join_transitions(plan):
         if tr in mapping:
             out.append(mapping[tr])
         elif clips[b].get("last_still"):
-            out.append(("fade", 0.05))
+            out.append(("cut", 0.0))
         else:
-            out.append(("dissolve", 0.35))
+            out.append(SOFT_BLEND)
     return out
 
 
@@ -1277,34 +1552,59 @@ def probe_duration(path, fallback):
 
 
 def join_filter_graph(durations, transitions):
-    """Build an ffmpeg filter_complex graph with normalized 480p/24fps streams, xfade video transitions and acrossfade audio."""
+    """Build an ffmpeg filter_complex graph with normalized 480p/24fps streams. A cut is a plain concat, everything else
+    is an xfade with an acrossfade. (A cut used to be a 0.05 s xfade: ffmpeg 6.0 then shows only the last frame of the
+    middle clip, frozen, for that clip's whole length.) xfade works in 4:4:4, which Safari and iPhones can't play, so
+    the result goes back to yuv420p."""
     n = len(durations)
     parts = [
         "[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,"
         "fps=24,format=yuv420p,settb=AVTB,setsar=1[v%d]" % (i, i)
         for i in range(n)
     ] + [
-        "[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a%d]" % (i, i)
+        # Sound is made exactly as long as its picture, with a 20 ms fade at both ends so a cut never clicks.
+        "[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=0:%.3f,"
+        "afade=t=in:d=0.02,afade=t=out:st=%.3f:d=0.02[a%d]" % (i, durations[i], max(0.0, durations[i] - 0.02), i)
         for i in range(n)
     ]
     if n == 1:
-        parts.append("[v0]null[v]")
+        parts.append("[v0]format=yuv420p[v]")
         parts.append("[a0]anull[a]")
         return ";".join(parts)
     cur_dur = float(durations[0])
     for i in range(1, n):
         tr_name, tr_dur = transitions[i - 1]
         d_next = float(durations[i])
-        td = max(0.05, min(float(tr_dur), cur_dur * 0.4, d_next * 0.4))
-        offset = max(0.05, cur_dur - td)
         v_in = "[v0]" if i == 1 else "[vx%d]" % (i - 1)
-        v_out = "[v]" if i == n - 1 else "[vx%d]" % i
+        v_out = ",format=yuv420p[v]" if i == n - 1 else ",fps=24,settb=AVTB[vx%d]" % i
         a_in = "[a0]" if i == 1 else "[ax%d]" % (i - 1)
         a_out = "[a]" if i == n - 1 else "[ax%d]" % i
+        if tr_name == "cut":
+            parts.append("%s[v%d]concat=n=2:v=1:a=0%s" % (v_in, i, v_out))
+            parts.append("%s[a%d]concat=n=2:v=0:a=1%s" % (a_in, i, a_out))
+            cur_dur += d_next
+            continue
+        td = max(0.05, min(float(tr_dur), cur_dur * 0.4, d_next * 0.4))
+        offset = max(0.05, cur_dur - td)
         parts.append("%s[v%d]xfade=transition=%s:duration=%.3f:offset=%.3f%s" % (v_in, i, tr_name, td, offset, v_out))
         parts.append("%s[a%d]acrossfade=d=%.3f:c1=tri:c2=tri%s" % (a_in, i, td, a_out))
         cur_dur = offset + d_next
     return ";".join(parts)
+
+
+def freeze_seconds(path):
+    """Seconds of completely still picture (stretches of 1 s or more) in a video, from ffmpeg's freezedetect."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-vf", "freezedetect=n=0.0003:d=1",
+                        "-an", "-f", "null", "-"], capture_output=True, text=True)
+    total, start = 0.0, None
+    for kind, val in re.findall(r"freeze_(start|end): ([0-9.]+)", r.stderr):
+        if kind == "start":
+            start = float(val)
+        elif start is not None:
+            total, start = total + float(val) - start, None
+    if start is not None:  # still frozen when the video ends
+        total += max(0.0, probe_duration(path, start) - start)
+    return total
 
 
 def run_join(plan, out, name, log=print):
@@ -1320,8 +1620,14 @@ def run_join(plan, out, name, log=print):
     fg = join_filter_graph(durations, transitions)
     r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", fg, "-map", "[v]", "-map", "[a]",
                         "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-movflags", "+faststart", dest], capture_output=True, text=True)
-    if r.returncode != 0:
-        log("join: xfade failed (%s), falling back to plain concat" % r.stderr[-200:].strip())
+    problem = r.stderr[-200:].strip() or "ffmpeg error" if r.returncode != 0 else None
+    if not problem:
+        # Watch the joined film once: a join must never add a frozen picture that the paid clips don't have.
+        added = freeze_seconds(dest) - sum(freeze_seconds(f) for f in files)
+        if added >= 1.0:
+            problem = "the joined film has %.1f s of frozen picture that the clips don't have" % added
+    if problem:
+        log("join: transitions failed (%s), falling back to plain concat" % problem)
         norm = "".join("[%d:v]scale=854:480:force_original_aspect_ratio=decrease,pad=854:480:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1[v%d];[%d:a]aresample=48000[a%d];" % (i, i, i, i) for i in range(n))
         cat = "".join("[v%d][a%d]" % (i, i) for i in range(n)) + "concat=n=%d:v=1:a=1[v][a]" % n
         r = subprocess.run(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", norm + cat, "-map", "[v]", "-map", "[a]",
@@ -1385,10 +1691,10 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
                        dream=dream, max_redraws=max_still_redraws)
         if plan and "clips" in steps:
             run_clips(plan, out, ledger, state, save, log, retry_failed=retry_failed)
-        if plan and "join" in steps and len(state.get("clip_results", {})) == N_STILLS:
+        if plan and "join" in steps and len(state.get("clip_results", {})) == len(plan["clips"]):
             state["film"] = run_join(plan, out, name, log)
     finally:
         save()
-    log("total spent: %.2f CNY (cap %.2f)" % (ledger.total, cap))
+    log("total spent: %.2f CNY (of which %.2f count toward the cap of %.2f)" % (ledger.total, ledger.counted, cap))
     return state
 

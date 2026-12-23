@@ -153,15 +153,15 @@ test('per-person daily limit', async () => {
   await settings({ per_user_daily_limit: 2 });
 });
 
-test('Gate 3 two-step workflow: Phase 1 stops at 3 stills for review, supports up to 2 free redraws with notes, and films video only after confirmation', async () => {
-  // Phase 1: storyboard + 3 key stills only (pauses at status='review' before spending 6 CNY on HappyWan video)
+test('Gate 3 two-step workflow: Phase 1 stops at 5 stills for review, supports up to 2 free redraws with notes, and films video only after confirmation', async () => {
+  // Phase 1: storyboard + 5 key stills only (pauses at status='review' before spending 6 CNY on HappyWan video)
   const out1 = await runWorker();
-  assert.match(out1, /3 key stills ready for Gate 3 confirmation/);
+  assert.match(out1, /5 key stills ready for Gate 3 confirmation/);
   const { data: rev1 } = await users.a.client.from('dream_films').select('*').eq('id', users.a.film).single();
   assert.equal(rev1.status, 'review');
   assert.equal(rev1.step, 'review');
   assert.equal(rev1.video_path, null, 'no video made before dreamer confirms');
-  assert.equal(rev1.storyboard?.scenes?.length, 3);
+  assert.equal(rev1.storyboard?.scenes?.length, 5);
   assert.equal(rev1.storyboard?.redraws_used, 0);
   assert.equal(rev1.storyboard?.redraws_left, 2);
 
@@ -173,7 +173,7 @@ test('Gate 3 two-step workflow: Phase 1 stops at 3 stills for review, supports u
 
   const phase1Costs = await admin.from('cost_ledger').select('service,cny').eq('film_id', users.a.film);
   assert.deepEqual([...new Set(phase1Costs.data.map(r => r.service))].sort(), ['director', 'stills'], 'zero clips billed before Gate 3 confirmation');
-  assert.equal(Math.round(phase1Costs.data.reduce((s, r) => s + Number(r.cny), 0) * 100) / 100, 1.6);
+  assert.equal(Math.round(phase1Costs.data.reduce((s, r) => s + Number(r.cny), 0) * 100) / 100, 2.6);
 
   // Worker leaves 'review' films untouched until the dreamer confirms or requests a redraw
   const idleOut = await runWorker();
@@ -199,7 +199,7 @@ test('Gate 3 two-step workflow: Phase 1 stops at 3 stills for review, supports u
 
   const outRedraw1 = await runWorker();
   assert.match(outRedraw1, /phase stills \(redraw 1\)/);
-  assert.match(outRedraw1, /3 key stills ready for Gate 3 confirmation/);
+  assert.match(outRedraw1, /5 key stills ready for Gate 3 confirmation/);
   const told2 = readFileSync(path.join(work, users.a.film, 'director-message.txt'), 'utf8');
   assert.match(told2, /Film style: Hand-drawn 2D watercolour anime look:/);
   assert.match(told2, /Dreamer's revision note \(must honour while staying true to the dream\):\nKeep the pine trees dense and clear in Act 1\./);
@@ -253,7 +253,7 @@ test('Gate 3 two-step workflow: Phase 1 stops at 3 stills for review, supports u
 
   const costs = await admin.from('cost_ledger').select('service,cny').eq('film_id', users.a.film);
   const total = costs.data.reduce((s, r) => s + Number(r.cny), 0);
-  assert.equal(Math.round(total * 100) / 100, 10.8, '3 stills passes (3 x 1.6 CNY) + 1 confirmed video pass (6.0 CNY)');
+  assert.equal(Math.round(total * 100) / 100, 13.8, '3 stills passes (3 x 2.6 CNY) + 1 confirmed video pass (6.0 CNY)');
   assert.deepEqual([...new Set(costs.data.map(r => r.service))].sort(), ['clips', 'director', 'stills']);
   const s = await anon.from('film_settings').select('worker_seen_at').single();
   assert.ok(s.data.worker_seen_at, 'the worker checks in');
@@ -297,7 +297,7 @@ test('with films closed for visitors, the worker still films one named dream of 
 
   await own(users.a.third, '--style', 'watercolor_anime');
   let f = await film();
-  assert.deepEqual([f.status, f.style, f.tries, f.video_path], ['review', 'watercolor_anime', 1, null], '3 pictures, no video yet');
+  assert.deepEqual([f.status, f.style, f.tries, f.video_path], ['review', 'watercolor_anime', 1, null], 'pictures only, no video yet');
   await assert.rejects(own(users.a.third), /waiting for the dreamer/);
   await own(users.a.third, '--redraw', 'make the sea darker');
   f = await film();

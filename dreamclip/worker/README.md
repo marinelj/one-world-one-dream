@@ -39,7 +39,7 @@ computer too: a film with a choice the worker doesn't know fails before any paid
 | One credit per film; a failed film is tried again free, at most 3 tries | `request_dream_film`, `claim_dream_film` | |
 | Films one person can start in 24 h | `film_settings.per_user_daily_limit` | 2 |
 | Films the whole site can start in 24 h | `film_settings.daily_limit` | 10 |
-| Most one film can cost (stops before the step that would pass it) | `--max-cny` | 9.5 CNY, plus 1.8 for each redraw (at most 2) |
+| Most one film can cost (stops before the step that would pass it) | `--max-cny` | 11.5 CNY, plus 3.2 for each redraw (at most 2) |
 | Most all films can cost in 24 h (no new film starts above it) | `--daily-cap-cny` | 40 CNY |
 | A finished step is never paid twice | the pipeline's `state.json` in the work folder | |
 
@@ -67,7 +67,7 @@ The two kinds of key (checked 22 Dec 2026 on Alibaba's own pages):
 | | Normal key `sk-...` | Token Plan personal key `sk-sp-...` |
 |---|---|---|
 | Qwen4-Max and HappyWan | Yes | Yes, both, on the Token Plan address (the pipeline picks it by the key) |
-| Paid with | Money: about 6.4 CNY of a film's 7.7 | The plan's monthly Credits. When they run out, calls stop; nothing is billed on top |
+| Paid with | Money: about 6.5 CNY of a film's 9 | The plan's monthly Credits. When they run out, calls stop; nothing is billed on top |
 | Price of a video | 0.30 CNY a second (480P) | [Not published](https://help.aliyun.com/zh/model-studio/token-plan-video-generation): the console's usage page shows it after each task |
 | Rules | Apps and scripts are fine | [Interactive use in coding and agent tools only](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage), and only by the subscriber. Other use can suspend the plan or block the key |
 | The dreams you send | [Never used to train models](https://help.aliyun.com/zh/model-studio/privacy-notice) | [Used to improve Alibaba's models](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage), the films too |
@@ -78,8 +78,8 @@ dreamer's words with it: a film of someone else's goes back in line untouched.
 ```bash
 export DASHSCOPE_KEY_FILE=~/.config/dashscope/key                       # the key stays where it is
 ME="--live --once --allow-token-plan --only-dreamer <account id>"
-python3 worker.py $ME --dream <dream id>                                # paid: storyboard and 3 pictures, then it stops
-python3 worker.py $ME --dream <dream id> --redraw "what to change"      # paid: 3 new pictures (at most twice)
+python3 worker.py $ME --dream <dream id>                                # paid: storyboard and 5 pictures, then it stops
+python3 worker.py $ME --dream <dream id> --redraw "what to change"      # paid: 5 new pictures (at most twice)
 python3 worker.py $ME --dream <dream id> --confirm                      # paid: the video
 ```
 
@@ -88,8 +88,9 @@ website's rules: pictures first, then the dreamer's yes. Each of these lines is 
 the owner's yes before each one. For an always-on worker: `bash install-mac.sh --daily-cap-cny 40 --allow-token-plan
 --only-dreamer <account id>`.
 
-With a Token Plan key, the CNY amounts of the director and the clips in `cost_ledger` are list prices, not money. The caps
-still count them, so they also limit how fast the Credits go. If the Credits run out or the key is refused, the film goes
+With a Token Plan key, the CNY amounts of the director and the clips in `cost_ledger` are list prices, not money. The
+daily cap counts them, so it also limits how fast the Credits go. The cap of one film counts the pictures and the clips,
+but not the storyboard (the owner's decision, 22 Dec). If the Credits run out or the key is refused, the film goes
 back in line without losing a try, and the worker looks again after 30 minutes.
 
 Save them from the clipboard, so they never appear on screen (copy the value first, then run the line):

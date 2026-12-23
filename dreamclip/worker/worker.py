@@ -7,15 +7,15 @@ its poster to the private `films` bucket and marks the film done. The website sh
 
   python3 worker.py                               status only: settings, films in line, costs. Calls no AI.
   python3 worker.py --fake --once                 test: a fake film made with ffmpeg (local Supabase only, no AI)
-  python3 worker.py --live --daily-cap-cny 40     the real worker (paid AI calls, about 7.7 CNY per film)
+  python3 worker.py --live --daily-cap-cny 40     the real worker (paid AI calls, about 9 CNY per film)
   python3 worker.py --live --once --only-dreamer ACCOUNT --dream DREAM [--confirm | --redraw "note"]
                                                   one step of one film of one's own, also while films are closed for
-                                                  visitors: first the 3 pictures, then --confirm makes the video
+                                                  visitors: first the 5 pictures, then --confirm makes the video
 
 Safety
   * Paid calls happen only with --live, and only while film_settings.films_open is true in the database (or for the
     one dream named with --dream).
-  * --max-cny (default 7.8): the pipeline stops before any step that could take one film over it.
+  * --max-cny (default 11.5, plus 3.2 for each redraw): the pipeline stops before any step that could take one film over it.
   * --daily-cap-cny (default 40): no new film starts while the last 24 hours' costs + --max-cny would pass it.
   * Every cost is written to the cost_ledger table as soon as the step ends.
   * A film that is tried again never pays twice for a finished step (the pipeline's state.json in --work).
@@ -37,6 +37,7 @@ BUCKET = "films"
 STEPS = ("director", "stills", "clips", "join")
 FILM_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 DB_MARK = "database.txt"  # in each work folder: the Supabase address its film belongs to
+REDRAW_CNY = 3.2          # one more storyboard and 5 more pictures, on top of --max-cny
 DEFAULT_ENV = "~/.config/onedream/worker.env"
 DEFAULT_MS_KEY = "~/.config/onedream/dashscope-key"
 
@@ -149,14 +150,16 @@ class Supabase:
 # ---------- fake AI steps for tests (ffmpeg only, no network, no keys) ----------
 FAKE_PLAN = {
     "title": "A test film", "tone": "dusk", "look": "test pattern", "world": "", "sound": "a tone",
-    "coverage": [{"item": "forest chase", "still": "still1"}, {"item": "rooftop flight", "still": "still2"}, {"item": "waking", "still": "still3"}],
-    "shots": [{"start": 0, "end": 7, "from_dream": "act 1", "picture": "opening scene", "camera": "", "sound": "", "transition": "opening"},
-              {"start": 7, "end": 13, "from_dream": "act 2", "picture": "turning point", "camera": "", "sound": "", "transition": "cut"},
-              {"start": 13, "end": 20, "from_dream": "act 3", "picture": "ending twist", "camera": "", "sound": "", "transition": "dissolve"}],
-    "stills": [{"id": "a", "prompt": "red"}, {"id": "b", "prompt": "green"}, {"id": "c", "prompt": "blue"}],
-    "clips": [{"id": "1", "last_still": "b", "duration": 7, "covers_shots": [1], "prompt": "0-7 s: one"},
-              {"id": "2", "duration": 6, "covers_shots": [2], "prompt": "0-6 s: two"},
-              {"id": "3", "duration": 7, "covers_shots": [3], "prompt": "0-7 s: three"}],
+    "turn": {"what": "the forest is empty", "before": "still1", "after": "still4"},
+    "coverage": [{"item": "forest chase", "still": "still1"}, {"item": "rooftop flight", "still": "still2"}, {"item": "waking", "still": "still5"}],
+    "shots": [{"start": 4 * i, "end": 4 * i + 4, "from_dream": "act %d" % (i + 1), "picture": picture, "camera": "", "sound": "",
+               "transition": "opening" if i == 0 else "dissolve" if i == 4 else "cut"}
+              for i, picture in enumerate(("opening scene", "rising action", "turning point", "the same place, changed", "ending twist"))],
+    "stills": [{"id": "still%d" % (i + 1), "place": place, "size": size, "job": color, "light": color + " light", "prompt": color}
+               for i, (color, place, size) in enumerate((("red", "forest", "wide"), ("green", "sky", "medium"), ("blue", "roof", "close"),
+                                                         ("violet", "forest", "wide"), ("gold", "bedroom", "medium")))],
+    "clips": [{"id": "clip%d" % (i + 1), "last_still": "still2" if i == 0 else None, "duration": 4, "covers_shots": [i + 1],
+               "prompt": "0-4 s: beat %d" % (i + 1)} for i in range(5)],
 }
 FAKE_CNY = {"director": 0.1, "still": 0.5, "clip_per_s": 0.3}
 
@@ -181,7 +184,7 @@ def install_fakes():
     def stills(plan, out, ledger, state, save, log=print, **kw):
         os.makedirs(os.path.join(out, "stills"), exist_ok=True)
         done = state.setdefault("stills_done", {})
-        for s, color in zip(plan["stills"], ("0x8a2a2a", "0x2a8a4a", "0x2a4a8a")):
+        for s, color in zip(plan["stills"], ("0x8a2a2a", "0x2a8a4a", "0x2a4a8a", "0x5a2a8a", "0x8a7a2a")):
             p = os.path.join(out, "stills", s["id"] + ".jpg")
             if s["id"] in done and os.path.isfile(p):
                 continue
@@ -274,7 +277,7 @@ class Worker:
 
     def take_own_film(self, dream_id, confirm=False, redraw=None, style="auto", people="auto", choices=None):
         """The film of one named dream of only_dreamer, taken like claim_dream_film does. It follows the website's rules
-        (3 pictures, the dreamer's yes, 2 redraws) but needs no open films and no dream credit."""
+        (pictures first, the dreamer's yes, 2 redraws) but needs no open films and no dream credit."""
         q = urllib.parse.quote(str(dream_id), safe="")
         rows = self.sb.get("dreams", "select=id,user_id,text,lang,city,country,tone&id=eq." + q)
         if not self.only_dreamer or not rows or rows[0].get("user_id") != self.only_dreamer:
@@ -301,7 +304,7 @@ class Worker:
                     sys.exit("Both redraws are used: add --confirm to make the video.")
                 changes = {"phase": "stills", "redraws": (job.get("redraws") or 0) + 1, "note": redraw.strip()[:400] or None, "plan": None}
             else:
-                sys.exit("The 3 pictures are waiting for the dreamer: add --confirm or --redraw \"what to change\".")
+                sys.exit("The pictures are waiting for the dreamer: add --confirm or --redraw \"what to change\".")
             tries = 0
         elif confirm or redraw is not None or not (film["status"] in ("queued", "failed") or left_behind):
             sys.exit("This film is %s: nothing to do." % film["status"])
@@ -377,8 +380,7 @@ class Worker:
                 st["people"] = pipeline.pick_option("people", people)
                 st["choices"] = pipeline.pick_choices(choices) or None
             done = st.setdefault("stills_done", {})
-            for i in range(1, pipeline.N_STILLS + 1):
-                sid = "still%d" % i
+            for sid in [s["id"] for s in (st.get("plan") or {}).get("stills") or []]:  # 5, or 3 in an older film
                 dest = os.path.join(out, "stills", sid + ".jpg")
                 if not os.path.isfile(dest):
                     self.sb.download("%s/%s.jpg" % (fid, sid), dest)
@@ -409,7 +411,7 @@ class Worker:
         phase = job.get("phase") or "full"
         redraws = int(job.get("redraws") or 0)
         note = job.get("note") or None
-        job_cap = round(self.max_cny + redraws * 1.8, 2)
+        job_cap = round(self.max_cny + redraws * REDRAW_CNY, 2)
         out = os.path.join(self.work, fid)
         log("film %s: phase %s (redraw %d), try %s, %d chars, dreamer in %s, style %s, people %s, choices %s" % (
             fid, phase, redraws, job.get("tries"), len(dream), place or "?", style, people, ",".join(sorted(choices)) or "none"))
@@ -450,7 +452,7 @@ class Worker:
                     "tone": plan.get("tone") if plan.get("tone") in pipeline.TONES else None,
                     "storyboard": summary,
                 })
-                log("film %s: 3 key stills ready for Gate 3 confirmation, %.2f CNY" % (fid, state.get("total_cny") or 0))
+                log("film %s: %d key stills ready for Gate 3 confirmation, %.2f CNY" % (fid, len(plan.get("stills") or []), state.get("total_cny") or 0))
                 return
 
             film = state.get("film")
@@ -511,7 +513,7 @@ class Worker:
         if gone:
             paths = []
             for f in gone:
-                paths.extend([f + "/film.mp4", f + "/poster.jpg", f + "/still1.jpg", f + "/still2.jpg", f + "/still3.jpg"])
+                paths.extend([f + "/film.mp4", f + "/poster.jpg"] + ["%s/still%d.jpg" % (f, i) for i in range(1, pipeline.N_STILLS + 1)])
             self.sb.remove(paths)
             log("removed %d film(s) whose dream was deleted" % len(gone))
         gone_local = [f for f in local if f not in known]
@@ -597,7 +599,7 @@ def main(argv):
         sys.exit("ffmpeg is missing. On the Mac: brew install ffmpeg")
     work = os.path.abspath(os.path.expanduser(arg(argv, "--work", os.path.join(HERE, "out"))))
     os.makedirs(work, exist_ok=True)
-    max_cny = float(arg(argv, "--max-cny", "9.5"))
+    max_cny = float(arg(argv, "--max-cny", "11.5"))
     daily_cap = float(arg(argv, "--daily-cap-cny", "40"))
     only_dreamer = arg(argv, "--only-dreamer")
     if only_dreamer and not FILM_ID.match(only_dreamer):
