@@ -13,9 +13,7 @@ Never paste a key into a chat: copy it, then run the `pbpaste` line on the Mac S
    (bailian.console.aliyun.com) > Token Plan (订阅) > My subscription (我的订阅) > reset the key.
    Its rules say: interactive use in coding and agent tools only. Alibaba may also use what it sends and makes to improve
    its models. So the film maker uses it for your own dreams only (22 Dec).
-2. **Only when other people's dreams become films: make a normal Model Studio key.** Same console, Beijing region > API Key > Create API Key.
-   It starts with `sk-` (not `sk-sp-`) and bills pay-as-you-go. Also set a spending alert in Billing (费用预警),
-   for example 300 CNY a month.
+2. ✅ Settled (23 Dec, your decision): the plan key stays. Nothing to do.
 3. **Save it on the Mac Studio.** Copy the new key, then in Terminal:
    ```bash
    mkdir -p ~/.config/onedream && chmod 700 ~/.config/onedream
@@ -53,6 +51,14 @@ Claude set it up from your MacBook Air with the access token you saved there
 5b. ✅ Done (23 Dec, Claude ran it from the Air with your new Supabase token). **Switch on the 3 questions before a film**:
     `20261223090000_film_answers.sql` is in the live database. All 9 SQL files are applied now. To see it, sign in and open one
     of your own dreams: the questions are in its "Dream film" card.
+5c. **Give the website the director's key** (23 Dec, 2 minutes, free). Then the film director asks its own questions, one at a time.
+    1. On the Mac Studio, in Terminal: `tr -d '\n' < ~/.config/dashscope/key | pbcopy` (it shows nothing: the key is copied).
+    2. Open [dash.cloudflare.com](https://dash.cloudflare.com) > **Workers & Pages** > **onedream** > **Settings** >
+       **Variables and Secrets** > **Add**. Type: **Secret**. Name: `QWEN_API_KEY`. Value: paste. Press **Deploy**.
+    3. Copy any other text, so the key leaves the clipboard. `/setup` on the site now says "The film director has its key".
+
+    The database part is `20261223120000_film_questions.sql`. Claude runs it from the Air after your yes. Until both are done,
+    the site asks its fixed questions, also one at a time.
 6. **Later, before step 15: copy `worker.env` to the Mac Studio.** On the Air, in Terminal:
    `pbcopy < ~/.config/onedream/worker.env`. Then on the Mac Studio (same Apple ID, so the clipboard is shared):
    ```bash
