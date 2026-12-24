@@ -50,7 +50,7 @@
     const grey = (c, a) => { const l = c.r * .3 + c.g * .5 + c.b * .2; c.lerp(new THREE.Color(l * .92, l * 1, l * 1.1), a); return c; };
     if (k.wet || weather === 'fog' || weather === 'snow') {
       const a = weather === 'fog' ? .55 : .7; ['zen', 'hor', 'haze', 'cLit', 'cAmb', 'hs'].forEach(c => grey(k[c], a)); k.zen.lerp(k.hor, .45); k.hor.multiplyScalar(k.wet ? .72 : .92); k.haze.multiplyScalar(k.wet ? .74 : .95);
-      k.sun.multiplyScalar(k.wet ? .28 : .42); k.glow.multiplyScalar(.35); k.fogSun.copy(k.haze).multiplyScalar(1.12); k.cov = Math.max(k.cov, .94); k.stars = 0; k.disc = .15; k.cLit.multiplyScalar(k.wet ? .55 : .8); k.hs.multiplyScalar(1.12);
+      k.sun.multiplyScalar(k.wet ? .28 : .42); k.glow.multiplyScalar(.35); k.fogSun.copy(k.haze).multiplyScalar(1.12); k.cov = Math.max(k.cov, .94); k.stars = 0; k.disc = .15; k.cLit.multiplyScalar(k.wet ? .55 : .8); k.hs.multiplyScalar(k.wet && k.night ? 2.1 : 1.12); if (k.wet && k.night) { k.sun.multiplyScalar(2.2); k.hor.multiplyScalar(1.6); k.haze.multiplyScalar(1.5); k.cAmb.multiplyScalar(1.7); }
       k.fog = k.fog * 1.4 + (weather === 'fog' ? .034 : k.wet ? .008 : .007); if (weather === 'fog') { k.atm = [.02, .05, 1.8, 8]; k.zen.copy(k.haze).multiplyScalar(.92); k.hor.copy(k.haze); k.cov = 0; } if (weather === 'snow' && !k.night) { k.cLit.multiplyScalar(1.6); k.cAmb.multiplyScalar(1.9); k.hor.multiplyScalar(1.15); k.haze.multiplyScalar(1.05); } k.sat *= .9;
     }
     if (place === 'snow') { k.hg.copy(k.hs).multiplyScalar(.55); k.sun.multiplyScalar(.86); k.hs.multiplyScalar(.86); }
@@ -413,6 +413,7 @@
       if (t.what === 'house' && !P.indoor) { x = b.place === 'river' ? 16 : 12 * side[si % 2]; m.rotation.y = -Math.sign(x) * Math.PI / 2; }
       if (t.what === 'tree' && !P.indoor) x = 5.5 * Math.sign(x);
       if (t.what === 'boat' && P.waterY != null) { x = P.boatX == null ? 6 : P.boatX; up = P.waterY; m.rotation.y = .5; } else if (!P.indoor && !(b.place === 'sea' && t.what === 'boat')) y = hAt(x, z);
+      if (!P.indoor && !up && t.what !== 'door') { bb.setFromObject(m); if (bb.max.y - bb.min.y < .75) { x = .95 * Math.sign(x); y = hAt(x, z); } } // small things lie beside the path, not lost in the grass
       if (!up && t.what !== 'door' && P.solid.length && m.userData.size !== 0) { bb.setFromObject(m); const w = Math.min(1.2, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2); [x, z] = freeSpot(P, x, z, w, P.indoor ? Math.max(.6, WZ - w) : 5); if (!P.indoor) y = m.position.y || y; }
       m.position.set(x, y + up, z); g.add(m); seg.props.push(m); if (m.userData.lamp) P.lamps.push(Object.assign({ x, z, y: y + m.userData.lamp.h }, m.userData.lamp));
     });
@@ -502,7 +503,7 @@
         // event: hand over (and keep losing it)
         if (seg.gift) {
           const gv = seg.giver, gg = seg.gift, near = tmp.set(0, s.camY + fx.camY - .5, lz - .62);
-          if (gv && !(gv.arrived > .5)) { const a = gv.g.rotation.y; gg.position.set(gv.g.position.x + Math.sin(a) * .36, gv.g.position.y + 1.12, gv.g.position.z + Math.cos(a) * .36); gg.rotation.y = a; }
+          if (gv && !(gv.arrived > .5)) { const a = gv.g.rotation.y; gg.position.set(gv.g.position.x + Math.sin(a) * .36, gv.g.position.y + 1.0, gv.g.position.z + Math.cos(a) * .36); gg.rotation.y = a; }
           else if (gv && gv.arrived < 1.7) gg.position.lerp(near, Math.min(1, dt * 3));
           else if (b.after === 'lose_it' || b.event === 'lose_it') { const k = Math.floor((t % 9) / 3); if (!seg.lostAt || seg.lostK !== k) { seg.lostK = k; const lx = rnd(-2.5, 2.5), l2 = lz - rnd(4, 9); seg.lostAt = new THREE.Vector3(P.indoor ? clamp(lx, -P.W + .5, P.W - .5) : lx, .5, l2); } gg.position.lerp(seg.lostAt, Math.min(1, dt * 6)); }
           else gg.position.copy(near);
