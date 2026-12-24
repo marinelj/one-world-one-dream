@@ -720,3 +720,23 @@ Vercel, GitHub.
      in the middle of the job. Now one call does several steps.
 - **Proof:** `class Legs` in `test_pipeline.py`, `test_gate2_keeps_a_difference_that_the_story_makes` in `test_filmcheck.py`, the table in
   `docs/FILM-CRAFT.md`. **Not proven:** real dreamers have not judged any of this, and the race was run with one dream only.
+
+#### 2026-12-24: The first real viewer finds what every check had passed
+- **What happened:** the owner watched the three films of the last entry and gave 3, 8 and 6 points out of 10. The AI that made them had given
+  6, 8 and 7. The six points of the owner were all right when we looked at the frames: people who are suddenly there and then gone, nobody who
+  speaks, the strongest sentence that can't be found, a dreamer who runs backwards, a fright and a grudge that are only a stare.
+- **Lesson:**
+  1. **Test a film with the sentences of the dream, not with the storyboard.** A film can follow its storyboard exactly and
+     [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong), because the storyboard has the fault already. For each sentence: could a stranger tell that this happened?
+  2. **Who knows the story can't judge the film.** We saw a small wooden stake and knew what it meant. A viewer saw a stake.
+  3. **Feelings and relations are actions.** Calm, the moment of noticing, the whole body. A grudge needs two scenes, and somebody else who is treated well.
+  4. **People who speak must be heard.** We had silenced everybody, out of fear of invented reasons. Now the third question asks the dreamer
+     for the words, or the director writes one short line that says only what the dream tells.
+  5. **The camera has a body.** It turns round and then runs. It can't see its own hands and the person behind it at the same time.
+  6. **Call the roll.** Whoever is in one picture and not in the next one needs a way out. The first look of a viewer goes to people.
+  7. **An answer adds, it never replaces.** The dreamer's answer about a calm face had pushed the dream's word "startled" out of the film.
+  8. **"Weak" is a fault.** Our check had marked three of the six points as weak or not sure, and nobody read it that way.
+  9. **A new rule brings its own mistake.** Told to let people speak, the director also let them speak in dreams where nobody does. Only the test
+     with a silent dream showed it.
+- **Proof:** `audit_viewer`, `leg_slips` in `pipeline.py`; `pops`, `backwards`, `viewer_score` in `filmcheck.py`; `class ViewerTest`; the tables in
+  `docs/FILM-CRAFT.md`. **Not proven:** no paid film has been made with these rules yet.

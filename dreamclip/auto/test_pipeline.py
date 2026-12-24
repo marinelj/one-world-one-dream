@@ -1418,6 +1418,10 @@ USED_UP = (429, {"code": "insufficient_quota", "message": "Your token-plan quota
 
 
 ONE_SHOT_PLAN = dict(GOOD_PLAN, story="Someone without a face hunts me, so I run until the ground lets me go; from above I see that the forest is empty, but then I wake.",
+                     strongest={"words": "descubrí que podía volar", "still": "still2", "seen": "the whole forest far below, and the night sky all around"},
+                     must_see=[{"words": "Alguien sin cara me perseguía", "kind": "event", "who": "someone without a face", "clips": ["clip1"], "how": "a dark shape comes nearer between the pines"},
+                               {"words": "podía volar", "kind": "event", "who": "the dreamer", "clips": ["clip2", "clip3"], "how": "the ground falls away and the roofs become small"},
+                               {"words": "Me desperté", "kind": "event", "who": "the dreamer", "clips": ["clip5"], "how": "the bedroom ceiling in grey morning light"}],
                      clips=[dict(c, last_still=None, link=link) for c, link in zip(GOOD_PLAN["clips"], (
                          "the view turns ahead and lifts off, until the roots fall away below", "rising through the pine tops into the open night above the roofs",
                          "banking down between the pines until the clearing lies ahead", "the mist closes white around the view and opens on the bedroom", ""))])
@@ -1640,6 +1644,113 @@ class Legs(unittest.TestCase):
         self.assertAlmostEqual(res["seconds"], 20.04, delta=0.1)
         quiet_part = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", film, "-af", "silencedetect=n=-30dB:d=0.02", "-vn", "-f", "null", "-"], capture_output=True, text=True).stderr
         self.assertNotIn("silence_start", quiet_part)
+
+
+class ViewerTest(unittest.TestCase):
+    """What a viewer who never read the dream would miss (rules 3a, 4c, 4d, 7a, 14d and 15). The owner's points for three films, 24 Dec 2026."""
+
+    DREAM = "The coach told me to hurry up. The other runners were laughing. Then I looked down and the whole track was covered with letters."
+    MUST = [{"words": "The coach told me to hurry up", "kind": "speech", "who": "coach", "clips": ["clip1"], "how": 'He claps twice and shouts "Come on, hurry up!"'},
+            {"words": "The other runners were laughing", "kind": "event", "who": "runners", "clips": ["clip2"], "how": "They bend over laughing and slap each other on the back"},
+            {"words": "the whole track was covered with letters", "kind": "look", "who": "the dreamer", "clips": ["clip5"], "how": "Hundreds of white envelopes from edge to edge"}]
+
+    def plan(self, prompts=None, **kw):
+        plan = pipeline.normalize(dict(ONE_SHOT_PLAN, dream_language="en", must_see=self.MUST, **dict({"fixed": []}, **kw)))
+        plan["clips"][0]["prompt"] = '0-2 s: the coach shouts "Come on, hurry up!" 2-4 s: the view runs forward.'
+        for cid, text in (prompts or {}).items():
+            plan["clips"][int(cid[4:]) - 1]["prompt"] = text
+        return plan
+
+    def issues(self, plan, dream=DREAM, told=""):
+        return [x for x in pipeline.audit_viewer(plan, dream, told) if x.startswith("S10")]
+
+    def test_a_good_storyboard_passes_and_breaking_it_never_stops_a_film(self):
+        self.assertEqual(self.issues(self.plan()), [])
+        self.assertIn("S10", pipeline.CRAFT_STANDARDS)
+
+    def test_somebody_who_speaks_in_the_dream_is_heard(self):
+        mute = self.plan({"clip1": "0-4 s: the coach's mouth moves, the words are too low to understand."})
+        self.assertTrue(any("nobody says a word in clip1" in x for x in self.issues(mute)))
+        self.assertTrue(any("no clip prompt has a line" in x for x in self.issues(mute)))
+        for text, wants in (("She warned me about the dog.", True), ("外婆告诉我快走。", True), ("My boss was getting angry with me.", True), ("I wore a yellow coat.", False),
+                            ("Needless to say, I ran.", False), ("A sign said EXIT.", False), ("He shouted something but the wind was too loud.", False),
+                            ("She called my name. I couldn't understand what she wanted.", False)):
+            self.assertEqual(pipeline.wants_speech(text), wants, text)
+
+    def test_nobody_says_what_the_dream_does_not_give(self):
+        self.assertTrue(any("nobody speaks in the dream" in x for x in self.issues(self.plan(), "I ran over the track and the sky was green.")))
+        self.assertTrue(any("could not be understood" in x for x in self.issues(self.plan(), "The coach shouted something to me, but the crowd was too loud and I never understood it.")))
+        self.assertFalse(any("take the line out" in x for x in self.issues(self.plan(), "I ran over the track and the sky was green.", "the coach said come on, hurry up")))  # the dreamer's answer gave it
+
+    def test_a_feeling_is_what_the_body_does_and_a_relation_is_seen_twice(self):
+        def one(kind, how, clips):
+            return self.issues(self.plan(), self.DREAM) if not how else self.issues(dict(self.plan(), must_see=self.MUST + [{"words": "x", "kind": kind, "who": "the dog", "clips": clips, "how": how}]))
+        self.assertTrue(any("only a look or a face" in x for x in one("feeling", "The dog stares at the camera, eyes wide, chin up.", ["clip2"])))
+        self.assertEqual(one("feeling", "The dog jerks back and knocks the bowl over, its eyes wide.", ["clip2"]), [])
+        self.assertTrue(any("shown only once" in x for x in one("relation", "The dog growls at her and licks the others.", ["clip2"])))
+        self.assertEqual(one("relation", "The dog growls at her and licks the others.", ["clip2", "clip4"]), [])
+
+    def test_the_view_never_flees_backwards(self):
+        for text, bad in (("the view glides backwards down the hall, facing them", True), ("the camera backs away from the dog", True), ("the view jolts back half a step", False),
+                          ("the view turns round and runs forward", False), ("the view never moves backwards", False), ("the old man walks backwards", False), ("the view turns back off the lamp", False)):
+            self.assertEqual(bool(pipeline.runs_backwards(text)), bad, text)
+        self.assertTrue(any("moves backwards" in x for x in self.issues(self.plan({"clip3": "0-4 s: the view runs backwards away from the dog."}))))
+        plan = self.plan()
+        plan["stills"][2].update(view="looking back over the shoulder at the dog", prompt="Looking back over the shoulder at the dog. Both hands grip the paper bag.")
+        self.assertTrue(any("nobody can see both" in x for x in self.issues(plan)))
+        plan["stills"][2]["prompt"] = "Looking back over the shoulder at the dog. No hands hold anything in the picture."
+        self.assertEqual(self.issues(plan), [])
+        plan["clips"][2]["prompt"] = "0-2 s: the view looks back over the shoulder: the dog gains; the bag swings in the right hand. 2-4 s: the view runs on."
+        self.assertTrue(any("at the same time" in x for x in self.issues(plan)))
+        plan["clips"][2]["prompt"] = "0-2 s: a glance back over the shoulder, the dog gains, then the view snaps ahead, the bag in the right hand. 2-4 s: the view runs on."
+        self.assertEqual(self.issues(plan), [])
+
+    def test_the_roll_call(self):
+        plan = self.plan(fixed=[{"name": "white van", "look": "a dented white delivery van"}, {"name": "coach", "look": "a man of sixty in a red tracksuit"}, {"name": "bench", "look": "grey wood"}])
+        for s in plan["stills"]:
+            s["shows"] = ["coach"]
+        plan["clips"][1]["prompt"] = plan["clips"][2]["prompt"] = "0-4 s: the view runs forward."
+        plan["clips"][1]["link"] = plan["clips"][2]["link"] = "the view goes on along the white line of the track"
+        self.assertEqual(self.issues(plan), [])
+        plan["stills"][2]["shows"] = ["coach", "white van", "bench"]
+        found = [x for x in self.issues(plan) if "rule 14d" in x]
+        self.assertEqual([("come" in x, "leave" in x) for x in found], [(True, False), (False, True)])  # the bench may stay behind without a word
+        plan["clips"][1]["prompt"] = "0-4 s: a van drives in from the left."
+        plan["clips"][2]["link"] = "the view swings away from them to the track"
+        self.assertEqual(self.issues(plan), [])
+
+    def test_the_list_survives_a_correction_of_one_entry(self):
+        plan = self.plan()
+        self.assertEqual([m["kind"] for m in plan["must_see"]], ["speech", "event", "look"])
+        self.assertEqual(plan["strongest"]["still"], "still2")
+        fixed = pipeline.parse_storyboard(json.dumps({"stills": [{"id": "still1"}], "clips": [], "must_see": [{"words": "the coach told me", "how": "new"}]}), plan)
+        self.assertEqual([m["how"][:4] for m in fixed["must_see"]], ["new", "They", "Hund"])
+        self.assertEqual(pipeline.normalize(ONE_SHOT_PLAN | {"must_see": "x", "strongest": None})["must_see"], [])
+
+    def test_a_lost_line_or_a_backward_view_is_worth_one_more_try(self):
+        plan = self.plan()
+        texts = ["0-2秒：教练大喊「Come on, hurry up!」", "镜头转身，向前跑。", "镜头受惊，后退半步。", "他们后退。镜头向前。", "不要：镜头后退。"]
+        self.assertEqual(pipeline.leg_slips(texts, plan), [])
+        slips = pipeline.leg_slips(["0-2秒：教练张着嘴。", "镜头一边看着他们一边后退。"] + texts[2:], plan)
+        self.assertEqual(len(slips), 2)
+        self.assertIn("Come on, hurry up!", slips[0])
+
+    def test_the_picture_check_calls_the_roll(self):
+        Run.setUp(self)
+        plan = self.plan(fixed=[{"name": "white van", "look": "a dented white delivery van"}, {"name": "bench", "look": "grey wood"}])
+        plan["stills"][0]["shows"] = ["white van", "bench"]
+        os.makedirs(os.path.join(self.root, "stills"))
+        for s in plan["stills"]:
+            with open(os.path.join(self.root, "stills", s["id"] + ".jpg"), "wb") as f:
+                f.write(b"x")
+        Fake.vision_replies = [vision_reply(still1={"missing": ["White van", "bench"]})]
+        res = pipeline.critique_stills(self.DREAM, plan, self.root, "fake-gemini", pipeline.Ledger({}, 12), set(), 1, log=quiet)
+        first = res["stills"][0]
+        self.assertEqual((first["pass"], first["missing"], first["score"]), (False, ["white van"], 3))
+        self.assertIn("a dented white delivery van", first["prompt_fix"])
+        asked = json.dumps([b for _, b in Fake.log])
+        self.assertIn("Roll call of still1: white van, bench.", asked)
+        self.assertIn("The strongest sentence of the dream, in still2", asked)
 
 
 class AlibabaRefusals(unittest.TestCase):

@@ -34,12 +34,18 @@ SPECKLES = 2.0                            # fine detail against the seconds arou
 BLANK = 3.0                               # spread of the grey levels of an empty (black, white, one-colour) picture
 BLANK_S, WAKE_UP_S = 0.7, 2.0             # shorter is a normal fade; the last seconds may fade to white when the dreamer wakes
 MELT_S, MELT_REST, MELT_MIN = 10 / 24.0, 0.16, 14.0  # a fade: the middle picture is a mix of the ones 0.4 s before and after it
+# Somebody pops into the picture: between two frames a joined part of it changes and stays changed, while the rest is calm. Found the film
+# crew of the first test film (20 blocks) and gave no false alarm in 16 other films, where a lone frame has 8 blocks at most (24 Dec 2026).
+POP_BLOCK, POP_MIN, POP_TIMES, POP_BLOCKS, POP_CALM = 4, 14.0, 5.0, 10, 4.0
+# The view moves backwards: every picture is a smaller copy of the one a quarter of a second before. In 17 films it found 7
+# places: 6 where the view really goes backwards, and one where the dreamer only sits up in bed.
+BACK_STEP, BACK_RUNS = 6, 3
 CUT_NEAR_S = 1.0                          # a written cut comes at most this far from its time
 
 LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
 LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
-ASK_CNY, JUDGE_CNY = 0.015, 0.04          # typical cost of one small question, and of the judge
-ASK_TOKENS, JUDGE_TOKENS = 900, 3000      # Gemini stops an answer here (thinking included), so a question has a highest price
+ASK_CNY, JUDGE_CNY = 0.015, 0.05          # typical cost of one small question, and of the judge
+ASK_TOKENS, JUDGE_TOKENS = 900, 4500      # Gemini stops an answer here (thinking included), so a question has a highest price
 IMAGE_TOKENS = 1120                       # the most for one picture at the default resolution (Google's "media resolution" page)
 RETRY_S = 5                               # wait before the one new try when Google is busy
 # With one of these the film is broken: nobody should get it like this. The others make a film less good, not wrong.
@@ -181,6 +187,86 @@ def melts(frames):
     return stretches(flags, 0.3)
 
 
+def pops(frames):
+    """Seconds at which somebody or something stands in the picture from one frame to the next (or is gone), like the film crew that no
+    cut brought in. Small things and quick camera moves change many frames in a row, so only a lone frame counts."""
+    side, across, down = POP_BLOCK, SMALL_W // POP_BLOCK, SMALL_H // POP_BLOCK
+    blocks = []
+    for f in frames:
+        row = [0] * (across * down * 3)
+        for y in range(down * side):
+            for x in range(across * side):
+                k, p = (y // side * across + x // side) * 3, (y * SMALL_W + x) * 3
+                row[k] += f[p]
+                row[k + 1] += f[p + 1]
+                row[k + 2] += f[p + 2]
+        blocks.append([v / float(side * side) for v in row])
+    change = lambda a, b, k: (abs(a[k] - b[k]) + abs(a[k + 1] - b[k + 1]) + abs(a[k + 2] - b[k + 2])) / 3
+    n = across * down
+    steps = [[change(a, b, k * 3) for k in range(n)] for a, b in zip(blocks, blocks[1:])]
+    found = []
+    for i in range(3, len(steps) - 3):
+        hit = [b for b in range(n) if steps[i][b] >= POP_MIN]
+        if len(hit) < POP_BLOCKS // 2:
+            continue
+        near = steps[max(0, i - 5):i] + steps[i + 1:i + 6]
+        hit = {b for b in hit if steps[i][b] >= POP_TIMES * max(1.0, sorted(x[b] for x in near)[len(near) * 3 // 4])}
+        if median([steps[i][b] for b in range(n) if b not in hit]) >= POP_CALM or len(hit) > n * 0.6:
+            continue  # the whole picture moves or changes: a cut, a turn of the head
+        after = blocks[min(len(blocks) - 1, i + 7)]
+        left, biggest = {b for b in hit if change(after, blocks[i], b * 3) >= POP_MIN * 0.7}, 0
+        while left:
+            todo, size = [left.pop()], 0
+            while todo:
+                b = todo.pop()
+                size += 1
+                for c in ([b - 1] if b % across else []) + ([b + 1] if b % across < across - 1 else []) + [b - across, b + across]:
+                    if c in left:
+                        left.discard(c)
+                        todo.append(c)
+            biggest = max(biggest, size)
+        if biggest >= POP_BLOCKS // 2:
+            found.append((i + 1, biggest))
+    return [round(i / float(FPS), 2) for i, size in found if size >= POP_BLOCKS and not any(0 < abs(i - j) <= FPS // 2 for j, _ in found)]
+
+
+def backwards(frames):
+    """[(start, end)]: where the view moves backwards for longer than a moment of shock. For two pictures a quarter of a second apart,
+    it looks for the zoom and the small turn that make one out of the other."""
+    grey = [[f[k] + f[k + 1] + f[k + 2] for k in range(0, len(f), 3)] for f in frames[::BACK_STEP]]
+    points = [(x, y) for x in range(6, SMALL_W - 6, 4) for y in range(4, SMALL_H - 3, 4)]
+    zooms = (0.80, 0.84, 0.88, 0.92, 0.95, 0.975, 1.0, 1.025, 1.05, 1.09, 1.14, 1.19, 1.25)
+    turns = [(dx, dy) for dx in (-3, -1.5, 0, 1.5, 3) for dy in (-2, 0, 2)]
+    midx, midy = (SMALL_W - 1) / 2.0, (SMALL_H - 1) / 2.0
+
+    def off(a, b, zoom, dx, dy):
+        total = n = 0
+        for x, y in points:
+            u, v = midx + (x - midx) / zoom + dx, midy + (y - midy) / zoom + dy
+            if zoom < 1 and not (0 <= u <= SMALL_W - 1 and 0 <= v <= SMALL_H - 1):
+                continue  # the edge of the wider view was not in the picture before
+            i, j = int(min(SMALL_W - 2, max(0, u))), int(min(SMALL_H - 2, max(0, v)))
+            fu, fv, k = u - i, v - j, j * SMALL_W + i
+            total += abs((a[k] * (1 - fu) + a[k + 1] * fu) * (1 - fv) + (a[k + SMALL_W] * (1 - fu) + a[k + SMALL_W + 1] * fu) * fv - b[y * SMALL_W + x])
+            n += 1
+        return total / 3.0 / n if n >= 50 else 1e9
+
+    back = []
+    for a, b in zip(grey, grey[1:]):
+        still = off(a, b, 1.0, 0, 0)
+        best, zoom = min((off(a, b, z, dx, dy), z) for z in zooms for dx, dy in turns) if still > 2 else (still, 1.0)
+        back.append(zoom <= 0.975 and best < 0.75 * still)
+    out, start = [], None
+    for i, x in enumerate(back + [False]):
+        if x and start is None:
+            start = i
+        elif not x and start is not None:
+            if i - start >= BACK_RUNS:
+                out.append((round(start * BACK_STEP / float(FPS), 2), round(i * BACK_STEP / float(FPS), 2)))
+            start = None
+    return out
+
+
 def clip_at(times, t):
     return next((x["id"] for x in reversed(times) if t >= x["start"] - 1e-6), times[0]["id"])
 
@@ -217,6 +303,7 @@ def measure(film, plan, out):
 
 
 _measured = {}
+_FLEES = re.compile(r"\b(?:chas(?:e[sd]?|ing)|pursu\w*|flee\w*|fled|escap\w*|run(?:s|ning)? (?:away|from|off)|ran (?:away|from|off)|after (?:me|us|the dreamer|the camera|the view))\b|追|逃", re.I)
 
 
 def _measure(film, info, plan, out):
@@ -278,7 +365,15 @@ def _measure(film, info, plan, out):
         dark = lambda t: any(empty[max(0, int(t * FPS) - 8):int(t * FPS) + 9])  # the dreamer's eyes close and open, or the view turns out of the dark
         found += [problem("jump", clip_at(times, t), t, "the film cuts, but it should be one unbroken shot", "clip") for t in cuts if not dark(t)]
         found += [problem("melt", clip_at(times, a), a, "one picture melts into another one, or somebody fades in like a ghost", "clip", b) for a, b in melts(frames)]
-        return _with_sound(film, info, seconds, times, cuts, found)
+        found += [problem("pop", clip_at(times, t), t, "somebody or something is suddenly in the picture, or suddenly gone", "clip") for t in pops(frames)
+                  if all(abs(t - c) > 0.3 for c in cuts) and not dark(t)]
+        hints = []
+        for a, b in backwards(frames):
+            c = next(c for c in plan["clips"] if c["id"] == clip_at(times, a))
+            words = " ".join([c.get("prompt") or "", c.get("link") or ""] + [m["words"] for m in plan.get("must_see") or [] if c["id"] in m["clips"]])
+            flees = _FLEES.search(words)  # stepping back from a thing can be right, but nobody flees like that
+            (found if flees else hints).append(problem("backwards", c["id"], a, "the view moves backwards" + (" while the dreamer flees" if flees else ""), "clip", b))
+        return dict(_with_sound(film, info, seconds, times, cuts, found), hints=hints)
     borders = [x["start"] for x in times[1:]] + [x["full"] for x in times[1:]]
     inside = [t for t in cuts if all(abs(t - b) > 0.2 for b in borders)]
     frozen = {p["clip"] for p in found if p["kind"] == "frozen"}
@@ -369,10 +464,17 @@ JUDGE = """You check a short film without seeing it. A witness who does not know
 - "inside": it is only a thought, a feeling or a fact that no picture or sound can show.
 In "quote", copy the exact words of the witness that show it, at most 12 words, letter by letter. Leave it empty for "no" and "inside". In "why", say in one short sentence what is there and what is missing.
 2. In "against", list where the witness's words say the opposite of the plan for that view: people in an empty house, litter in a clean room, warm golden light where cold light was planned, another kind of place. Copy the exact words of the witness in "quote". Small matters, other words for the same thing and things that the witness does not mention are not against the plan.
-Reply with one JSON object only, with one entry for every moment:
-{"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}]}"""
+3. In "popped", list every person, animal, vehicle or big thing that, in the witness's words for one view ("change", "people"), is there in one image and not in the other, when nothing says how it came or went (walked in, drove off, a door opened, the view turned). Copy the exact words of the witness in "quote".
 
-LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing"}
+A moment that begins with "Viewer:" asks if a stranger who never read the dream understands it. It is never "inside". It is "yes" only when the witness's words alone tell it:
+- (speech) the witness heard words that can be understood. Mumbling, a sigh, a shout without words or a moving mouth is "weak"; no voice at all is "no".
+- (feeling) the witness saw what the body did because of it. A look, a face, a stare, an open mouth or standing still is "weak".
+- (relation) the witness saw what the one did to the other one, and it was different with the others. A look is "weak"; seen only once is "weak".
+- (strongest) the thing itself fills the picture in good light. A few of them, a sign for it, small or in the dark is "weak".
+Reply with one JSON object only, with one entry for every moment:
+{"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}],"popped":[{"view":1,"what":"","quote":""}]}"""
+
+LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing", "pop": "from nowhere"}
 # The last word counts: a "beach house" and a "street lamp" are things.
 _GROUND = re.compile(r"\b(?:slopes?|hills?|hillsides?|mountains?|ground|floor|fields?|roads?|streets?|alleys?|alleyways?|paths?|pavement|gardens?|yards?|lawn|"
                      r"beach|sand|sea|ocean|water|lake|river|sky|forest|woods|desert|snow|grass)$", re.I)
@@ -587,7 +689,15 @@ def view_times(a, b):
 
 
 def moments(plan):
-    return [{"n": i + 1, "moment": str(x.get("item") or ""), "still": x.get("still")} for i, x in enumerate(plan.get("coverage") or []) if x.get("item")]
+    """What the film must show: the people, places and things of the dream ("coverage"), and then what a stranger must understand, in the
+    dream's own words. The storyboard's idea of how to show it is left out: the judge would look for that and not for the dream."""
+    out = [{"moment": str(x["item"]), "still": x.get("still")} for x in plan.get("coverage") or [] if x.get("item")]
+    first = {c["id"]: c.get("first_still") for c in plan.get("clips") or []}
+    top = plan.get("strongest") or {}
+    tests = [{"words": top["words"], "kind": "strongest", "still": top.get("still"), "how": top.get("seen")}] if top.get("words") else []
+    tests += [dict(m, still=first.get((m.get("clips") or [None])[0])) for m in plan.get("must_see") or [] if _plain(m["words"]) != _plain(top.get("words"))]
+    out += [{"moment": 'Viewer: (%s) "%s"' % (m["kind"], m["words"]), "still": m["still"], "viewer": True, "how": m.get("how") or m["words"]} for m in tests]
+    return [dict(m, n=i) for i, m in enumerate(out, 1)]
 
 
 def grab(film, times, folder, width=1024):
@@ -742,15 +852,22 @@ def read_verdict(plan, all_views, seen, heard, verdict):
         if there not in ("yes", "weak", "no", "inside") or (there in ("yes", "weak") and not is_quote(quote, everything)):
             there = "unknown"
         v, cid = view(a.get("view")), clip_of.get(m["still"])
-        ms.append({"moment": m["moment"], "clip": v[0] if v and there != "no" else cid, "there": there, "at": round(v[1], 1) if v else None, "quote": quote,
+        if m.get("viewer") and there == "inside":
+            there = "weak"
+        ms.append({"moment": m["moment"], "viewer": bool(m.get("viewer")), "clip": v[0] if v and there != "no" else cid, "there": there, "at": round(v[1], 1) if v else None, "quote": quote,
                    "why": str(a.get("why") or "").strip()})
         if there == "no":
-            found.append(dict(problem("missing_moment", cid, first.get(cid, 0), m["moment"], "clip"), prompt_fix="This moment must be clearly visible: %s." % m["moment"].rstrip(".")))
+            found.append(dict(problem("missing_moment", cid, first.get(cid, 0), m["moment"], "clip"), prompt_fix="This moment must be clearly visible: %s." % (m.get("how") or m["moment"]).rstrip(".")))
     for a in verdict.get("against") or []:
         v = view(a.get("view")) if isinstance(a, dict) else None
         if v and is_quote(a.get("quote"), seen.get(all_views.index(v) + 1)):
             found.append(dict(problem("against", v[0], v[1], "planned: %s; seen: %s" % (str(a.get("planned") or "").strip(), str(a["quote"]).strip()), "clip"),
                               prompt_fix="It must be like this: %s." % str(a.get("planned") or "").strip().rstrip(".")))
+    for a in verdict.get("popped") or []:
+        v = view(a.get("view")) if isinstance(a, dict) else None
+        if v and is_quote(a.get("quote"), seen.get(all_views.index(v) + 1)):
+            found.append(dict(problem("pop", v[0], v[1], "%s comes or goes from nowhere: %s" % (str(a.get("what") or "something").strip(), str(a["quote"]).strip()), "clip"),
+                              prompt_fix="Nobody appears or vanishes: %s is seen coming or going." % str(a.get("what") or "everybody").strip().rstrip(".")))
     return {"problems": found, "moments": ms, "seen": {str(k): v for k, v in seen.items()}, "heard": heard}
 
 
@@ -791,14 +908,31 @@ def check_film(film, plan, out, dream="", ledger=None, log=print):
                 log("film check: view %s, have a look: %s" % (n, what))
             log("film check: %d of %d moments are clearly there, %d pair(s) of pictures compared" % (
                 sum(1 for x in seen["moments"] if x["there"] == "yes"), sum(1 for x in seen["moments"] if x["there"] != "inside"), len(seen["compared"])))
+            res["viewer_score"], res["viewer_faults"] = viewer_score(res)
+            log("film check: a viewer would give about %d of 10 points%s" % (res["viewer_score"], ": " + "; ".join(res["viewer_faults"]) if res["viewer_faults"] else ""))
     elif ledger is not None:
         res["look"] = {"skipped": "the film is broken, repair it first"}
+    for p in res.get("hints") or []:
+        log("film check: %s at %.1f s, have a look: %s" % (p["clip"], p["at"], p["what"]))
     res["pass"] = not res["problems"]
     if res["pass"]:
         log("film check: nothing wrong found" + ("" if (res.get("look") or {}).get("moments") is not None else " (free part only)"))
     with open(os.path.join(out, "film-check.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1, ensure_ascii=False)
     return res
+
+
+def viewer_score(res):
+    """(points out of 10, the faults): about what a viewer would say. 10, and 2 points less for each thing that a viewer would ask about:
+    a moment of the dream that can't be understood, somebody from nowhere, a cut, a view that flees backwards. A guess: it fits the three
+    films that the owner scored (3, 8 and 6 points, 24 Dec 2026), and nothing else has been tried."""
+    faults = [m["moment"] for m in (res.get("look") or {}).get("moments") or [] if m.get("viewer") and m["there"] in ("no", "weak", "unknown")]
+    once = {}
+    for p in res.get("problems") or []:
+        if p["kind"] in ("pop", "backwards", "jump", "melt"):
+            once.setdefault((p["kind"], p["clip"]), "%s at %.1f s" % (p["what"], p["at"]))
+    faults += list(once.values())
+    return max(1, 10 - 2 * len(faults)), faults
 
 
 def in_words(res, only_broken=False):
@@ -821,6 +955,10 @@ def correction(state, cid):
     words = ["The picture never stands still: the camera and the people keep moving the whole time."] if any(p["kind"] == "frozen" for p in problems) else []
     if any(p["kind"] in ("jump", "melt") for p in problems):
         words.append("One unbroken camera move, without any cut or blend: every step of the way from the first frame to the last frame is seen.")
+    if any(p["kind"] == "pop" and not p.get("prompt_fix") for p in problems):
+        words.append("Nobody and nothing appears or vanishes from one moment to the next: whoever comes or goes is seen walking or driving.")
+    if any(p["kind"] == "backwards" for p in problems):
+        words.append("The view never moves backwards: the dreamer turns round and runs forwards.")
     return " ".join(words + [p["prompt_fix"] for p in problems if p.get("prompt_fix")])
 
 

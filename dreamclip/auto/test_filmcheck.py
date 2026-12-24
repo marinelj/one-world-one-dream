@@ -183,6 +183,21 @@ class Measure(unittest.TestCase):
                          [("missing_moment", "clip2", "everyone came"), ("against", "clip3", "planned: cold light; seen: light: warm")])
         self.assertTrue([x for x in logs if "not sure: pushing the chair" in x], logs)
 
+    def test_a_stranger_must_understand_the_dream(self):
+        plan = dict(PLAN, strongest={"words": "the house was clean", "still": "still3", "seen": "shining empty floor"},
+                    must_see=[{"words": "Everyone came", "kind": "event", "who": "everyone", "clips": ["clip2"], "how": "THE STORYBOARD'S IDEA"}, {"words": "they shouted my name", "kind": "speech", "who": "they", "clips": ["clip2"], "how": "x"}])
+        v = {"moments": VERDICT["moments"] + [{"n": 4, "there": "yes", "view": 3, "quote": "a living room"}, {"n": 5, "there": "inside"}, {"n": 6, "there": "no"}],
+             "popped": [{"view": 2, "what": "a sofa", "quote": "a brown armchair is pushed"}, {"view": 1, "what": "a horse", "quote": "a horse stands there"}]}
+        res, g, _, logs = self.look(Gemini(v), plan=plan)
+        asked = g.of("JUDGE")[0][1]
+        for words in ('4. Viewer: (strongest) "the house was clean"', '5. Viewer: (event) "Everyone came"', '6. Viewer: (speech) "they shouted my name"'):
+            self.assertIn(words, asked)
+        self.assertNotIn("THE STORYBOARD'S IDEA", asked)  # the judge looks for the dream, not for the plan
+        self.assertEqual([m["there"] for m in res["look"]["moments"]], ["yes", "weak", "yes", "yes", "weak", "no"])
+        self.assertEqual([p["kind"] for p in res["problems"]], ["missing_moment", "pop"])  # the horse is not in the witness's words
+        self.assertEqual((res["viewer_score"], len(res["viewer_faults"])), (4, 3))  # Everyone came, the shout, the sofa
+        self.assertTrue([x for x in logs if "about 4 of 10" in x], logs)
+
     def test_a_view_after_a_cut_is_compared_with_the_picture_that_showed_the_thing(self):
         plan = copy.deepcopy(PLAN)
         plan["clips"][2]["prompt"] = "0-1 s: it moves. At 1 s, hard cut to: the garden with the armchair."
@@ -313,6 +328,26 @@ class OneShotFilm(unittest.TestCase):
         found = self.kinds("-f", "lavfi", "-t", "9", "-i", night, "-f", "lavfi", "-t", "9", "-i", "color=c=white:s=220x400:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
                            "-filter_complex", "[1:v]format=yuva420p,fade=t=in:st=4:d=1.2:alpha=1[g];[0:v][g]overlay=300:60[v]", "-map", "[v]", "-map", "2:a")
         self.assertIn(("melt", "clip2"), found)
+
+    def test_a_van_that_stands_there_from_one_frame_to_the_next_is_found(self):
+        van = ("-f", "lavfi", "-t", "9", "-i", self.MOVE, "-f", "lavfi", "-t", "9", "-i", "color=c=white:s=240x160:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400")
+        found = self.kinds(*van, "-filter_complex", "[0:v][1:v]overlay=300:200:enable='gte(t,4)'[v]", "-map", "[v]", "-map", "2:a")
+        self.assertIn(("pop", "clip2"), found)
+        found = self.kinds(*van, "-filter_complex", "[0:v][1:v]overlay='min(300,-260+(t-3)*200)':200[v]", "-map", "[v]", "-map", "2:a")  # it drives in
+        self.assertNotIn("pop", [k for k, _ in found])
+
+    def test_a_view_that_flees_backwards_is_found(self):
+        zoom = lambda z: ("-f", "lavfi", "-t", "9", "-i", "testsrc=s=1708x960:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
+                          "-filter_complex", "[0:v]trim=end_frame=1,loop=loop=216:size=1,setpts=N/24/TB,zoompan=z='%s':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=854x480:fps=24[v]" % z, "-map", "[v]", "-map", "1:a", "-t", "9")
+        plan, res = copy.deepcopy(self.PLAN), []
+        for z, prompt in (("max(1,3-0.012*on)", "0-3 s: the men chase the dreamer."), ("max(1,3-0.012*on)", "0-3 s: the view looks at the sea."), ("min(3,1+0.012*on)", "0-3 s: the men chase the dreamer.")):
+            film = os.path.join(self.out, "zoom.mp4")
+            ffmpeg(*zoom(z), "-pix_fmt", "yuv420p", "-preset", "ultrafast", film)
+            for c in plan["clips"]:
+                c["prompt"] = prompt
+            m = filmcheck.measure(film, plan, self.out)
+            res.append((any(p["kind"] == "backwards" for p in m["problems"]), any(p["kind"] == "backwards" for p in m["hints"])))
+        self.assertEqual(res, [(True, False), (False, True), (False, False)])  # nobody flees like that; at the sea it is only a hint
 
     def test_closing_the_eyes_is_not_a_cut(self):
         found = self.kinds("-f", "lavfi", "-t", "4", "-i", self.MOVE, "-f", "lavfi", "-t", "0.3", "-i", "color=c=black:s=854x480:r=24", "-f", "lavfi", "-t", "4.7", "-i", "testsrc2=s=854x480:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
