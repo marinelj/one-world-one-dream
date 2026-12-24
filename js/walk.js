@@ -25,8 +25,8 @@
      Air: fog, fogSun (haze towards the sun), atm [thins with height, ground mist, mist height, sun focus]. */
   const STOPS = [{ name: 'Sunny', accent: '#ffd36b' }, { name: 'Dusk', accent: '#ff9a6c' }, { name: 'Uncanny', accent: '#c8e06a' }, { name: 'Eerie', accent: '#ff2a1a' }];
   const DAY = [
-    { zen: '#2a66c4', hor: '#a8d2f4', gnd: '#5f6f4c', haze: '#cbe1f2', glow: ['#ffe6b8', .5], sun: ['#ffeccb', 2.55], elev: .66, cov: .56, cLit: ['#ffffff', 1.05], cAmb: ['#9bb6da', .62], hs: ['#a4c4f0', .74], hg: ['#8a8a55', .34], fog: .0021, fogSun: ['#fff0cf', 1.05], atm: [.018, 0, 1.6, 7], leaf: '#ffffff', stars: 0, expo: .92, sat: 1.1, con: 1.04, vig: .16, grain: .010, tint: [1.02, 1.0, .97], shade: [0, .004, .014], lamp: '#ffdcae' },
-    { zen: '#3f5a9c', hor: '#eeb390', gnd: '#5a463c', haze: '#e4b49c', glow: ['#ffae62', 1.7], sun: ['#ffbd86', 2.7], elev: .16, cov: .50, cLit: ['#ffbe92', 1.25], cAmb: ['#7f6a9c', .55], hs: ['#8e98cc', .74], hg: ['#6a5548', .40], fog: .0055, fogSun: ['#ffc08a', 1.30], atm: [.030, .010, 1.8, 5], leaf: '#fff2dc', stars: 0, expo: 1.0, sat: 1.02, con: 1.07, vig: .26, grain: .014, tint: [1.03, .99, .97], shade: [.010, .002, .022], lamp: '#ffc88c' },
+    { zen: '#2a66c4', hor: '#a8d2f4', gnd: '#5f6f4c', haze: '#cbe1f2', glow: ['#ffe6b8', .5], sun: ['#ffeccb', 2.55], elev: .66, cov: .56, cLit: ['#ffffff', 1.05], cAmb: ['#9bb6da', .62], hs: ['#a4c4f0', .74], hg: ['#8a8a55', .34], fog: .0021, fogSun: ['#fff0cf', 1.05], atm: [.018, 0, 1.6, 7], leaf: '#ffffff', stars: 0, expo: .92, sat: 1.1, con: 1.04, vig: .16, grain: .010, tint: [1.02, 1.0, .97], shade: [0, .004, .014], lamp: '#ffe2bf' },
+    { zen: '#37619e', hor: '#f0c09c', gnd: '#5a4a3c', haze: '#d3b9ac', glow: ['#ffae62', 1.7], sun: ['#ffbd86', 2.7], elev: .16, cov: .50, cLit: ['#ffbe92', 1.25], cAmb: ['#7d7fa6', .58], hs: ['#94a6cc', .80], hg: ['#6f5f4c', .42], fog: .0036, fogSun: ['#ffc694', 1.15], atm: [.030, .010, 1.8, 5], leaf: '#fff2dc', stars: 0, expo: 1.0, sat: 1.02, con: 1.07, vig: .26, grain: .014, tint: [1.02, .995, .98], shade: [.006, .003, .014], lamp: '#ffd6ac' },
     { zen: '#7a8786', hor: '#b4bdb2', gnd: '#565c50', haze: '#adb6aa', glow: ['#dfe3cc', .22], sun: ['#e4e8d0', .85], elev: .55, cov: .92, cLit: ['#dbe0d6', .80], cAmb: ['#87938b', .62], hs: ['#b4bfb6', .86], hg: ['#5e6452', .44], fog: .017, fogSun: ['#cfd6c2', 1.0], atm: [.030, .035, 1.5, 8], leaf: '#d4dcc6', stars: 0, expo: .95, sat: .62, con: 1.08, vig: .38, grain: .022, tint: [.97, 1.02, .95], shade: [0, .012, .004], lamp: '#e6eccb' },
     { zen: '#22101a', hor: '#8e3420', gnd: '#1a0c0a', haze: '#6c2c22', glow: ['#ff5e2a', 1.6], sun: ['#ff8a5c', 2.0], elev: .13, cov: .66, cLit: ['#ff7240', .95], cAmb: ['#3c1518', .5], hs: ['#6a4048', .60], hg: ['#30180f', .38], fog: .011, fogSun: ['#ff5228', 1.05], atm: [.030, .030, 1.4, 5], leaf: '#c8a090', stars: 0, expo: 1.0, sat: .96, con: 1.18, vig: .50, grain: .032, tint: [1.08, .92, .90], shade: [.020, 0, .004], lamp: '#ff8a5a' }
   ];
@@ -56,7 +56,7 @@
     if (place === 'snow') { k.hg.copy(k.hs).multiplyScalar(.55); k.sun.multiplyScalar(.86); k.hs.multiplyScalar(.86); }
     if (place === 'desert' || place === 'beach') { k.hg.lerp(lin('#c8a878').multiplyScalar(k.night ? .16 : .5), .6); if (place === 'desert') k.haze.lerp(lin('#e8c79a').multiplyScalar(k.night ? .1 : .9), .35); }
     if (place === 'space') { k.zen.setRGB(.0012, .0016, .004); k.hor.setRGB(.002, .0024, .006); k.haze.copy(k.hor); k.gnd.copy(k.hor); k.cov = 0; k.stars = 1.7; k.fog = 0; k.atm = [.02, 0, 1, 5]; k.sun.copy(lin('#fff1de')).multiplyScalar(2.4); k.elev = .32; k.hs.setRGB(.03, .04, .07); k.hg.setRGB(.015, .015, .02); k.expo = 1.15; k.disc = 0; k.night = 1; k.blood = 0; k.glow.multiplyScalar(.12); }
-    if (place === 'void') { k.zen.multiplyScalar(.08); k.hor.multiplyScalar(.12); k.haze.multiplyScalar(.14); k.gnd.multiplyScalar(.05); k.cov = 0; k.stars = 0; k.disc = 0; k.sun.multiplyScalar(.35); k.fogSun.multiplyScalar(.2); k.glow.multiplyScalar(.2); k.fog = .02; k.hs.multiplyScalar(.4); }
+    if (place === 'void') { k.zen.multiplyScalar(.08); k.hor.multiplyScalar(.12); k.haze.multiplyScalar(.14); k.gnd.multiplyScalar(.05); k.cov = 0; k.stars = 0; k.disc = 0; k.sun.multiplyScalar(.05); k.fogSun.multiplyScalar(.2); k.glow.multiplyScalar(.2); k.fog = .02; k.hs.multiplyScalar(.4); }
     if (under) { const dk = k.night ? .22 : 1; k.zen = lin('#2f9fc0').multiplyScalar(dk * .8); k.hor = lin('#0f5a7c').multiplyScalar(dk); k.haze = lin('#0e567a').multiplyScalar(dk * .85); k.gnd = lin('#083348').multiplyScalar(dk); k.fogSun = lin('#2f94b4').multiplyScalar(dk); k.glow.multiplyScalar(.15); k.cov = 0; k.stars = 0; k.disc = 0; k.fog = .040; k.atm = [0, 0, 1, 4]; k.sun = lin('#bfe9f2').multiplyScalar(dk * 1.5); k.hs = lin('#4fb0cc').multiplyScalar(dk * .8); k.hg = lin('#1c5468').multiplyScalar(dk * .5); k.elev = 1.15; k.leaf = lin('#9cc4bc'); }
     return k;
   }
@@ -340,9 +340,18 @@
   const places = window.DWPlaces(E);
 
   const LEN = { fly: 56, chase: 44, brakes_fail: 60, fall: 24, wave: 34, paralysis: 12, gasp: 12, lost: 34, fire: 32, teeth: 26, naked: 26, door_opens: 26 };
-  const lenOf = b => LEN[b.event] || (b.place === 'car' ? 50 : ['kitchen', 'bedroom', 'bathroom', 'office'].includes(b.place) ? 16 : 26);
+  const ROOMS = { bedroom: 9, kitchen: 9, bathroom: 7.5, house: 12, classroom: 13, office: 14, party: 15, shop: 14, train: 18, hospital: 20 };
+  const lenOf = b => LEN[b.event] || (b.place === 'car' ? 50 : ROOMS[b.place] || 26);
   const isOn = a => ['approach', 'hand_over', 'touch', 'hug', 'talk', 'fight', 'smile', 'wave'].includes(a);
   function needFiles(b) { const n = places.needs(b), c = cast.needs(b); A.need(n.sets.concat(c.sets), n.models.concat(c.models), n.files); }
+
+  const bb = new THREE.Box3();
+  // the nearest floor spot that no furniture stands on
+  function freeSpot(P, x, z, r, W) {
+    const hit = (a, b) => (P.solid || []).some(q => a > q[0] - r && a < q[1] + r && b > q[2] - r && b < q[3] + r); if (!hit(x, z)) return [x, z]; let best = null, bd = 1e9;
+    for (let dz = -2.4; dz <= 2.4; dz += .3) for (let a = -W; a <= W + .01; a += .15) { if (Math.abs(a) < .42) continue; const d = (a - x) * (a - x) * 1.6 + dz * dz; if (d < bd && !hit(a, z + dz)) { bd = d; best = [a, z + dz]; } }
+    return best || [x, z];
+  }
 
   /* ---------- One beat = one stretch of the walk ---------- */
   function buildBeat(b, i, z0, len) {
@@ -362,13 +371,14 @@
         let x, z, y = 0;
         if (a.do === 'chase') { x = 0; z = 6; a.g.visible = false; seg.chaser = a; }
         else if (a.crowd) {
-          if (P.seats) { const s = P.seats[k]; x = s.x; z = s.z; y = s.y; a.sit = s.sit !== false; a.seatRy = s.ry; }
+          if (P.seats) { const s = P.seats[k]; x = s.x; z = s.z; y = s.y; a.sit = s.sit !== false; a.seatRy = s.ry; a.desk = s.desk; }
           else { const W = P.indoor ? P.W - .5 : 9; x = (k % 2 ? 1 : -1) * rnd(1.4, W); z = -rnd(len * .25, len * .9); }
         } else {
           const W = P.indoor ? Math.min(1.1, P.W - .45) : 2.2; x = (n % 2 ? 1 : -1) * W * rnd(.62, 1); z = -len * (.45 + .12 * n); n++;
           if (a.do === 'cook' && P.stove) { x = P.stove.position.x - Math.sign(P.stove.position.x || 1) * .75; z = P.stove.position.z; if (!P.stove.position.x) { x = 0; z += .85; } a.cookAt = P.stove.position; }
           if (a.do === 'lie' && P.bed) { x = P.bed.position.x; z = P.bed.position.z; a.lying = true; }
           if (isOn(a.do) || ['touch', 'hand_over', 'approach', 'hug', 'fight'].includes(b.event)) { x = .3; z = Math.min(z, -len * .62); a.comes = true; }
+          else if (!a.lying && a.do !== 'cook') [x, z] = freeSpot(P, x, z, .42, P.indoor ? P.W - .4 : 3);
         }
         if (!P.indoor && !a.lying && !P.seats) y = Math.max(hAt(x, z), P.shore != null && -z > P.shore - 1 ? -.3 : -9);
         if (a.lying) y = P.bed ? P.bed.userData.top || .6 : .2;
@@ -401,6 +411,7 @@
       if (t.what === 'house' && !P.indoor) { x = b.place === 'river' ? 16 : 12 * side[si % 2]; m.rotation.y = -Math.sign(x) * Math.PI / 2; }
       if (t.what === 'tree' && !P.indoor) x = 5.5 * Math.sign(x);
       if (t.what === 'boat' && P.waterY != null) { x = P.boatX == null ? 6 : P.boatX; up = P.waterY; m.rotation.y = .5; } else if (!P.indoor && !(b.place === 'sea' && t.what === 'boat')) y = hAt(x, z);
+      if (!up && t.what !== 'door' && P.solid.length && m.userData.size !== 0) { bb.setFromObject(m); const w = Math.min(1.2, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2); [x, z] = freeSpot(P, x, z, w, P.indoor ? Math.max(.6, P.W - w) : 5); if (!P.indoor) y = m.position.y || y; }
       m.position.set(x, y + up, z); g.add(m); seg.props.push(m); if (m.userData.lamp) P.lamps.push(Object.assign({ x, z, y: y + m.userData.lamp.h }, m.userData.lamp));
     });
     if (seg.birds || b.event === 'fly') { seg.flock = []; for (let k = 0; k < 24; k++) { const m = cast.bird(); m.userData.o = { ox: rnd(-9, 9), oy: rnd(-2, 5), oz: rnd(-22, -6), ph: rnd(0, 6) }; g.add(m); seg.flock.push(m); } }
@@ -667,10 +678,10 @@
     if (P.look) P.look(k); if (cur.orb === 'sun' && !k.night) k.glow.multiplyScalar(1.4);
     const az = P.az != null ? P.az : k.night ? .40 : .62, el = P.elev != null ? P.elev : k.elev; U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     ['zen', 'hor', 'gnd', 'haze', 'glow', 'cLit', 'cAmb'].forEach(n => K[n].value.copy(k[n])); K.sunCol.value.copy(k.sun); K.cov.value = k.cov; K.night.value = k.night; K.stars.value = k.stars; K.disc.value = k.disc * (cur.orb === 'moon' && k.night ? 1.5 : 1); K.blood.value = k.blood; K.seed.value = cur.i * 7.31 + 2.2; K.hazeK.value = lerp(11, 5, smooth(0, .02, k.fog));
-    U.uAtm.value.set(k.atm[0], P.indoor ? 0 : k.atm[1], k.atm[2], k.atm[3]); U.uFogSun.value.copy(k.fogSun); U.uLeaf.value.copy(k.leaf); U.uWet.value = P.indoor ? 0 : k.wet; U.uSnow.value = k.snow; U.uWind.value.z = P.indoor ? 0 : k.wind; U.uSunCol.value.copy(k.sun); A.day.value = k.night ? 0 : when === 'dusk' ? .35 : lerp(1, .5, tone.t);
+    U.uAtm.value.set(k.atm[0], P.indoor ? (P.open ? 0 : -1) : k.atm[1], k.atm[2], k.atm[3]); U.uFogSun.value.copy(k.fogSun); U.uLeaf.value.copy(k.leaf); U.uWet.value = P.indoor ? 0 : k.wet; U.uSnow.value = k.snow; U.uWind.value.z = P.indoor ? 0 : k.wind; U.uSunCol.value.copy(k.sun); A.day.value = k.night ? 0 : when === 'dusk' ? .35 : lerp(1, .5, tone.t);
     scene.fog.color.copy(P.indoor ? (P.air || k.haze.clone().lerp(k.lamp, .5).multiplyScalar(k.night ? .5 : .28)) : k.haze); scene.fog.density = P.indoor ? (P.fog || lerp(.004, .035, smooth(.45, 1, tone.t))) : k.fog; cur.fog0 = scene.fog.density; if (P.indoor) U.uFogSun.value.copy(scene.fog.color);
     const amb = P.indoor ? (P.amb == null ? .34 : P.amb) : 1; hemi.color.copy(k.hs).multiplyScalar(amb); hemi.groundColor.copy(k.hg).multiplyScalar(amb); if (P.indoor) { hemi.color.lerp(k.lamp.clone().multiplyScalar(.30 * amb * (k.night ? 1 : 1.6)), .6); hemi.groundColor.lerp(k.lamp.clone().multiplyScalar(.24 * amb * (k.night ? 1 : 1.6)), .6); } hemi.intensity = 1;
-    sun.color.copy(k.sun); sun.visible = !(P.indoor && !P.sunIn); sun.intensity = P.indoor ? P.sunIn || 0 : 1; const r = P.indoor ? Math.max(9, P.W + 4) : LOW ? 24 : 34; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 170 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = P.indoor ? .02 : .06; sun.shadow.radius = 1.5 + k.cov * 2;
+    sun.color.copy(k.sun); sun.visible = !(P.indoor && !P.sunIn); sun.intensity = P.indoor ? P.sunIn || 0 : 1; const r = P.indoor && !P.open ? Math.max(13, P.W + 4) : LOW ? 24 : 34; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 170 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = P.indoor ? .02 : .06; sun.shadow.bias = P.indoor ? -.00012 : -.0005; sun.shadow.radius = 1.5 + k.cov * 2;
     const lit = P.lamps.length > 0 && (P.indoor || k.night > 0 || cur.b.event === 'fire'); bulbs.forEach(p => { p.visible = lit; }); spot.visible = lit && P.indoor && !!P.spots; cur.lit = lit;
     if (P.onLook) P.onLook(k);
     motes.visible = !k.wet && b.place !== 'space'; { const u = motes.userData.u, fire = k.night && !P.indoor && !k.snow && tone.t < .8 && ['field', 'park', 'garden', 'forest', 'river', 'lake'].includes(b.place); u.uK.value.set(fire ? 1 : P.indoor ? .22 : k.night ? .12 : .34, fire ? 1 : 0, 0, 1); u.uCol.value.copy(fire ? lin(tone.t > .5 ? '#c4e08a' : '#f4e27a').multiplyScalar(3.2) : tone.t > .85 ? lin('#ff5a2a').multiplyScalar(1.6) : k.fogSun.clone().multiplyScalar(P.indoor ? 2 : 1)); u.uGrow.value = fire ? .11 : b.place === 'underwater' ? .03 : .014; u.uRise.value = tone.t > .85 ? .22 : fire ? 0 : b.place === 'underwater' ? .05 : -.02; u.uBox.value.set(fire ? 30 : 13, fire ? 3 : 4, fire ? 30 : 13); u.uBase.value = fire ? .15 : 0; motes.geometry.setDrawRange(0, fire ? (LOW ? 60 : 130) : Infinity); }
@@ -727,7 +738,7 @@
     if (P.dash) { P.dash.position.copy(camera.position); P.dash.position.z -= cur.z0; P.dash.rotation.z = fx.roll * .5; }
     A.dome.position.copy(camera.position); A.sky.spin.value = time * .00035; A.sky.px.value = camera.fov * Math.PI / 180 / rt.height * .95; if (A.bakeSky(false) && outdoor) A.envFromSky();
     // sun or moon: the shadow box follows you in whole steps of one shadow pixel, so edges do not crawl
-    if (sun.visible) { const c = sun.shadow.camera, fw = P.indoor ? 3 : c.right * .62; aim.set(camera.position.x - Math.sin(camera.rotation.y) * fw, 0, camera.position.z - Math.cos(camera.rotation.y) * fw); lx.set(sd.z, 0, -sd.x).normalize(); ly.crossVectors(sd, lx); const tx = 2 * c.right / sun.shadow.mapSize.x, a = aim.dot(lx), b2 = aim.dot(ly); aim.addScaledVector(lx, Math.round(a / tx) * tx - a).addScaledVector(ly, Math.round(b2 / tx) * tx - b2); sun.target.position.copy(aim); sun.position.copy(aim).addScaledVector(sd, 85); }
+    if (sun.visible) { const c = sun.shadow.camera, fw = P.indoor && !P.open ? 5 : c.right * .62; aim.set(camera.position.x - Math.sin(camera.rotation.y) * fw, 0, camera.position.z - Math.cos(camera.rotation.y) * fw); lx.set(sd.z, 0, -sd.x).normalize(); ly.crossVectors(sd, lx); const tx = 2 * c.right / sun.shadow.mapSize.x, a = aim.dot(lx), b2 = aim.dot(ly); aim.addScaledVector(lx, Math.round(a / tx) * tx - a).addScaledVector(ly, Math.round(b2 / tx) * tx - b2); sun.target.position.copy(aim); sun.position.copy(aim).addScaledVector(sd, 85); }
     moveLamps(camZ - cur.z0, smooth(.6, 1, tone.t) * .05, !live);
     scene.fog.density = cur.fog0 * fx.fogMul;
     const wetNow = k.wet && outdoor; rain.visible = !!wetNow; snowfall.visible = outdoor && cur.b.weather === 'snow'; if (wetNow) makeSplashes(); splashes.forEach(s2 => { s2.visible = !!wetNow; });

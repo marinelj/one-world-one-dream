@@ -48,6 +48,8 @@
   SC.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb=dwFog(gl_FragColor.rgb,vFogV);\n#endif';
   // soft edges for cut-out leaves (used with alpha to coverage), and ambient light only from the sky lamps: the sky picture is for reflections
   SC.envmap_physical_pars_fragment = SC.envmap_physical_pars_fragment.replace('return PI * envMapColor.rgb * envMapIntensity;', 'return PI * envMapColor.rgb * envMapIntensity * 0.0;');
+  // indoors, what lies outside the shadow picture is in the shade, not in the sun
+  SC.shadowmap_pars_fragment = SC.shadowmap_pars_fragment.replace('float shadow = 1.0;', 'float shadow = 1.0;\n#ifdef USE_FOG\n shadow = uAtm.y < 0. ? 0. : 1.;\n#endif');
   const addAir = u => { u.uFogSunDir = U.uSunDir; u.uFogSun = U.uFogSun; u.uAtm = U.uAtm; u.uFogTime = U.uTime; };
   T3.Material.prototype.onBeforeCompile = function (sh) { addAir(sh.uniforms); };
   const hook = (mat, key, fn) => { mat.onBeforeCompile = sh => { addAir(sh.uniforms); fn(sh); }; mat.customProgramCacheKey = () => 'dw-' + key; return mat; };
@@ -93,7 +95,7 @@
       return job('m:' + id, done => { if (!T3.GLTFLoader) return done(); new T3.GLTFLoader().load(url('models', id + '.glb'), gl => {
         const parts = []; gl.scene.updateMatrixWorld(true);
         if (gl.animations && gl.scene.getObjectByProperty('isSkinnedMesh', true)) { models[id] = { skinned: gl.scene }; return done(); }
-        gl.scene.traverse(x => { if (!x.isMesh) return; const m = x.material; m.envMapIntensity = .8; if (m.map) m.map.anisotropy = 4; m.shadowSide = T3.DoubleSide; parts.push({ geo: plain(x.geometry, x.matrixWorld), mat: m, name: m.name }); });
+        gl.scene.traverse(x => { if (!x.isMesh) return; const m = x.material; m.envMapIntensity = .8; if (/^(namaqualand|mountainside|rock_moss)/.test(id)) m.color.multiplyScalar(/boulder_02/.test(id) ? 1 : 1.6); if (m.map) m.map.anisotropy = 4; m.shadowSide = T3.DoubleSide; parts.push({ geo: plain(x.geometry, x.matrixWorld), mat: m, name: m.name }); });
         if (parts.length) { const bb = new T3.Box3(); parts.forEach(p => bb.union(p.geo.boundingBox)); models[id] = Object.assign(boxed(parts, bb), { kinds: ROWS.test(id) ? sortOut(parts) : null }); }
         done(); }, undefined, done); });
     }
@@ -126,9 +128,10 @@
     const TRI_V = 'varying vec3 vDwP,vDwN;', stdCache = {};
     A.surf = function (id, opt) {
       opt = Object.assign({ m: 2, rough: 1, bump: 1, metal: 0, color: '#ffffff', turn: 0, env: 1 }, opt || {});
+      if (opt.dye == null) opt.dye = id === 'fabric' || id === 'velvet' ? 1 : 0; // dye: keep the pattern of the photo, take the colour from `color`
       const key = id + JSON.stringify(opt); if (stdCache[key]) return stdCache[key];
       const mat = new T3.MeshStandardMaterial({ color: opt.color.isColor ? opt.color : C(opt.color), roughness: opt.rough, metalness: opt.metal, envMapIntensity: opt.env, side: opt.side || T3.FrontSide });
-      const un = { uA: { value: A.setA(id) }, uN: { value: A.setN(id) }, uTile: { value: new T3.Vector3(1 / opt.m, opt.bump, opt.turn) }, uDirt: { value: opt.dirt || 0 }, uWet: U.uWet, uSoak: { value: opt.soak ? 1 : 0 } };
+      const un = { uA: { value: A.setA(id) }, uN: { value: A.setN(id) }, uTile: { value: new T3.Vector3(1 / opt.m, opt.bump, opt.turn) }, uDirt: { value: opt.dirt || 0 }, uWet: U.uWet, uSoak: { value: opt.soak ? 1 : 0 }, uDye: { value: opt.dye } };
       hook(mat, 'surf' + (opt.local ? 'L' : ''), sh => {
         Object.assign(sh.uniforms, un);
         sh.vertexShader = TRI_V + '\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -137,7 +140,7 @@
           dwp=instanceMatrix*dwp;dwnn=mat3(instanceMatrix)*dwnn;
           #endif
           ${opt.local ? 'vDwP=dwp.xyz;' : 'vDwP=(modelMatrix*dwp).xyz;'}vDwN=${opt.local ? 'dwnn' : 'mat3(modelMatrix)*dwnn'};`);
-        sh.fragmentShader = `${TRI_V}uniform sampler2D uA,uN;uniform vec3 uTile;uniform float uDirt,uWet,uSoak;vec4 dwNS;vec3 dwT,dwB;
+        sh.fragmentShader = `${TRI_V}uniform sampler2D uA,uN;uniform vec3 uTile;uniform float uDirt,uWet,uSoak,uDye;vec4 dwNS;vec3 dwT,dwB;
           #ifndef DW_NOISE
           #define DW_NOISE
           ${NOISE}
@@ -147,7 +150,7 @@
           if(an.y>an.x&&an.y>an.z){duv=vec2(vDwP.x,-vDwP.z);dwT=vec3(1.,0.,0.);dwB=vec3(0.,0.,-1.);if(uTile.z>.5){duv=vec2(-duv.y,duv.x);dwT=vec3(0.,0.,1.);dwB=vec3(1.,0.,0.);}}
           else if(an.x>an.z){float sg=sign(vDwN.x);duv=vec2(-vDwP.z*sg,vDwP.y);dwT=vec3(0.,0.,-sg);dwB=vec3(0.,1.,0.);}
           else{float sg=sign(vDwN.z);duv=vec2(vDwP.x*sg,vDwP.y);dwT=vec3(sg,0.,0.);dwB=vec3(0.,1.,0.);}
-          duv*=uTile.x;dwNS=texture2D(uN,duv);vec4 tA=texture2D(uA,duv);diffuseColor.rgb*=tA.rgb;
+          duv*=uTile.x;dwNS=texture2D(uN,duv);vec4 tA=texture2D(uA,duv);if(uDye>0.){float av=dot(texture2D(uA,duv,14.).rgb,vec3(.3,.55,.15));tA.rgb=mix(tA.rgb,vec3(clamp(dot(tA.rgb,vec3(.3,.55,.15))/max(av,.01),.3,1.6)),uDye);}diffuseColor.rgb*=tA.rgb;
           float grime=dwf(vDwP.xz*.35+vDwP.y*.5);diffuseColor.rgb*=mix(1.,.55+.7*grime,uDirt);
           float puddle=uWet*uSoak*smoothstep(.42,.62,dwf(vDwP.xz*.45))*step(.7,vDwN.y);diffuseColor.rgb*=1.-.45*uWet*uSoak;`)
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*dwNS.b,.04,1.);roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,uWet*uSoak);roughnessFactor=mix(roughnessFactor,.05,puddle);')
@@ -176,7 +179,7 @@
       fragmentShader: `varying vec2 vUv;uniform float cov,seed;uniform vec3 sunDir,cLit,cAmb,hor;${SKYFN}
         const float H0=1.1,H1=2.3;
         float dens(vec3 p,bool fine){float h=(p.y-H0)/(H1-H0);if(h<0.||h>1.)return 0.;vec2 q=p.xz*.40+seed;
-          float b=n2(q)*.52+n2(q*2.13+3.3)*.26+n2(q*4.37+9.1)*.14+n2(q*8.9)*.08;float c=smoothstep(1.-cov,1.-cov+.30,b);if(c<=0.)return 0.;
+          float b=n2(q)*.52+n2(q*2.13+3.3)*.26+n2(q*4.37+9.1)*.14+n2(q*8.9)*.08;float c=smoothstep(1.-cov,1.-cov+.30,b);if(c<=.14)return 0.;c=(c-.14)/.86;
           float d=c*smoothstep(0.,.10,h)*(1.-smoothstep(.25,1.,h/(.30+.75*c)));
           if(fine&&d>0.){float e=n3(p*vec3(4.6,6.,4.6))*.55+n3(p*vec3(10.7,13.,10.7))*.29+n3(p*24.)*.16;d-=(1.-d*.6)*e*.62;}
           return clamp(d*2.2,0.,1.);}
@@ -224,7 +227,7 @@
               if(r<1.15&&s>.5){float e=1.-smoothstep(1.-px/rad*1.4,1.,r);vec3 n=vec3(m,sqrt(max(0.,1.-r*r)));
                 float mar=smoothstep(.42,.66,n3(n*1.7+vec3(5.,2.,8.))*.65+n3(n*4.2+3.)*.35);float cr=n3(n*9.)*.5+n3(n*21.)*.3+n3(n*43.)*.2;
                 float lit=smoothstep(-.12,.5,dot(n,normalize(vec3(-.45,.32,.84))));vec3 mc=mix(vec3(1.,.97,.90),vec3(.56,.58,.64),mar*.75)*(.50+.62*cr);mc=mix(mc,mc*vec3(1.5,.28,.16),blood);
-                c=mix(c,mc*(1.02*lit+.03)*disc,e);}
+                c=mix(c,mc*(1.02*lit+.03)*disc,e*step(.001,disc));}
               c+=glow*(exp(-r*1.15)*.40+exp(-r*.30)*.15);}
             else c+=sunCol*disc*smoothstep(.99978,.99990,s)*60.;
           }
@@ -413,17 +416,17 @@
       const key = id + tint; if (leafMats[key]) return leafMats[key]; const src = models[id].parts.find(p => p.name === 'leaf').mat;
       const m = new T3.MeshLambertMaterial({ map: src.map, alphaTest: .42, side: T3.DoubleSide, vertexColors: true }); m.shadowSide = T3.DoubleSide; m.alphaToCoverage = !!o.msaa;
       const un = { uTint: { value: C(tint || '#ffffff') }, uLeaf: U.uLeaf, uTime: U.uTime, uWind: U.uWind, uSnow: U.uSnow, uBend: { value: /big/.test(id) ? 1.2 : /fir/.test(id) ? .5 : .55 } };
-      hook(m, 'leaf', sh => { Object.assign(sh.uniforms, un);
+      hook(m, 'leaf' + (/fir/.test(id) ? 'F' : ''), sh => { Object.assign(sh.uniforms, un);
         sh.vertexShader = `uniform float uTime,uBend;uniform vec3 uWind;varying vec2 vLeaf;varying float vPh;${NOISE}${GUST}\n` + sh.vertexShader.replace('#include <color_vertex>', '').replace('#include <begin_vertex>', `#include <begin_vertex>
           vec3 dwAt=vec3(0.);
           #ifdef USE_INSTANCING
           dwAt=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
           #endif
           float dwPh=color.b,dwBend=color.r*uBend;${WINDV}vLeaf=vec2(mix(.22,1.,color.g*color.g),.55*color.g);vPh=fract(color.b+dwh(dwAt.xz));`);
-        sh.fragmentShader = 'varying vec2 vLeaf;varying float vPh;uniform vec3 uTint,uLeaf;uniform float uSnow;\n' + sh.fragmentShader.replace('#include <color_pars_fragment>', '').replace('#include <color_fragment>', '').replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT).replace('#include <normal_fragment_begin>', NOFLIP).replace('#include <alphatest_fragment>', `
-          float mip=max(0.,log2(max(length(dFdx(vUv)),length(dFdy(vUv)))*1024.));diffuseColor.a*=1.+mip*.28;
+        sh.fragmentShader = 'varying vec2 vLeaf;varying float vPh;uniform vec3 uTint,uLeaf;uniform float uSnow;\n' + sh.fragmentShader.replace('#include <color_pars_fragment>', `\n#ifndef DW_NOISE\n#define DW_NOISE\n${NOISE}\n#endif\n`).replace('#include <color_fragment>', '').replace('#include <lights_lambert_pars_fragment>', LEAF_LIGHT).replace('#include <normal_fragment_begin>', NOFLIP).replace('#include <alphatest_fragment>', `
+          float mip=max(0.,log2(max(length(dFdx(vUv)),length(dFdy(vUv)))*1024.));diffuseColor.a*=1.+mip*${/fir/.test(id) ? '.10' : '.28'};
           ${o.msaa ? 'diffuseColor.a=clamp((diffuseColor.a-.42)/max(fwidth(diffuseColor.a),.001)+.5,0.,1.);if(diffuseColor.a<.02)discard;' : 'if(diffuseColor.a<.42)discard;'}
-          diffuseColor.rgb*=uTint*uLeaf*(1.25+.5*vPh);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.62),vPh*vPh*.55);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.85,.93),uSnow*smoothstep(.1,.75,normalize(vNormal).y)*.85);`)
+          diffuseColor.rgb*=uTint*uLeaf*(1.25+.5*vPh);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.62),vPh*vPh*.55);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.85,.93),uSnow*smoothstep(.1,.75,normalize(vNormal).y)*(.12+.80*smoothstep(.34,.60,dwn(vUv*vec2(34.,30.)+vPh*9.)*.6+dwn(vUv*vec2(90.,80.))*.4)));`)
           .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse*=vLeaf.x*1.15;'); });
       return (leafMats[key] = m);
     }
@@ -543,7 +546,7 @@
             vec3 c=mix(body,re,F);float al=clamp(1.-exp(-dep*mix(4.,1.1,uW.z))+F,0.,1.);
             float ln=n2(vL.xz*2.3+uTime*.25)*.6+n2(vL.xz*6.1-uTime*.4)*.4;float sh=uHas*uW.w*smoothstep(.34,.02,dep+ln*.24-.06+.05*sin(uTime*.9+vL.x*.3));
             float cp=uW.x>.1?smoothstep(.95,1.9,vCrest+ln*.7)*smoothstep(.42,.75,ln)*uW.w:0.;float fo=clamp(sh*smoothstep(.25,.6,ln+.25)+cp*.8,0.,1.);
-            c=mix(c,lit*1.05+vec3(.02),fo*.9);al=max(al,fo);gl_FragColor=vec4(c,al);
+            c=mix(c,lit*1.05+vec3(.02),fo*.9);al=max(al,fo);if(uHas>.5)al*=smoothstep(0.,.05,dep+(ln-.5)*.07-.012);gl_FragColor=vec4(c,al);
             #include <fog_fragment>
           }`.replace('if(uW.x>.03){vec3 G=normalize(cross(dFdz(vP),dFdx(vP)));}', '') });
       const x = new T3.Mesh(geo, m); x.position.set(o.at[0], o.y, o.at[1]); x.frustumCulled = false; x.userData.noCast = 1; x.renderOrder = 6; g.add(x); x.userData.waterU = un; return x;
