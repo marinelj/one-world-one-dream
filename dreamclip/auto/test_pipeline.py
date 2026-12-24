@@ -1482,6 +1482,14 @@ class OneShot(unittest.TestCase):
         self.assertIn("clip3 cuts", audit(clips=clips(2, prompt="0-2 s: soaring. At 2 s, hard cut to: a river."))[0])
         self.assertEqual(audit(clips=clips(1, link="the fog dissolves and the view rises above the roofs")), [])
 
+    def test_what_happens_in_the_scene_counts_and_the_critic_judges_the_actions(self):
+        audit = lambda item, clip="0-2 s: walking on.": [x for x in pipeline.audit_storyboard(pipeline.normalize(dict(
+            ONE_SHOT_PLAN, coverage=ONE_SHOT_PLAN["coverage"] + [{"item": item, "still": "still1"}],
+            clips=[dict(ONE_SHOT_PLAN["clips"][0], prompt=clip)] + ONE_SHOT_PLAN["clips"][1:])), "I was running from the man and that was the end.") if x.startswith("S2") and item in x]
+        self.assertIn("never mentions it", audit("purple umbrella")[0])
+        self.assertEqual(audit("purple umbrella", "0-2 s: an umbrella opens at the edge of the view."), [])  # it comes a second later
+        self.assertEqual(audit("action: catches the falling cup"), [])  # "both hands close around it" is the same thing
+
     def test_scenes_have_no_last_picture_and_no_start_frame_words(self):
         plan = pipeline.normalize(dict(ONE_SHOT_PLAN, clips=[dict(c, last_still="b", prompt="The video starts on this exact frame: " + c["prompt"]) for c in ONE_SHOT_PLAN["clips"]]))
         self.assertEqual([c["last_still"] for c in plan["clips"]], [None] * 5)
