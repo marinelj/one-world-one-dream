@@ -17,7 +17,8 @@
   --retry-failed             make clips again that HappyWan failed (failed tasks are not billed), and clips that the film
                              check found broken (each one once, paid)
   --redo-clip clip4          make this finished clip again (paid, 0.30 CNY a second), with the correction from the film
-                             check; repeat it for more clips. The rest of the film stays.
+                             check; repeat it for more clips. The rest of the film stays. A leg of a one-shot film
+                             is a clip too: it keeps its first and last picture, so it still fits.
 
 Output: out/<name>/ (state.json with every cost, director.json, stills/, clips/, <name>.mp4, film-check.json/.jpg).
 Running the same command again continues where it stopped and never pays for a finished step twice.

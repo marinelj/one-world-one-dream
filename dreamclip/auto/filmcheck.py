@@ -340,7 +340,7 @@ COMPARE = """You compare two pictures. You know nothing about where they come fr
 Reply with one JSON object only: {"first":"","second":"","differences":[],"same":"yes"}"""
 
 # Asked only when the two pictures differ, without the pictures: the comparer does not know the story, so it can't know that a
-# grave which is only a line in picture 1 is dug out in picture 3 because the dream says so.
+# well which is only a line in picture 1 is dug out in picture 3 because the dream says so.
 WANTED = """A film goes through these scenes, in this order:
 %s
 
@@ -461,8 +461,8 @@ def is_person(fixed):
 
 
 def is_ground(fixed):
-    """Ground, water and sky belong to the place. They are not things that must look the same in another picture: a grave that is dug
-    into a slope, or its stakes in another order, made "another slope" (24 Dec 2026, three false alarms and 1.1 CNY of new pictures)."""
+    """Ground, water and sky belong to the place. They are not things that must look the same in another picture: a hole that is dug
+    into a slope, or its fence posts in another order, made "another slope" (24 Dec 2026, three false alarms and 1.1 CNY of new pictures)."""
     return bool(_GROUND.search(re.split(r",| with | of | in | at | on ", fixed.get("name") or "")[0].strip()))
 
 
@@ -535,7 +535,7 @@ def compare_stills(plan, out, ledger, room_for=0.0, log=print):
 
 def wanted_by_story(asker, plan, found):
     """{pair: why} of the differences that the story itself makes. found: [((earlier still, later still, thing or None), answer)].
-    Without this question a grave that is dug in the dream was "another grave", and three good pictures were paid for again
+    Without this question a well that is dug in the dream was "another well", and three good pictures were paid for again
     (24 Dec 2026). Costs about 0.005 CNY a difference; no answer means that the difference counts."""
     if not found:
         return {}

@@ -1130,7 +1130,7 @@ class Run(unittest.TestCase):
     def test_gate2_keeps_a_difference_that_the_story_makes(self):
         h = self.HOUSE
         Fake.qwen_replies = [self.beach([h], [], [], [h], [])]
-        Fake.same, Fake.wanted = staticmethod(lambda text: "no"), "yes"  # the dream itself changes it: a grave that is dug
+        Fake.same, Fake.wanted = staticmethod(lambda text: "no"), "yes"  # the dream itself changes it: a well that is dug
         st, drawn = self.gate2("story", DEFAULT_VISION_PASS)
         self.assertEqual(len(drawn), 5)  # no paid picture again
         self.assertEqual([r["pass"] for r in st["stills_reviews"]], [True])

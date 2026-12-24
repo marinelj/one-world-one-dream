@@ -456,7 +456,7 @@ class Worker:
 
     def watch_film(self, fid, out, dream, job_cap, place, style, people, choices):
         """Watch the finished film (free, plus a look by Gemini for about 0.2 CNY). A broken film never goes online: it
-        fails here. In an older film the next try makes the broken clip again; a one-shot film waits for the owner. Smaller problems are only written in the log."""
+        fails here. The next try makes the broken clip again; a one-shot film made as one video waits for the owner. Smaller problems are only written in the log."""
         try:
             state = pipeline.run(dream, fid, self.work, job_cap, log=lambda m: log("  " + m), steps=("check",), place=place,
                                  style=style, people=people, choices=choices)

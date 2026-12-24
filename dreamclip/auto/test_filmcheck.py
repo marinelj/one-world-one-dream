@@ -36,7 +36,7 @@ class Gemini:
         kind = next(k for k in ("COMPARE", "WANTED", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
         self.asked.append((kind, text, [p["inlineData"]["mimeType"] for p in parts if "inlineData" in p]))
         answer = {"COMPARE": {"first": "wooden stairs on the right", "second": "x", "differences": ["no stairs", "another floor"], "same": self.same(text) if callable(self.same) else self.same},
-                  "WANTED": {"why": "the dream digs it", "wanted": "yes" if "a grave" in text else "no"}, "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
+                  "WANTED": {"why": "the dream digs it", "wanted": "yes" if "a well" in text else "no"}, "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
         return self.code, json.dumps({"candidates": [{"content": {"parts": [{"text": answer if isinstance(answer, str) else json.dumps(answer)}]}}],
                                       "usageMetadata": {"promptTokenCount": 3000, "candidatesTokenCount": 300}})
 
@@ -322,10 +322,10 @@ class OneShotFilm(unittest.TestCase):
 
 class Plain(unittest.TestCase):
     def test_ground_is_not_a_thing_that_must_stay_the_same(self):
-        # A grave dug into a slope made "another slope": three false alarms, each with a new paid picture.
+        # A hole dug into a slope made "another slope": three false alarms, each with a new paid picture.
         ground = lambda name: filmcheck.is_ground({"name": name})
         self.assertTrue(all(map(ground, ("steep dusty slope", "alley with bins", "the snowy street, at night", "back garden"))))
-        self.assertFalse(any(map(ground, ("beach house, outside", "street lamp", "garden chair", "stake rows with white string"))))
+        self.assertFalse(any(map(ground, ("beach house, outside", "street lamp", "garden chair", "fence posts in the sand"))))
         plan = {"fixed": [{"name": "steep dusty slope", "look": "dry earth"}, {"name": "shovel", "look": "steel"}],
                 "stills": [{"id": "still1", "shows": ["steep dusty slope", "shovel"]}, {"id": "still2", "shows": ["steep dusty slope", "shovel"]}]}
         self.assertEqual(filmcheck.picture_pairs(plan), [("still1", "still2", "shovel")])
