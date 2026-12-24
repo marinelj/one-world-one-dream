@@ -32,17 +32,28 @@ A dream text says what happened. It often leaves out how it felt, and a clean, b
 [eerie](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#4487-eerie) to the person who knows why. So the director (Qwen4-Max) starts work before the film: it reads the dream and asks the
 dreamer 3 questions, **one at a time**. This is how a dreamer shapes the film. They do not edit the storyboard.
 
-1. **Question 1 comes from the dream's own words.** The director looks for the guess that would hurt the film most if it were wrong.
-2. **Questions 2 and 3 come from the newest answer.** They take up a detail that the dreamer has just given.
-3. **Every time, the director writes its own notes** (`film_picks.brief`): the moment the film is built around, the feeling, and
+1. **Question 1 goes back into the picture.** It starts from the dream's own words, at the moment the film can't do without, and asks
+   what the dreamer saw there.
+2. **Question 2 asks for the emotion** at the strongest moment. It takes the first answer along when that fits.
+3. **Question 3 asks for the one thing the film still has to guess**, and starts from a detail of the newest answer.
+4. **Every time, the director writes its own notes** (`film_picks.brief`): the moment the film is built around, the feeling, and
    what causes it. The storyboard starts from these notes.
 
 How it asks (`SYSTEM` in `web/lib/director-questions.ts`): one short open question about one thing, never an answer to choose
-from, never "why did you dream this", never a measure such as "how far", and gently when the dream is about a loss. A wrong
-question does harm, because people start to remember what they are asked about.
+from, never "why did you dream this", and gently when the dream is about a loss. Its rules come from people who ask for a living:
 
-Every question can be skipped. When Qwen can't answer (no key, the daily limit, an error), the site
-[falls back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) its fixed questions, also one at a time: the strongest moment, what felt wrong, and one picked by
+| Rule | Where it comes from |
+|---|---|
+| First the picture, then the emotion | Therapists who work with dreams start with a rich description of the images and their feelings ([Hill's model](https://www.guilford.com/books/Working-with-Dreams-in-Psychotherapy/Clara-Hill/9781572300927/contents)). Going back to the scene first is also the first step of the [cognitive interview](https://tutor2u.net/psychology/topics/cognitive-interview), made for witnesses |
+| Ask for the emotion | Dreamers write down fewer emotions than they had, above all the good ones ([Sikka and others, 2014](https://www.utupub.fi/handle/10024/163816)) |
+| Never ask for a body feeling, touch, smell, taste, breath or temperature, unless the dream tells of it. Never ask for a measure ("how near") | In [3,476 home dream diaries](https://pmc.ncbi.nlm.nih.gov/articles/PMC11202128/), 52% had something seen, 39% something heard, 18% touch, 3% smell and 3% taste |
+| Name only what the dreamer has told. "I don't remember" is a good answer, and the card asks people not to guess | The cognitive interview. A wrong question does harm, because people start to remember what they are asked about |
+| Never say what a dream means | The dreamer decides that ([dreamwork ethics of the IASD](https://asdreams.org/ethics-and-confidentiality/)) |
+| At most 18 words, short common words | Many dreamers answer in a language they are still learning |
+
+A question that does not fit can be sent back with "Ask me a different question". The new one takes its place, so it never uses up
+one of the 3. When Qwen can't answer (no key, the daily limit, an error), the site
+[falls back to](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#231-fall-back-to-) its fixed questions, also one at a time: the moment they remember best, what felt wrong, and one picked by
 plain rules from the dream's words (`js/questions.js`). What happens with an answer:
 
 | Step | What it does with the answer |

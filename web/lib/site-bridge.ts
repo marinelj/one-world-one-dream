@@ -407,8 +407,9 @@ export function makeSiteBridge(sb: SupabaseClient) {
   }
 
   /** The film director's next question about one of your dreams. True when Qwen asked one (it is in filmPicks now), false
-   *  when the page should ask one of its fixed questions: no Qwen key, today's limit, or no usable answer. */
-  async function nextFilmQuestion(dreamId: string): Promise<boolean> {
+   *  when the page should ask one of its fixed questions: no Qwen key, today's limit, or no usable answer.
+   *  `instead` = the text of the director's last question, not answered yet: the new one takes its place. */
+  async function nextFilmQuestion(dreamId: string, instead = ''): Promise<boolean> {
     me();
     await answersSaving; // Qwen reads the answers from the database, so the newest one must be there
     const mine = () => state!.filmPicks.find(p => p.dreamId === dreamId);
@@ -416,18 +417,19 @@ export function makeSiteBridge(sb: SupabaseClient) {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ have: (mine()?.asked || []).length })
+      body: JSON.stringify({ have: (mine()?.asked || []).length, ...(instead && { instead }) })
     }).catch(() => null);
     if (!r) throw new SiteError('network', 'No connection right now. Please try again.');
     if (r.status === 409) throw new SiteError('busy', 'The director is still thinking. Please try again in a few seconds.');
     if (r.status === 401) throw new SiteError('sign_in', 'Please sign in again.');
     const j = (r.ok ? await r.json().catch(() => null) : null) as { asked?: FilmQuestion[] } | null;
-    if (!j || !Array.isArray(j.asked)) return false;
     const old = mine();
-    const more = j.asked.length > (old?.asked || []).length;
-    const row: FilmPicks = { picks: {}, at: new Date().toISOString(), ...old, dreamId, asked: j.asked };
+    const kept = (old?.asked || []).filter(x => x.q !== instead);
+    const got = j && Array.isArray(j.asked) ? j.asked : null;
+    if (!got && !instead) return false;
+    const row: FilmPicks = { picks: {}, at: new Date().toISOString(), ...old, dreamId, asked: got || kept };
     state!.filmPicks = [row].concat(state!.filmPicks.filter(p => p.dreamId !== dreamId));
-    return more;
+    return !!got && got.length > kept.length;
   }
 
   async function refreshFilms(withAccount = false) {

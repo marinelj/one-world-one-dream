@@ -232,6 +232,7 @@
   const MAX_ASKS = 3;
   const filmTold = new Map();   // dream id -> { question id: text } typed on this page
   const filmFixed = new Map();  // dream id -> ids of the fixed questions this page asked
+  const filmRefused = new Map(); // dream id -> ids of the fixed questions the dreamer sent back
   const askWait = new Set();    // dream ids whose next question is on its way
   let askTimer = 0, askDirty = null, renderAfterAsk = false, askLead = '';
   const asksReady = () => !!(S.filmAnswersReady && Store.saveFilmAnswers && filmOpts && window.FilmQuestions);
@@ -253,7 +254,14 @@
     return ((pickOf(d).answers || []).find(x => x.id === id) || {}).a || '';
   }
   const answersNow = d => filmAsks(d).map(x => ({ id: x.id, q: x.q, a: answerNow(d, x.id).trim() })).filter(x => x.a);
-  const askLabel = d => { const l = filmAsks(d); return !l.length ? 'Ask me the first question' : answerNow(d, l[l.length - 1].id).trim() ? 'Next question' : 'Skip, ask me another'; };
+  // A question without an answer that the dreamer can send back, so a new one takes its place: one of the page's own, or
+  // the director's last one (its next questions grew out of the earlier ones, so those stay).
+  function askOpen(d) {
+    const asked = pickOf(d).asked || [];
+    return filmAsks(d).filter(x => !answerNow(d, x.id).trim() && !asked.slice(0, -1).some(y => y.id === x.id)).pop() || null;
+  }
+  const askLabel = d => !filmAsks(d).length ? 'Ask me the first question' : askOpen(d) ? 'Ask me a different question' : 'Next question';
+  const askMore = d => filmAsks(d).length < MAX_ASKS || !!askOpen(d);
   // What comes after the last question, so nobody has to guess.
   const askAfter = () => filmHasGo ? 'Next: choose how the film should look, then press the button at the end of this card.'
     : (Store.state.filmSettings || {}).open ? '' : 'There is nothing more to do now: your film director keeps them for the day films open.';
@@ -264,8 +272,8 @@
     return `<div id="filmAsk" role="group" aria-labelledby="filmAskT" style="margin-top:12px"><b id="filmAskT">${MAX_ASKS} short questions from your film director</b>
       <p class="meta" style="margin:4px 0 0;font-size:13px">${lead}</p>
       ${asks.map((x, i) => `<label class="f" for="ask_${esc(x.id)}"><span class="meta" style="display:block">Question ${i + 1} of ${MAX_ASKS}</span><span style="color:var(--ink);font-size:15px">${esc(x.q)}</span></label>${x.hint ? `<p class="meta" id="hint_${esc(x.id)}" style="margin:0 0 6px">${esc(x.hint)}</p>` : ''}<textarea id="ask_${esc(x.id)}" data-ask="${esc(x.id)}" maxlength="240" rows="2" style="min-height:66px;field-sizing:content"${x.hint ? ` aria-describedby="hint_${esc(x.id)}"` : ''}>${esc(answerNow(d, x.id))}</textarea>`).join('')}
-      ${asks.length < MAX_ASKS ? `<div class="row" style="margin-top:10px"><button class="btn sm${asks.length ? ' ghost' : ''}" id="askNext"${wait ? ' disabled' : ''}>${askLabel(d)}</button></div>` : ''}
-      <p class="meta" id="askState" role="status" style="margin:6px 0 0;font-size:13px">${wait ? `<span class="live"></span>${asks.length ? 'The director is thinking about your answer…' : 'The director is reading your dream…'}` : asks.length >= MAX_ASKS ? 'That was the last question. You can still change your answers. ' + askAfter() : ''}</p>
+      <div class="row" style="margin-top:10px${askMore(d) ? '' : ';display:none'}"><button class="btn sm${asks.length ? ' ghost' : ''}" id="askNext"${wait ? ' disabled' : ''}>${askLabel(d)}</button></div>
+      <p class="meta" id="askState" role="status" style="margin:6px 0 0;font-size:13px">${wait ? `<span class="live"></span>${!asks.length ? 'The director is reading your dream…' : askOpen(d) ? 'The director is thinking of a different question…' : 'The director is thinking about your answer…'}` : asks.length >= MAX_ASKS ? 'That was the last question. You can still change your answers. ' + askAfter() : ''}</p>
       <p class="note">${asks.length ? '' : 'When you tap the button, this dream goes to the AI film director, and later your answers too: Qwen, by Alibaba Cloud in Beijing. '}Private: nobody else on OneDream sees your answers. <a href="/privacy" target="_blank" rel="noopener">Privacy</a> <b id="filmAskSaved" role="status"></b></p></div>`;
   }
   // Only the questions are drawn again, so everything else you picked or typed on the film card stays as it is.
@@ -276,23 +284,31 @@
     return true;
   }
   async function askNext(d) {
-    const before = filmAsks(d);
-    if (askWait.has(d.id) || before.length >= MAX_ASKS) return;
+    const before = filmAsks(d), open = askOpen(d);
+    if (askWait.has(d.id) || !askMore(d)) return;
     let problem = '';
     askWait.add(d.id); paintQuestions(d);
     try {
       await saveAnswers();
-      const live = Store.nextFilmQuestion ? await Store.nextFilmQuestion(d.id) : false;
-      if (!live && filmAsks(d).length === before.length) {
-        const fixed = FilmQuestions.forDream(d.text, d.lang, filmOpts.questions), free = x => x && !before.some(y => y.id === x.id);
-        const pick = [fixed[before.length], ...fixed].find(free);
-        if (pick) filmFixed.set(d.id, (filmFixed.get(d.id) || []).concat(pick.id));
+      const fixed = FilmQuestions.forDream(d.text, d.lang, filmOpts.questions);
+      const live = !!(open && !fixed.some(x => x.id === open.id)); // one of the director's own: the server takes it back
+      const got = Store.nextFilmQuestion ? await Store.nextFilmQuestion(d.id, live ? open.q : '') : false;
+      if (open) { // the new question must not start with what was typed and deleted under the old one
+        const told = Object.assign({}, filmTold.get(d.id)); delete told[open.id]; filmTold.set(d.id, told);
+        if (!live) filmRefused.set(d.id, (filmRefused.get(d.id) || []).concat(open.id));
       }
+      if (!got) {
+        const no = filmRefused.get(d.id) || [], at = before.length - (open ? 1 : 0);
+        const pick = [fixed[at], ...fixed].find(x => x && !no.includes(x.id) && !before.some(y => y.id === x.id));
+        if (pick) filmFixed.set(d.id, (filmFixed.get(d.id) || []).concat(pick.id));
+        else problem = 'There is no other question right now. You can go on without it.';
+      }
+      if (open && !live) filmFixed.set(d.id, (filmFixed.get(d.id) || []).filter(id => id !== open.id));
     } catch (e) { problem = (e && e.userMessage) || 'That did not work. Please try again.'; }
     askWait.delete(d.id);
     if (!paintQuestions(d)) return;
     if (problem) { $('#askState').textContent = problem; return; }
-    const asks = filmAsks(d), el = asks.length > before.length && $('#ask_' + asks[asks.length - 1].id);
+    const now = askOpen(d), el = now && !(open && now.q === open.q) && $('#ask_' + now.id);
     if (el) el.focus();
   }
   // Saves what was typed. Throws when it did not work, so a film is never made without the answers on the screen.
@@ -314,7 +330,7 @@
       if (askDirty && askDirty.id !== d.id) saveAnswers().catch(() => {});
       filmTold.set(d.id, Object.assign({}, filmTold.get(d.id), { [e.target.dataset.ask]: e.target.value }));
       askDirty = d; $('#filmAskSaved').textContent = '';
-      const next = $('#askNext'); if (next) next.textContent = askLabel(d);
+      const next = $('#askNext'); if (next) { next.textContent = askLabel(d); next.parentElement.style.display = askMore(d) ? '' : 'none'; }
       clearTimeout(askTimer); askTimer = setTimeout(() => saveAnswers().catch(() => {}), 900);
     });
     box.addEventListener('focusout', () => {
@@ -382,14 +398,14 @@
       filmHasGo = true;
       return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. Films are closed for everybody else.</p>
         <ol class="note" style="margin:6px 0 0;padding-left:20px"><li>The director writes the storyboard. No money is spent.</li><li>You read it and see the price of the 5 pictures.</li><li>You check the pictures and see the price of the video.</li></ol>
-        ${filmQuestions(d, 'Only you know how it felt. The director reads your dream and asks one question at a time, each one from what you just said. Skip any you like, and write in any language.')}${filmChoices(d)}
+        ${filmQuestions(d, 'Only you know this dream. The director asks one question at a time, each one from what you just said. No answer is wrong. Please don\'t guess: if you don\'t remember, ask for a different question. Write in any language.')}${filmChoices(d)}
         <div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Start: write my storyboard</button></div>
         <p class="note">This sends the dream, your answers and your choices to Alibaba Cloud. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>`);
     }
-    if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>' + filmQuestions(d, 'Answer them now, while you still remember. The director reads your dream and asks one question at a time, each one from what you just said. Skip any you like, and write in any language.'));
+    if (!set.open) return card('<b>Dream film</b><p class="note">Soon you can turn this dream into a 20-second film, seen through your own eyes. Your first one is free.</p>' + filmQuestions(d, 'Answer them now, while you still remember. The director asks one question at a time, each one from what you just said. No answer is wrong. Please don\'t guess: if you don\'t remember, ask for a different question. Write in any language.'));
     filmHasGo = !!(a && a.credits > 0);
     if (!a || a.credits < 1) return card('<b>Dream film</b><p class="note">You have no dreams left to make into films. <a href="/buy">Get more dreams</a>: 5 for $6.99 or 8 for $9.99.</p>');
-    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p><p class="note">To make it, we send this dream's words and your choices to Alibaba Cloud and Google. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>${filmQuestions(d, 'Only you know how it felt. The director reads your dream and asks one question at a time, each one from what you just said. Skip any you like, and write in any language.')}${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
+    return card(`<b>Make this dream into a film</b><p class="note">A 20-second film of your dream, seen through your own eyes. First we draw &amp; check 5 key stills for you to confirm, then animate the 20 s video. Uses 1 dream video (you have ${esc(a.credits)}).</p><p class="note">To make it, we send this dream's words and your choices to Alibaba Cloud and Google. <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>${filmQuestions(d, 'Only you know this dream. The director asks one question at a time, each one from what you just said. No answer is wrong. Please don\'t guess: if you don\'t remember, ask for a different question. Write in any language.')}${filmChoices(d)}<div class="row" style="margin-top:10px"><button class="btn sm" id="filmGo">Make my dream film</button></div>`);
   }
   function wireFilm(d, keepVid) {
     clearInterval(filmTick); filmTick = 0;

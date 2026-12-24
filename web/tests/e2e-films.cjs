@@ -98,11 +98,28 @@ const qwenServer = http.createServer((req, res) => {
   assert.equal(await page.evaluate(() => document.activeElement.id), 'ask_askone', 'ready to type');
   assert.deepEqual([qwen.told.length, qwen.told[0].model, qwen.told[0].key, qwen.told[0].url], [1, 'qwen4-max', 'Bearer sk-test', '/v1/chat/completions'], 'a double tap asks once');
   assert.match(qwen.told[0].text, /A faceless man chased me[^]*Write question 1 of 3/);
-  assert.equal(await page.textContent('#askNext'), 'Skip, ask me another');
+  assert.equal(await page.textContent('#askNext'), 'Ask me a different question');
+  const askedNow = async () => (await admin.from('film_picks').select('asked').eq('dream_id', id).maybeSingle()).data.asked.map(x => x.id + ': ' + x.q);
+
+  step('1b2 the question does not fit: a different one takes its place, and it is still question 1 of 3');
+  qwen.replies.push({ brief: 'My idea: the roofs.', question: 'When you left the ground, what did you see?' });
+  await page.$eval('#askNext', b => { b.click(); b.click(); });
+  await page.waitForFunction(() => /a different question/.test(document.querySelector('#askState').textContent), null, { timeout: 5000 });
+  await page.waitForFunction(() => /what did you see/.test(document.querySelector('#filmAsk').textContent), null, { timeout: 20000 });
+  assert.deepEqual(await labels(), ['Question 1 of 3When you left the ground, what did you see?']);
+  assert.deepEqual(await askedNow(), ['askone: When you left the ground, what did you see?'], 'the old question is gone from the database too');
+  assert.equal(qwen.told.length, 2, 'a double tap asks once');
+  assert.match(qwen.told[1].text, /did not want to answer this question: "When you left the ground, what did the forest sound like\?"[^]*Write question 1 of 3/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'ask_askone', 'ready to type');
+  // A late second tab still shows the old question: it can't take away the new one.
+  const late = await page.evaluate(async i => (await fetch('/api/dreams/' + i + '/question', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ have: 0, instead: 'When you left the ground, what did the forest sound like?' }) })).json(), id);
+  assert.deepEqual(late.asked.map(x => x.q), ['When you left the ground, what did you see?']);
+  assert.equal(qwen.told.length, 2);
+  await askShot('films-0c-different.png');
   const savedAnswers = async want => {
     for (let i = 0; i < 40; i++) {
       const r = await admin.from('film_picks').select('answers').eq('dream_id', id).maybeSingle();
-      const got = ((r.data && r.data.answers) || []).map(x => x.id + ': ' + x.a);
+      const got = ((r.data && r.data.answers) || []).map(x => x.id + ': ' + x.a).sort(); // `want` is in this order too
       if (JSON.stringify(got) === JSON.stringify(want)) return true;
       await page.waitForTimeout(250);
     }
@@ -124,20 +141,39 @@ const qwenServer = http.createServer((req, res) => {
   qwen.replies.push({ brief: 'The dreamer said: free at last, warm wind.', question: 'Where on your body did you feel that warm wind first?' });
   await page.click('#askNext');
   await page.waitForSelector('#ask_asktwo', { timeout: 20000 });
-  assert.match(qwen.told[1].text, /Question 1: When you left the ground[^\n]*\nAnswer 1: "Flying over the roofs\. I felt free <b>at last<\/b>\. The wind was warm\."[^]*Your notes so far:\nMy idea: the forest is the turn\.[^]*Write question 2 of 3/);
+  assert.match(qwen.told[2].text, /Question 1: When you left the ground[^\n]*\nAnswer 1: "Flying over the roofs\. I felt free <b>at last<\/b>\. The wind was warm\."[^]*Your notes so far:\nMy idea: the roofs\.[^]*Write question 2 of 3/);
   await page.click('#v-dream h3'); // leave the field: the waiting news (the like) now shows, and the questions stay
   await page.waitForFunction(() => document.querySelector('#like').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
   assert.equal((await labels()).length, 2);
 
-  step('1d question 2 is skipped and Qwen does not answer: the site asks one of its own questions instead');
+  step('1d question 2 is sent back and Qwen does not answer: the site asks one of its own questions in its place');
   await page.click('#askNext'); // no reply in line: 503, twice
+  await page.waitForSelector('#ask_odd', { timeout: 30000 });
+  assert.equal(qwen.told.length, 5);
+  assert.match(qwen.told[4].text, /did not want to answer this question: "Where on your body/);
+  assert.equal(await page.$('#ask_asktwo'), null);
+  assert.match((await labels())[1], /^Question 2 of 3What felt wrong or strange/);
+  assert.match(await page.textContent('#hint_odd'), /^For example/);
+  assert.deepEqual(await askedNow(), ['askone: When you left the ground, what did you see?']);
+
+  step('1e one of the site\'s own questions can be sent back too; the director answers again');
+  qwen.replies.push({ brief: 'The dreamer said: free at last.', question: 'When you flew over the roofs, what did you feel?' });
+  await page.click('#askNext');
+  await page.waitForSelector('#ask_asktwo', { timeout: 20000 });
+  assert.equal(await page.$('#ask_odd'), null);
+  assert.equal((await labels())[1], 'Question 2 of 3When you flew over the roofs, what did you feel?');
+  await page.fill('#ask_asktwo', 'Free, and a little afraid.');
+  await page.click('#askNext'); // 503, twice
   await page.waitForSelector('#ask_stranger', { timeout: 30000 });
-  assert.equal(qwen.told.length, 4);
-  assert.match(qwen.told[3].text, /Question 2: Where on your body[^\n]*\nAnswer 2: \(skipped\)/);
   assert.equal((await labels())[2], 'Question 3 of 3Who was “the faceless man” to you?');
-  assert.match(await page.textContent('#hint_stranger'), /^For example/);
-  assert.equal(await page.$('#askNext'), null, 'three questions, then no more');
+  assert.equal(await page.textContent('#askNext'), 'Ask me a different question', 'also the last one can be sent back');
   await page.fill('#ask_stranger', '他像我的老板。');
+  assert.equal(await page.isVisible('#askNext'), false, 'three answers, then no more');
+  await page.fill('#ask_askone', '');
+  assert.equal(await page.isVisible('#askNext'), false, 'the next question grew out of this one, so it stays');
+  await page.fill('#ask_askone', 'Flying over the roofs. I felt free <b>at last</b>. The wind was warm.');
+  await page.fill('#ask_asktwo', '');
+  assert.equal(await page.textContent('#askNext'), 'Ask me a different question', 'the director\'s last question, emptied again');
   assert.ok(await savedAnswers(['askone: Flying over the roofs. I felt free <b>at last</b>. The wind was warm.', 'stranger: 他像我的老板。']));
   const cut = await page.$$eval('#filmAsk textarea', l => l.filter(t => t.scrollHeight > t.clientHeight + 2).map(t => t.id));
   assert.deepEqual(cut, [], 'no text is cut off in the answer boxes');
@@ -260,7 +296,7 @@ const qwenServer = http.createServer((req, res) => {
   assert.match(told, /\n- Voices: Every voice in the film is in Chinese/);
   assert.match(told, /\n- askone: When you left the ground[^\n]*Answer: "Flying over the roofs\. I felt free <b>at last<\/b>\. The wind was warm\."/);
   assert.match(told, /\n- asktwo: [^\n]*Answer: "On my hands\."/);
-  assert.match(told, /Your own notes from when you read the dream[^\n]*\n<<<\nThe dreamer said: free at last, warm wind\.\n>>>/);
+  assert.match(told, /Your own notes from when you read the dream[^\n]*\n<<<\nThe dreamer said: free at last\.\n>>>/);
   assert.match(told, /\n- stranger: Who was “the faceless man” to you\? Answer: "他像我的老板。"/);
 
   await page.waitForSelector('#filmConfirm', { timeout: 30000 });
