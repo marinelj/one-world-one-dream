@@ -6,9 +6,10 @@ Two parts:
              that never appears, a written cut that never comes, a jump that nobody asked for.
   look()     a paid look by Gemini (about 0.2 CNY): wrong rooms, houses or things that change, missing moments of the dream.
 
-A one-shot film (one video through all the pictures) is looked at scene by scene with the times of the storyboard. In it, every
-cut is wrong, and so is a picture that melts into the next one. Making one scene again means making the whole film again
-(6.00 CNY), so nothing does that by itself: the owner decides (make_dream.py --redo-clip film).
+In a one-shot film every cut is wrong, and so is a picture that melts into the next one. Its legs are clips like any other: one of
+them can be made again alone (about 1.20 CNY). A one-shot film without legs (started on 23 or 24 Dec 2026) is one video, looked at
+with the times of the storyboard; making one scene again means making the whole film again (6.00 CNY), so nothing does that by
+itself: the owner decides (make_dream.py --redo-clip film).
 
 Nothing here makes or changes a film. The result says what is wrong, where, and which step can repair it:
   "join"  join the clips again (free; run_join does it by itself)
@@ -128,7 +129,7 @@ def timeline(plan, out, seconds):
     """[{"id", "start", "full", "end"}]: when each clip starts, when its first picture is fully there (after a blend), and
     when it ends. A join that fell back to plain cuts is recognised by the film's length. Returns (timeline, planned length)."""
     clips = plan["clips"]
-    if plan.get("one_shot"):  # one video: its scenes begin when the storyboard says
+    if pipeline.one_video(plan):  # its scenes begin when the storyboard says
         times, at = [], 0.0
         for c in clips:
             times.append({"id": c["id"], "start": round(at, 3), "full": round(at, 3), "end": round(at + c["duration"], 3)})
@@ -137,12 +138,14 @@ def timeline(plan, out, seconds):
         times[-1]["end"] = round(max(length, times[-1]["start"] + 0.5), 3)
         return times, length
     durations = [pipeline.probe_duration(clip_file(out, c), c["duration"]) for c in clips]
+    if plan.get("legs"):  # the first frame of a leg is the last one of the leg before it, and is shown once
+        durations = durations[:1] + [d - 1.0 / FPS for d in durations[1:]]
     blended, plain = [], []
     for times, transitions in ((blended, pipeline.join_transitions(plan)), (plain, [("cut", 0.0)] * (len(clips) - 1))):
         end = 0.0
         for i, d in enumerate(durations):
             td = 0.0
-            if i and transitions[i - 1][0] != "cut":
+            if i and transitions[i - 1][0] not in ("cut", "leg"):
                 td = max(0.05, min(float(transitions[i - 1][1]), end * 0.4, d * 0.4))
             start = max(0.0, end - td)
             end = start + d
@@ -157,7 +160,7 @@ def clip_file(out, c):
 
 def made_as(plan, c):
     """The video file that this scene is in: its own clip, or the one video of a one-shot film."""
-    return {"id": pipeline.FILM_ID} if plan.get("one_shot") else c
+    return {"id": pipeline.FILM_ID} if pipeline.one_video(plan) else c
 
 
 def melts(frames):
@@ -259,7 +262,7 @@ def _measure(film, info, plan, out):
         if pic is None:
             continue
         first = int(x["start"] * FPS)
-        if plan.get("one_shot"):  # the shot passes through the picture somewhere near its time, maybe from another angle: a hint
+        if pipeline.one_video(plan):  # the shot passes through the picture somewhere near its time, maybe from another angle: a hint
             if max([likeness(f, pic) for f in frames[max(0, first - 2 * FPS):int((x["end"] + 2) * FPS):3]] or [0.0]) < SAME_PICTURE:
                 found.append(problem("passed_by", x["id"], x["start"], "the film never quite reaches the picture %s" % c["first_still"], "clip"))
             continue
@@ -806,7 +809,7 @@ def in_words(res, only_broken=False):
 def broken_clips(state):
     """The clips that the last check found broken and that were not made again yet."""
     before = {x["clip"] for x in state.get("clip_redone") or []}
-    if (state.get("plan") or {}).get("one_shot"):
+    if pipeline.one_video(state.get("plan") or {}):
         return []  # the whole film would be paid again, so the owner decides
     problems = (state.get("film_check") or {}).get("problems") or []
     return sorted({p["clip"] for p in problems if p["kind"] in BROKEN and p["fix"] == "clip" and p["clip"]} - before)
@@ -816,13 +819,15 @@ def correction(state, cid):
     """What the video model must get right this time, from the problems that the last check found in this clip."""
     problems = [p for p in (state.get("film_check") or {}).get("problems") or [] if p["clip"] == cid or cid == pipeline.FILM_ID]
     words = ["The picture never stands still: the camera and the people keep moving the whole time."] if any(p["kind"] == "frozen" for p in problems) else []
+    if any(p["kind"] in ("jump", "melt") for p in problems):
+        words.append("One unbroken camera move, without any cut or blend: every step of the way from the first frame to the last frame is seen.")
     return " ".join(words + [p["prompt_fix"] for p in problems if p.get("prompt_fix")])
 
 
 def repair_words(plan, p):
     if p["fix"] == "join":
         return "join again, free"
-    if plan.get("one_shot"):
+    if pipeline.one_video(plan):
         return "make the whole film again, %.2f CNY" % (sum(c["duration"] for c in plan["clips"]) * pipeline.VIDEO_CNY_PER_S)
     secs = next((c["duration"] for c in plan["clips"] if c["id"] == p["clip"]), None)
     return "make %s again, %.2f CNY" % (p["clip"], secs * pipeline.VIDEO_CNY_PER_S) if secs else "look at it"

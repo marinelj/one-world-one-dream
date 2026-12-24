@@ -1414,15 +1414,15 @@ JOURNEY = """以@图1-@图5为关键帧，按顺序生成一个20秒的视频。
 
 
 class OneShot(unittest.TestCase):
-    """New films: one unbroken shot through the 5 pictures."""
+    """Films started on 23 and 24 Dec 2026: one unbroken shot through the 5 pictures, made as one video."""
 
     def setUp(self):
         Run.setUp(self)
-        pipeline.ONE_SHOT = True
+        pipeline.ONE_SHOT, pipeline.LEGS = True, False
         Fake.qwen_replies = [ONE_SHOT_PLAN]
 
     def tearDown(self):
-        pipeline.ONE_SHOT = False
+        pipeline.ONE_SHOT, pipeline.LEGS = False, True
         Fake.qwen_replies = []
 
     def film(self, name, *film_texts, **kw):
@@ -1507,6 +1507,113 @@ class OneShot(unittest.TestCase):
         pipeline.run(DREAM, "broken", self.root, 20, log=quiet, redo=["film"], steps=("clips",))  # the owner asked for it
         self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])
         self.assertTrue(os.path.isfile(os.path.join(self.root, "broken", "clips", "film-try1.mp4")))
+
+
+LEG_TEXTS = "\n".join("【第%d段】\n一镜到底，从首帧走到尾帧，第%d段。\n0-2秒：转头。\n2-%d秒：走过去。\n声音：风声。" % (i, i, seconds)
+                      for i, seconds in enumerate((3, 4, 4, 5, 4), 1))  # the seconds of ONE_SHOT_PLAN after normalize
+
+
+class Legs(unittest.TestCase):
+    """New films: one unbroken shot, made in legs from each picture to the next one."""
+
+    def setUp(self):
+        Run.setUp(self)
+        pipeline.ONE_SHOT = True
+
+    def tearDown(self):
+        pipeline.ONE_SHOT = False
+        Fake.qwen_replies = []
+
+    film, sent = OneShot.film, OneShot.sent
+
+    def test_every_leg_starts_on_its_picture_and_ends_on_the_next_one(self):
+        st = self.film("legs", LEG_TEXTS)
+        jobs = self.sent("clip")
+        self.assertEqual([[m["type"] for m in j["input"]["media"]] for j in jobs], [["first_frame", "last_frame"]] * 4 + [["first_frame"]])
+        for a, b in zip(jobs, jobs[1:]):  # no seam: the picture where one leg ends is the picture where the next one starts
+            self.assertEqual(a["input"]["media"][1]["url"], b["input"]["media"][0]["url"])
+        self.assertEqual([j["parameters"]["duration"] for j in jobs], [c["duration"] for c in st["plan"]["clips"]])
+        self.assertEqual(sum(j["parameters"]["duration"] for j in jobs), 20)  # the same price as one video
+        for i, j in enumerate(jobs, 1):
+            text = j["input"]["prompt"]
+            self.assertTrue(text.startswith("一镜到底，从首帧走到尾帧，第%d段。" % i))
+            self.assertIn("Look: photoreal", text)
+            self.assertNotIn("【", text)
+        self.assertIn("[LEGS_FILM]", self.sent("qwen")[-1]["messages"][0]["content"])
+        n = len(Fake.log)
+        pipeline.run(DREAM, "legs", self.root, 12, log=quiet)
+        self.assertEqual([k for k, _ in Fake.log[n:]], [])  # a second run pays nothing
+
+    def test_the_writer_knows_what_the_pictures_really_show(self):
+        st = self.film("drawn", LEG_TEXTS)
+        self.assertNotIn("really_drawn", self.sent("qwen")[-1]["messages"][1]["content"])
+        st = {"stills_reviews": [{"stills": [{"id": "still2", "seen": "old"}, {"id": "still1", "seen": "a gate"}]}, {"stills": [{"id": "still2", "seen": "the door is on the left"}, {"id": "still3", "seen": ""}]}]}
+        self.assertEqual(pipeline.really_drawn(st), {"still1": "a gate", "still2": "the door is on the left"})
+        Fake.qwen_replies = [LEG_TEXTS]
+        pipeline.write_film_prompt(pipeline.normalize(ONE_SHOT_PLAN), pipeline.Ledger({}, 12), quiet, pipeline.really_drawn(st))
+        self.assertIn("the door is on the left", self.sent("qwen")[-1]["messages"][1]["content"])
+
+    def test_a_leg_only_names_what_its_two_pictures_show(self):
+        plan = pipeline.normalize(dict(ONE_SHOT_PLAN, fixed=[{"name": "the red gate", "look": "a tall red gate of old wood"}, {"name": "the blue lamp", "look": "a small blue lamp of thin glass"}]))
+        for s, shows in zip(plan["stills"], (["the red gate"], [], [], ["the blue lamp"], [])):
+            s["shows"] = shows
+        plan["leg_prompts"] = ["text %d" % i for i in range(5)]
+        texts = [pipeline.film_text(plan, c) for c in pipeline.video_clips(plan)]
+        self.assertEqual([("red gate" in t, "blue lamp" in t) for t in texts], [(True, False), (False, False), (False, True), (False, True), (False, False)])
+
+    def test_faults_of_the_texts(self):
+        plan = pipeline.normalize(ONE_SHOT_PLAN)
+        faults = lambda t: len(pipeline.leg_texts(t, plan)[1])
+        self.assertEqual(faults(LEG_TEXTS), 0)
+        self.assertEqual(len(pipeline.leg_texts(LEG_TEXTS, plan)[0]), 5)
+        self.assertEqual(faults(LEG_TEXTS.replace("【第3段】", "")), 1)
+        self.assertEqual(faults(LEG_TEXTS.replace("0-2秒", "1-2秒", 1)), 1)
+        self.assertEqual(faults(LEG_TEXTS.replace("走过去", "走到@图2", 1)), 1)
+        self.assertEqual(faults(LEG_TEXTS.replace("一镜到底", "好", 1)), 1)
+
+    def test_bad_texts_are_written_again_and_then_the_storyboard_speaks(self):
+        self.film("again", LEG_TEXTS.replace("【第3段】", ""), LEG_TEXTS)
+        self.assertIn("必须正好有5段", self.sent("qwen")[2]["messages"][-1]["content"])
+        self.assertTrue(self.sent("clip")[0]["input"]["prompt"].startswith("一镜到底，从首帧走到尾帧"))
+        Fake.log = []
+        self.film("plain", "no", "no", "no")
+        texts = [j["input"]["prompt"] for j in self.sent("clip")]
+        self.assertTrue(all("一镜到底" in t for t in texts))
+        self.assertIn("the mist closes white around the view", texts[3])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_one_bad_leg_is_made_again_alone(self):
+        st = self.film("one-leg", LEG_TEXTS)
+        st["film_check"] = {"problems": [{"kind": "jump", "clip": "clip2", "fix": "clip", "at": 5, "what": "cut"}]}
+        self.assertEqual(filmcheck.broken_clips(st), [])  # a cut makes a film less good, so the owner decides
+        self.assertNotIn("6.00", filmcheck.repair_words(st["plan"], st["film_check"]["problems"][0]))
+        self.assertIn("without any cut", filmcheck.correction(st, "clip2"))
+        n = len(Fake.log)
+        st = pipeline.run(DREAM, "one-leg", self.root, 20, log=quiet, redo=["clip2"], steps=("clips",))
+        self.assertEqual([k for k, _ in Fake.log[n:]], ["clip"])
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "one-leg", "clips", "clip2-try1.mp4")))
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_nobody_sees_or_hears_the_seams(self):
+        out = os.path.join(self.root, "seams")
+        for d in ("clips", "stills"):
+            os.makedirs(os.path.join(out, d))
+        plan = pipeline.normalize(ONE_SHOT_PLAN)
+        ff = lambda *a: subprocess.run(["ffmpeg", "-y", "-v", "error", *a], check=True)
+        whole = os.path.join(out, "whole.mp4")
+        ff("-f", "lavfi", "-i", "gradients=s=854x480:r=24:speed=0.05:seed=7:c0=navy:c1=orange:c2=white:n=3:d=21", "-f", "lavfi", "-i", "sine=frequency=330:duration=21",
+           "-shortest", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-g", "1", whole)
+        at = 0
+        for c, s in zip(plan["clips"], plan["stills"]):  # every leg has one frame more than its seconds: the first frame of the next one
+            ff("-ss", "%.4f" % (at / 24.0), "-i", whole, "-frames:v", str(c["duration"] * 24 + 1), "-t", "%.4f" % (c["duration"] + 1 / 24.0), "-preset", "ultrafast", os.path.join(out, "clips", c["id"] + ".mp4"))
+            ff("-ss", "%.4f" % (at / 24.0), "-i", whole, "-frames:v", "1", "-q:v", "2", os.path.join(out, "stills", s["id"] + ".jpg"))
+            at += c["duration"] * 24
+        film = pipeline.run_join(plan, out, "film", log=quiet)
+        res = filmcheck.measure(film, plan, out)
+        self.assertEqual((res["problems"], res["cuts"]), ([], []))
+        self.assertAlmostEqual(res["seconds"], 20.04, delta=0.1)
+        quiet_part = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", film, "-af", "silencedetect=n=-30dB:d=0.02", "-vn", "-f", "null", "-"], capture_output=True, text=True).stderr
+        self.assertNotIn("silence_start", quiet_part)
 
 
 class AlibabaRefusals(unittest.TestCase):
