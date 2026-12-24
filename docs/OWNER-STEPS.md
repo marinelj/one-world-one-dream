@@ -334,7 +334,10 @@ card numbers on a free site); keep it that way.
 
 ## L. The exact place in Google Street View (10 minutes, needs a card on file, made to stay at $0)
 
-Dreamers can point to the exact place of a dream. The button stays hidden until steps 52 to 55 are done.
+**Done 24 December 2026:** the services, the key, the site and the SQL file. "Street View is on" on `/setup`. **Still unset:** the daily
+limits at the end of step 53. You chose to skip them, so nothing stops the use at the free amount: above it, Google charges the card.
+
+Dreamers can point to the exact place of a dream. The button stays hidden until steps 52, 53 (without its last point), 54 and 55 are done.
 
 **Cost** (Google's price list, 24 Dec 2026): each time somebody opens the map to choose a place is 1 map load: the first 10,000
 a month are free, then $7 for 1,000. Each search in that map: also 10,000 a month free, then $5 for 1,000. Looking at a saved
@@ -352,10 +355,11 @@ Syria). Visitors there don't see the button; everything else works. Remember thi
     **Create credentials** > **API key**. Never use the key of the film pictures here: visitors' browsers can see this one.
     - **API restrictions:** only the 3 services above.
     - **Application restrictions:** Websites > add `https://onedream.topsecret-jia.workers.dev/*` (and your own domain later).
-    - Then limit the use: [Quotas](https://console.cloud.google.com/google/maps-apis/quotas) > Maps JavaScript API > if there is a row
+    - **Not set yet, optional:** limit the use. [Quotas](https://console.cloud.google.com/google/maps-apis/quotas) > Maps JavaScript API > if there is a row
       for map loads **per day**, set it to `320`; Geocoding API > requests **per day** > `320`. That keeps both under 10,000 a month.
       No such row? Then set a [budget alert](https://console.cloud.google.com/billing/budgets) of $1.
-54. **Give it to the site.** Cloudflare > Workers & Pages > `onedream` > Settings > **Variables and Secrets** > Add > type **Secret**,
-    name `GOOGLE_MAPS_KEY`, paste the key > **Deploy**. `/setup` then says "Street View is on".
+54. **Give it to the site.** Cloudflare > Workers & Pages > `onedream` > Settings > **Runtime variables and secrets** >
+    **Production** > **+ Add variable** > type **Secret**, name `GOOGLE_MAPS_KEY`, paste the key > **Deploy**. `/setup` then says
+    "Street View is on".
 55. **Claude runs the SQL file** `supabase/migrations/20261224130000_dream_spots.sql` from the Air (or you paste it into Supabase >
     SQL Editor > Run). Until then the button stays hidden.
