@@ -35,19 +35,19 @@ GOOD_PLAN = {
         {"start": 16, "end": 20, "from_dream": "Me desperté.", "picture": "quiet bedroom ceiling at dawn", "camera": "steady POV", "sound": "quiet room", "transition": "cut"},
     ],
     "stills": [
-        {"id": "a", "job": "someone without a face is close behind", "place": "Dark pine forest", "same_place_as": None, "size": "medium",
+        {"id": "a", "job": "someone without a face is close behind", "place": "Dark pine forest", "same_place_as": None, "size": "medium", "view": "running, looking back over the shoulder",
          "light": "cold blue moonlight through fog, deep black shadows, threat", "shows": ["the pursuer", "The split pine"],
          "prompt": "First-person over-the-shoulder POV in a dark pine forest at night, blurred faceless pursuer silhouette among pine trunks behind, moonlight fog, photoreal, no hands in frame, no text, no logos."},
-        {"id": "b", "job": "the ground lets go", "place": "edge of the forest", "same_place_as": None, "size": "close",
+        {"id": "b", "job": "the ground lets go", "place": "edge of the forest", "same_place_as": None, "size": "close", "view": "just above the ground, looking down",
          "light": "cold blue moonlight through fog, deep black shadows, threat", "shows": [],
          "prompt": "First-person eye-level POV lifting off the forest floor, pine needles and roots falling away below, photoreal, no hands or body parts in frame, no text, no logos."},
-        {"id": "c", "job": "flying is easy and wide", "place": "above the town", "same_place_as": None, "size": "wide",
+        {"id": "c", "job": "flying is easy and wide", "place": "above the town", "same_place_as": None, "size": "wide", "view": "high in the air, looking down at the roofs",
          "light": "silver moonlight on wet slate, a few warm street lamps far below, relief", "shows": [],
          "prompt": "First-person eye-level POV gliding high above wet town rooftops at night, pine forest edge below and distant streetlamps, photoreal, no hands or body parts in frame, no text, no logos."},
-        {"id": "d", "job": "nobody was ever there", "place": "dark pine forest", "same_place_as": None, "size": "wide",
+        {"id": "d", "job": "nobody was ever there", "place": "dark pine forest", "same_place_as": None, "size": "wide", "view": "in the clearing, looking straight ahead",
          "light": "flat pale grey light before dawn, no shadows, too still", "shows": ["the split pine"],
          "prompt": "First-person eye-level POV of the same pine forest clearing, empty and still, no person anywhere, pale mist on the ground, photoreal, no hands in frame, no text, no logos."},
-        {"id": "e", "job": "it was a dream", "place": "bedroom", "same_place_as": None, "size": "close",
+        {"id": "e", "job": "it was a dream", "place": "bedroom", "same_place_as": None, "size": "close", "view": "on the pillow, looking at the window",
          "light": "soft pale blue dawn light from one window, calm", "shows": [],
          "prompt": "First-person eye-level POV lying in a quiet everyday bedroom at pale blue dawn light, rumpled white cotton sheet edge and window curtain, photoreal, no floating hands, no text, no logos."},
     ],
@@ -632,7 +632,7 @@ class Run(unittest.TestCase):
         for k in ("turn", "fixed"):
             old.pop(k)
         for s in old["stills"]:
-            for k in ("job", "place", "same_place_as", "size", "light", "shows"):
+            for k in ("job", "place", "same_place_as", "size", "view", "light", "shows"):
                 s.pop(k)
         for c in old["clips"]:
             c.pop("sound")
@@ -1221,6 +1221,23 @@ class Run(unittest.TestCase):
         # The turn's "before" picture guides the "after" picture, even when a later still shows the place too.
         self.assertEqual(same(lambda p: p["stills"][2].update(place="dark pine forest"))[3], "still1")
         self.assertEqual(pipeline.normalize(dict(GOOD_PLAN, turn={"what": "x", "before": "nope", "after": "still4"}))["turn"]["before"], "still3")
+
+    def test_the_view_travels_also_in_one_place(self):
+        plan = pipeline.normalize(GOOD_PLAN)
+        self.assertEqual([x for x in pipeline.audit_storyboard(plan, DREAM) if "view" in x], [])
+        plan["stills"][1]["view"] = ""
+        plan["stills"][2]["view"] = plan["stills"][4]["view"]
+        plan["stills"][3]["view"] = plan["stills"][0]["view"]  # before and after of the turn: the change is seen at once
+        found = [x for x in pipeline.audit_storyboard(plan, DREAM) if "view" in x]
+        self.assertEqual([x[:x.index(" have")] for x in found], ["S8: still2", "S8: still3 and still5"])
+        # The image model gets the earlier picture of the place, but copies its camera only for the "after" of the turn.
+        plan = pipeline.normalize(GOOD_PLAN)
+        place = [{"for": "place", "id": "still1"}]
+        self.assertIn("same position and angle", pipeline.still_text(plan, 3, place))
+        plan["turn"]["before"] = "still3"
+        text = pipeline.still_text(plan, 3, place)
+        self.assertIn("Do NOT copy its camera position", text)
+        self.assertIn("Where the camera is in this picture: in the clearing, looking straight ahead", text)
 
     def test_dreamer_revision_note_reaches_director_and_critic(self):
         note = "Keep Act 3 living room 100% spotless and show a modern beachfront mansion."

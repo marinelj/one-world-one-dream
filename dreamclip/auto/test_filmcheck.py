@@ -321,6 +321,15 @@ class OneShotFilm(unittest.TestCase):
 
 
 class Plain(unittest.TestCase):
+    def test_ground_is_not_a_thing_that_must_stay_the_same(self):
+        # A grave dug into a slope made "another slope": three false alarms, each with a new paid picture.
+        ground = lambda name: filmcheck.is_ground({"name": name})
+        self.assertTrue(all(map(ground, ("steep dusty slope", "alley with bins", "the snowy street, at night", "back garden"))))
+        self.assertFalse(any(map(ground, ("beach house, outside", "street lamp", "garden chair", "stake rows with white string"))))
+        plan = {"fixed": [{"name": "steep dusty slope", "look": "dry earth"}, {"name": "shovel", "look": "steel"}],
+                "stills": [{"id": "still1", "shows": ["steep dusty slope", "shovel"]}, {"id": "still2", "shows": ["steep dusty slope", "shovel"]}]}
+        self.assertEqual(filmcheck.picture_pairs(plan), [("still1", "still2", "shovel")])
+
     def test_every_view_is_looked_at_from_its_start_to_its_end(self):
         times = [{"id": "clip%d" % i, "start": 4.0 * i, "full": 4.0 * i, "end": 4.0 * i + 4} for i in range(5)]
         got = filmcheck.views(times, [5.5, 8.0, 14.0], 19.9)

@@ -361,6 +361,9 @@ Reply with one JSON object only, with one entry for every moment:
 {"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}]}"""
 
 LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing"}
+# The last word counts: a "beach house" and a "street lamp" are things.
+_GROUND = re.compile(r"\b(?:slopes?|hills?|hillsides?|mountains?|ground|floor|fields?|roads?|streets?|alleys?|alleyways?|paths?|pavement|gardens?|yards?|lawn|"
+                     r"beach|sand|sea|ocean|water|lake|river|sky|forest|woods|desert|snow|grass)$", re.I)
 _PERSON = re.compile(r"\b(?:m[ae]n|wom[ae]n|boys?|girls?|persons?|people|child|children|teenagers?|adults?|male|female|years? old|(?:early|mid|late)[- ](?:teens|\w+ties)|hair|beard|faces?|clothes)\b", re.I)
 
 
@@ -445,6 +448,12 @@ def is_person(fixed):
     return bool(_PERSON.search(fixed.get("look") or ""))
 
 
+def is_ground(fixed):
+    """Ground, water and sky belong to the place. They are not things that must look the same in another picture: a grave that is dug
+    into a slope, or its stakes in another order, made "another slope" (24 Dec 2026, three false alarms and 1.1 CNY of new pictures)."""
+    return bool(_GROUND.search(re.split(r",| with | of | in | at | on ", fixed.get("name") or "")[0].strip()))
+
+
 def thing_words(name):
     return '"%s". If there are several of them, take the one that is most like the one in the other image' % name
 
@@ -475,7 +484,7 @@ def compare_pairs(asker, pairs):
 def picture_pairs(plan):
     """[(earlier still, later still, thing or None for the place)]: what must look the same in two pictures. People are
     left out: someone who does not know the story can't tell who is who."""
-    things = {f["name"] for f in plan.get("fixed") or [] if not is_person(f)}
+    things = {f["name"] for f in plan.get("fixed") or [] if not is_person(f) and not is_ground(f)}
     out = []
     for s in plan["stills"]:
         if s.get("same_place_as"):
@@ -583,7 +592,7 @@ def film_pairs(plan, all_views):
     clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
     still = {s["id"]: s for s in plan["stills"]}
     prompt = {c["id"]: c.get("prompt") or "" for c in plan["clips"]}
-    things = [f["name"] for f in plan.get("fixed") or [] if not is_person(f)]
+    things = [f["name"] for f in plan.get("fixed") or [] if not is_person(f) and not is_ground(f)]
     start = lambda v: view_times(v[1], v[2])[0]
     end = lambda v: view_times(v[1], v[2])[-1]
     out = []
