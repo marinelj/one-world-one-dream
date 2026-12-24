@@ -91,6 +91,7 @@ OPTIONS_FILE = os.environ.get("FILM_OPTIONS_FILE") or os.path.join(
 _options = None
 MAX_ANSWERS, MAX_ANSWER_CHARS, MAX_QUESTION_CHARS = 3, 240, 200  # the same limits as save_film_answers in the database
 MAX_BRIEF_CHARS = 1200                                           # and as save_film_question
+MAX_SPOT_CHARS = {"name": 80, "look": 240}                       # and as the table dream_spots
 ASKED_IDS = ("askone", "asktwo", "askthree")  # the questions the director asked itself on the website (web/lib/director-questions.ts)
 ASKED_USE = "You asked this because the film needs it: the still where it belongs must look, and its clip must sound, like this answer."
 
@@ -176,6 +177,14 @@ def clean_answers(answers):
     return out[:MAX_ANSWERS]
 
 
+def clean_spot(spot):
+    """The real place the dreamer pointed out on the website, in their own words: {"name", "look"} (rule 9f), or None.
+    Never the Street View picture, its address or its coordinates: Google does not let us make anything from those."""
+    spot = spot if isinstance(spot, dict) else {}
+    out = {k: " ".join(plain_text(spot.get(k)).split())[:n].strip() for k, n in MAX_SPOT_CHARS.items()}
+    return out if any(out.values()) else None
+
+
 def felt_for(plan, still_id):
     """What the dreamer felt in this still, from their answers (rule 9e). Films made without answers have none."""
     return [f for f in plan.get("felt") or [] if f["still"] == still_id]
@@ -252,6 +261,7 @@ Storyboard rules
 9c. Dreamer's choices: treat them as subtle flavour that NEVER fights the dream's story. "Where" gives gentle regional atmosphere ONLY where the dream leaves the location unspecified (an explicitly named place like a beachfront mansion always wins). "Light and mood" sets light, colour and pace when given. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote spoken words in that language). Age, gender and work are background context ONLY — NEVER put unmentioned hands, hoodie sleeves, cables, headphones or work tools on screen.
 9d. Light follows the story: every still has its own "light", one sentence with the light source, the time of day, the main colours, the contrast and the feeling at THIS moment. When the mood turns, the light must visibly turn with it: warm lamps and moving coloured light while a party is wild, hard cold light when someone starts to shout, flat pale light without shadows in a room that is clean when it should not be. Never give every scene the same light. Two stills joined by "last_still" keep the same light. When the message gives a "Light and mood" choice, stay inside it and change only brightness, direction and contrast. The still prompt and the clip prompt describe the same light as "light".
 9e. What the dreamer told us: when the message has the dreamer's answers, they decide how the film must FEEL. The dream still decides what happens: an answer never adds an event, a place or a person that the dream does not have. But a detail in an answer about how something looked, sounded or felt is as true as the dream itself. Give every answer one entry in "felt": "answer" is its id, "still" is the one still where it belongs most (the strongest moment is normally the "after" of the turn), "feeling" is that feeling in 2-5 English words, "see" says in 10-30 English words what in THIS picture causes it (rule F11), and "hear" what is heard in this still's clip that causes it, or "". The still prompt, its "light", and the clip's movement and "sound" agree with "see" and "hear". Who a person was to the dreamer is shown by how near they are, how they look at the dreamer and what they do, never told. Answers are private: never write what only an answer tells (a relation, a name, a reason, something from the dreamer's life) into "coverage" or "shots", and never show it as text or let anybody say it. When the message also has your own notes from the talk with the dreamer, begin the storyboard from them: the moment you planned the film around, its feeling and its cause. The dream and the answers win over the notes, and the last answer may be newer than the notes. The notes are private too. Without answers, "felt" is [].
+9f. The real place: when the message has the real place where the dream happened, the scenes that the dream sets there look like that place: "world" and the still prompts show what such a place really has (its kind of buildings and street, how wide it is, plants, ground, climate). How it looked in the dream wins over how it really looks, and the dream wins over both. A scene that the dream sets somewhere else stays there. A still prompt may name the city or a famous public place, so that the right one is drawn; a name that only the dreamer knows (a family word, a school, a street) says nothing to an image model, so describe what is seen instead. The place is private: never write its name in "title", "coverage" or "shots", on a sign or in speech.
 
 Film craft rules (for every dream; when a rule fights the dream's own words, the dream wins)
 F1. One turning point: find the moment after which the dream is not the same any more (someone comes, something appears, a place is suddenly different). Write it in "turn": what changes, the still that shows the world before it ("before") and the later still that shows it changed ("after"). Every other still leads to that moment or comes out of it. If nothing turns, "after" is the dream's strongest image and "before" is what leads to it.
@@ -776,11 +786,11 @@ _NOT_VISIBLE = re.compile(r"\b(?:aloud|voices?|wonder\w*|reali[sz]\w*|remember\w
 _MELTS = re.compile(r"\b(?:cross[- ]?(?:fades?|dissolves?)|(?:hard |quick |smash )?cuts? to|dissolves? (?:in)?to|morphs?(?: into)?|fades? (?:in|into|to) (?!black|dark|white))", re.I)
 
 
-def audit_storyboard(plan, dream, style=None, choices=None, answers=None):
+def audit_storyboard(plan, dream, style=None, choices=None, answers=None, spot=None):
     """Deterministic ($0) quality gate on a normalized storyboard plan. Returns a list of concrete defects (empty = pass)."""
     issues = []
     dream_low = str(dream or "").lower()
-    told_low = " ".join([dream_low] + [x["a"].lower() for x in answers or []])  # what the dreamer said, in the dream or when asked
+    told_low = " ".join([dream_low] + [x["a"].lower() for x in answers or []] + [v.lower() for v in (spot or {}).values()])  # what the dreamer said, in the dream or when asked
     dl = str(plan.get("dream_language") or "").strip().lower()
     is_english_dream = (not dl or dl.startswith("en")) and bool(re.search(r"\b(?:the|and|was|were|with|from|into|that)\b", dream_low))
     for field in ("title", "look", "world", "sound"):
@@ -950,9 +960,10 @@ JSON shape:
 
 
 # ---------- step 1: director ----------
-def choices_head(place=None, style=None, people=None, choices=None, note=None, answers=None):
+def choices_head(place=None, style=None, people=None, choices=None, note=None, answers=None, spot=None):
     """What the dreamer chose, for the director and for its critic: where the dreamer lives (rule 1a), the film style
-    (9a), how the people look (9b), the dreamer's other choices (9c), their answers (9e) and the revision note."""
+    (9a), how the people look (9b), the dreamer's other choices (9c), their answers (9e), the real place (9f) and the
+    revision note."""
     head = ""
     if place and place.strip() and not (people and (choices or {}).get("place")):  # their own choices win over where they live
         head += "The dreamer lives in %s.\n" % place.strip()
@@ -967,15 +978,18 @@ def choices_head(place=None, style=None, people=None, choices=None, note=None, a
     if answers:
         head += "The dreamer's answers (rule 9e), in their own words. Each one needs its entry in \"felt\":\n%s\n" % "\n".join(
             "- %s: %s Answer: \"%s\" %s" % (x["id"], x["q"], x["a"], question_use(x["id"])) for x in answers)
+    if spot:
+        head += "The real place where the dream happened (rule 9f, private), in the dreamer's own words:\n%s" % "".join(
+            "- %s: \"%s\"\n" % (h, spot[k]) for k, h in (("name", "They call it"), ("look", "How it looked in the dream")) if spot[k])
     if note and str(note).strip():
         head += "Dreamer's revision note (must honour while staying true to the dream):\n%s\n" % str(note).strip()[:400]
     return head
 
 
-def director_message(dream, place=None, style=None, people=None, choices=None, note=None, answers=None, brief=None):
+def director_message(dream, place=None, style=None, people=None, choices=None, note=None, answers=None, brief=None, spot=None):
     """The director's user message: the dreamer's choices and answers, the director's own notes from asking them, the
     dream, and the length."""
-    head = choices_head(place, style, people, choices, note, answers)
+    head = choices_head(place, style, people, choices, note, answers, spot)
     if answers and brief:  # notes without an answer hold nothing that the dream does not say
         head += "Your own notes from when you read the dream and asked these questions (rule 9e):\n<<<\n%s\n>>>\n" % brief
     return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the whole JSON object only: it begins with {\"title\" and ends with \"clips\". A list of stills alone can't be used." % (head, dream.strip(), SECONDS)
@@ -1039,13 +1053,13 @@ def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix,
 
 
 def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, place=None, style=None, people=None,
-                        choices=None, note=None, answers=None):
+                        choices=None, note=None, answers=None, spot=None):
     """Semantic quality check of the storyboard via Qwen4-Max before spending money on stills or video."""
     critic_plan = {k: plan.get(k) for k in ("title", "tone", "story", "look", "world", "turn", "fixed", "coverage", "shots", "stills", "clips")}
     if answers:
         critic_plan["felt"] = plan.get("felt")
     user_msg = "Original dream:\n<<<\n%s\n>>>\n" % dream.strip()
-    head = choices_head(place, style, people, choices, note, answers)
+    head = choices_head(place, style, people, choices, note, answers, spot)
     if head:
         user_msg += "\nWhat the dreamer chose for this film:\n" + head
     user_msg += "\nDraft storyboard JSON to audit:\n" + json.dumps(critic_plan, ensure_ascii=False)
@@ -1123,11 +1137,11 @@ def public_title(dream, ledger, later, log=print):
 
 
 def run_director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, after=None,
-                 max_rounds=None, note=None, reviews_out=None, answers=None, brief=None):
+                 max_rounds=None, note=None, reviews_out=None, answers=None, brief=None, spot=None):
     qwen_url, headers = qwen_access()
     rounds = max(1, int(MAX_DIRECTOR_ROUNDS if max_rounds is None else max_rounds))
     system = DIRECTOR_SYSTEM % {"seconds": SECONDS, "n": N_STILLS, "ways": WAYS}
-    base_user = director_message(dream, place, style, people, choices, note=note, answers=answers, brief=brief)
+    base_user = director_message(dream, place, style, people, choices, note=note, answers=answers, brief=brief, spot=spot)
     later = {"stills", "clips"} if after is None else set(after)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": base_user}]
     reviews = reviews_out if isinstance(reviews_out, list) else []
@@ -1173,7 +1187,7 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
             continue
 
         base = plan
-        det_issues = audit_storyboard(plan, dream, style=style, choices=choices, answers=answers)
+        det_issues = audit_storyboard(plan, dream, style=style, choices=choices, answers=answers, spot=spot)
         if det_issues:
             last_err = "; ".join(det_issues)
             reviews.append({"round": attempt, "pass": False, "stage": "audit", "issues": det_issues})
@@ -1194,7 +1208,7 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
             continue
 
         crit = critique_storyboard(dream, plan, qwen_url, headers, ledger, later, attempt, log=log, place=place, style=style,
-                                   people=people, choices=choices, note=note, answers=answers)
+                                   people=people, choices=choices, note=note, answers=answers, spot=spot)
         rev_entry = dict(crit, round=attempt, stage="critic")
         reviews.append(rev_entry)
         save_reviews()
@@ -1682,11 +1696,11 @@ def own_board(plan):
 
 def storyboard_summary(plan, state=None):
     """Safe, public-ready storyboard summary for Gate 3 website preview (contains NO private user choices).
-    Everybody can read it when the dream is public. So when the dreamer has answered questions, it has only the dream's
-    own words: the director knows the private answers, and its descriptions could give them away."""
+    Everybody can read it when the dream is public. So when the dreamer has answered questions or pointed out the real
+    place, it has only the dream's own words: the director knows what is private, and its descriptions could give it away."""
     plan = plan or {}
     state = state or {}
-    private = bool(plan.get("felt") or state.get("answers"))
+    private = bool(plan.get("felt") or state.get("answers") or state.get("spot"))
     shots = plan.get("shots") or []
     clips = plan.get("clips") or []
     stills = plan.get("stills") or []
@@ -2099,13 +2113,14 @@ def run_join(plan, out, name, log=print):
 # ---------- the whole run ----------
 def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join", "check"), place=None, retry_failed=False,
         style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None, answers=None, brief=None,
-        redo=()):
+        spot=None, redo=()):
     """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again, and
     clips that the film check found broken (each one once). redo: ids of finished clips to make again (paid).
     style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b).
     choices: {"place", "tone", "voice", "age", "gender", "job": id} from the same file (rule 9c).
     answers: the dreamer's answers, [{"id", "q", "a"}] (rule 9e). A finished storyboard keeps the ones it was made with.
-    brief: the notes the director made while it asked its questions on the website."""
+    brief: the notes the director made while it asked its questions on the website.
+    spot: the real place in the dreamer's own words, {"name", "look"} (rule 9f). Kept like the answers."""
     style, people, choices = pick_option("styles", style), pick_option("people", people), pick_choices(choices)
     out = os.path.join(root, name)
     os.makedirs(out, exist_ok=True)
@@ -2139,11 +2154,12 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
                 revs = state.setdefault("storyboard_reviews", [])
                 state["answers"] = clean_answers(answers) or None
                 state["brief"] = (str(brief or "").strip()[:MAX_BRIEF_CHARS] or None) if state["answers"] else None
+                state["spot"] = clean_spot(spot)
                 plan = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people,
                                     choices=choices, after=set(steps) & {"stills", "clips"},
                                     max_rounds=max_director_rounds, note=state.get("note"), reviews_out=revs, answers=state["answers"],
-                                    brief=state["brief"])
-                if state["answers"]:
+                                    brief=state["brief"], spot=state["spot"])
+                if state["answers"] or state["spot"]:
                     plan["title"] = public_title(dream, ledger, set(steps) & {"stills", "clips"}, log)
                 state["plan"] = apply_choices(plan, style, people, choices)
                 save()

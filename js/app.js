@@ -134,6 +134,45 @@
     draw(30);
   }
 
+  // ---------- The exact place, in Google Street View (website only, js/spot.js) ----------
+  // Your own dream: point it out, change it, take it away. Somebody else's public dream: stand there if they share it.
+  // Always a button and never a small picture: Google does not allow Street View on one screen with another map.
+  let mapsKey = null, compSpot = null; // mapsKey: null = not asked yet, '' = not offered here. compSpot: the place of the dream being written
+  const spotsOn = () => onSite() && !!Store.streetViewKey;
+  /** Draws the place into `box`. own = { start, save(spot or null) } when it is yours to change. */
+  function paintSpot(box, spot, own) {
+    if (!box) return;
+    if (mapsKey === null) { Store.streetViewKey().then(k => { mapsKey = k; if (box.isConnected) paintSpot(box, spot, own); }); return; }
+    if (!spot && (!own || !mapsKey)) { box.innerHTML = ''; return; }
+    const go = '<button type="button" class="btn ghost sm" data-spot="';
+    box.innerHTML = !spot ? `<label class="f">The exact place (optional)</label><div class="row">${go}pick">Point to it in Street View</button></div>
+        <div class="meta" style="margin-top:4px">Stand on the street where your dream happened. This opens Google Maps, so Google sees where you look.</div>`
+      : `<div class="card"><div><b>${esc(spot.name) || 'The place in this dream'}</b></div>${spot.look ? `<div class="txt" style="margin:4px 0 0">${esc(spot.look)}</div>` : ''}
+        <div class="row" style="margin-top:8px">${mapsKey ? go + 'view">Stand there</button>' : '<span class="meta">Street View is not available where you are.</span>'}${own ? (mapsKey ? go + 'pick">Change</button>' : '') + go + 'drop">Remove</button>' : ''}</div>
+        ${own ? `<div class="meta" style="margin-top:8px">${spot.shared ? 'Everyone can stand here while this dream is public. Your words about how it looked stay private.' : 'Only you can see this place.'}</div>` : ''}</div>`;
+    box.insertAdjacentHTML('beforeend', '<div class="err" role="alert"></div>');
+    const save = async s => { try { await own.save(s); } catch (e) { box.querySelector('.err').textContent = (e && e.userMessage) || 'The place did not save. Please try again.'; } };
+    const on = (what, fn) => { const b = box.querySelector(`[data-spot=${what}]`); if (b) b.onclick = fn; };
+    const lang = readLang === 'orig' ? 'en' : readLang;
+    on('view', () => Spot.view({ key: mapsKey, lang, spot }));
+    on('drop', () => save(null));
+    on('pick', async () => {
+      if (!acct()) return login();
+      const s = await Spot.pick({ key: mapsKey, lang, start: own.start(), spot, check });
+      if (s) save(s);
+    });
+  }
+  function paintCompSpot() {
+    if (!spotsOn() || !$('#v-share').classList.contains('on') || (acct() && !S.spots)) return;
+    paintSpot($('#cSpot'), compSpot, { start: () => CITIES[+$('#cCity').value], save: async s => { compSpot = s; paintCompSpot(); } });
+  }
+  function paintDreamSpot(d) {
+    if (!spotsOn()) return;
+    const box = $('#dSpot');
+    if (mine(d)) { if (S.spots) paintSpot(box, S.spots[d.id], { start: () => d, save: s => Store.saveSpot(d.id, s) }); }
+    else if (!d.mock) Store.sharedSpot(d.id).then(s => { if (s && box.isConnected) paintSpot(box, s, null); }).catch(() => {});
+  }
+
   // ---------- Dream film (website only): the dream made into a 20-second film ----------
   // The site's bridge gives Store.requestFilm and Store.filmUrls; the artifact and local copies never show this.
   const FILM_STEPS = {
@@ -503,7 +542,7 @@
     for (const x of views) $('#v-' + x).classList.toggle('on', x === v);
     document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v));
     $('#v-' + v).scrollTop = 0;
-    if (v === 'share') renderSiteBox();
+    if (v === 'share') { renderSiteBox(); paintCompSpot(); }
     if (v === 'me') renderMe();
     if (v === 'kb' && !$('#v-kb').innerHTML) renderKB();
     if (v === 'health' && !$('#v-health').innerHTML) renderHealth();
@@ -638,6 +677,7 @@
       <p class="txt" style="font-size:17px" id="dText">${esc(s.text)}</p>
       ${s.tr ? `<details class="note"><summary>Translated from ${esc(P.LANG_NAMES[d.lang] || d.lang)}. Show original</summary><p class="txt" lang="${esc(d.lang)}">${esc(d.text)}</p></details>` : ''}
       ${s.need && readLang !== 'orig' ? `<p class="note" id="trLine">${sample ? 'Translating…' : `Written in ${esc(P.LANG_NAMES[d.lang] || d.lang)}. <a style="color:var(--teal)" href="https://translate.google.com/?sl=auto&tl=${esc(readLang)}&text=${encodeURIComponent(d.text.slice(0, 1500))}&op=translate">Translate</a>`}</p>` : ''}
+      <div id="dSpot"></div>
       ${filmBox(d)}
       <div class="row" style="margin:10px 0">
         <button class="iconbtn" id="like" aria-pressed="${iLiked(d)}">${ICON.heart} <span>${likeCount(d)}</span></button>
@@ -663,6 +703,7 @@
       ${onSite() && !acct() ? '<button class="btn sm" data-login style="margin-top:8px">Sign in to comment</button>' : S.canWrite ? `<textarea id="cmTxt" maxlength="400" style="min-height:60px;margin-top:8px" placeholder="Say something kind…"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="cmGo">Comment as ${esc(S.nick)}</button></div>` : '<p class="note">You can read here, but your access does not allow posting.</p>'}
       <div id="dErr" class="err" role="alert"></div>`;
     wireFilm(d, keepVid);
+    paintDreamSpot(d);
     const err = m => { $('#dErr').textContent = m; };
     const guard = fn => async () => { try { await fn(); } catch (e) { err(e && e.userMessage ? e.userMessage : e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : 'That did not save. Please try again.'); } };
     $('#back').onclick = () => { current = null; show(prevView); };
@@ -907,9 +948,13 @@
       if (onSite()) { if (!acct().consentAt) await Store.giveConsent(); const vis = document.querySelector('#siteBox input[name=vis]:checked'); d.isPublic = !!(vis && vis.value === 'public'); }
       const id = await Store.addDream(d);
       const link = $('#cLink').value; if (link) await Store.connectDreams(link, id);
+      // The dream is saved by now, so a place that does not save must not look like a dream that did not.
+      let late = '';
+      if (compSpot) await Store.saveSpot(id, compSpot).catch(() => { late = 'Your dream is saved, but its exact place is not. You can point to it again here.'; });
+      compSpot = null; paintCompSpot();
       $('#cText').value = ''; $('#cCount').value = 1; for (const k of ['symbols', 'figures', 'objects', 'feelings', 'signals']) comp[k].clear(); comp.weather = null; comp.tone = ''; renderComposer(); autoCity();
       const wait = Date.now();
-      const afterPost = nd => (onSite() ? openDream(nd) : showSame(nd));
+      const afterPost = nd => { if (onSite()) openDream(nd); else showSame(nd); if (late) $('#dErr').textContent = late; };
       const go = () => { const nd = byId.get(id); if (nd) afterPost(nd); else if (Date.now() - wait < 8000) setTimeout(go, 200); else afterPost(Object.assign({ id }, d, { ts: new Date().toISOString(), mine: true })); };
       go();
     } catch (e) { er.textContent = e && e.userMessage ? e.userMessage : e && e.code === 'quota_exceeded' ? 'The shared space is full right now.' : S.canWrite ? 'Your dream did not save. Please try again.' : 'Your access to this page is read-only, so you cannot post.'; }
@@ -1022,7 +1067,7 @@
       if ($('#v-me').classList.contains('on')) renderMe();
     });
     Store.connect((st, code) => {
-      if (st === 'site' || onSite()) { $('#status').innerHTML = siteStatus(st); syncProfile(); renderSiteBox(true); renderStage(); if ($('#v-me').classList.contains('on')) renderMe(); return; }
+      if (st === 'site' || onSite()) { $('#status').innerHTML = siteStatus(st); syncProfile(); renderSiteBox(true); paintCompSpot(); renderStage(); if ($('#v-me').classList.contains('on')) renderMe(); return; }
       $('#status').textContent = st === 'shared' ? 'Shared mode: everyone who opens this page sees the same dreams, likes and comments.' : st === 'slow' ? 'The shared dream space is slow to answer; showing what we have.' : 'Shared space unavailable right now; showing saved dreams.';
     });
     if (window.claude && window.claude.use) {

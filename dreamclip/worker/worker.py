@@ -175,14 +175,14 @@ def install_fakes():
     def title(dream, *a, **kw):
         return "Test film: " + " ".join(dream.split()[:4])[:60]
 
-    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, answers=None, brief=None, **kw):
+    def director(dream, out, ledger, log=print, place=None, style=None, people=None, choices=None, note=None, reviews_out=None, answers=None, brief=None, spot=None, **kw):
         plan = pipeline.normalize(dict(json.loads(json.dumps(FAKE_PLAN)), felt=[
             {"answer": x["id"], "still": "still4", "feeling": "quiet dread", "see": "an empty forest", "hear": ""} for x in answers or []]))
         plan["title"] = title(dream)
         plan["place"], plan["style"], plan["people"] = place, style, people
         # what the real director would be told (tests read it in director-message.txt)
         with open(os.path.join(out, "director-message.txt"), "w", encoding="utf-8") as f:
-            f.write(pipeline.director_message(dream, place, style, people, choices, note=note, answers=answers, brief=brief))
+            f.write(pipeline.director_message(dream, place, style, people, choices, note=note, answers=answers, brief=brief, spot=spot))
         if isinstance(reviews_out, list):
             reviews_out.append({"round": 1, "pass": True, "stage": "critic", "min_score": 5, "avg_score": 5.0, "issues": []})
         ledger.add("director", FAKE_CNY["director"], {"fake": True})
@@ -353,6 +353,17 @@ class Worker:
         log("the dreamer's answers are not in this database yet (%s)" % missing)
         return [], None
 
+    def dream_spot(self, dream_id):
+        """The real place the dreamer pointed out (dream_spots, only their own dream's): their words, never Google's
+        picture. None when there is none, or when the database does not have the table yet."""
+        code, rows = self.sb.req("GET", "/rest/v1/dream_spots?select=name,look&dream_id=eq." + urllib.parse.quote(str(dream_id), safe=""))
+        if code == 200:
+            return pipeline.clean_spot(rows[0]) if rows else None
+        if code == 404 and "PGRST205" in json.dumps(rows):
+            log("the exact places of dreams are not in this database yet (20261224130000_dream_spots.sql)")
+            return None
+        raise RuntimeError("Supabase dream_spots: HTTP %s %s" % (code, str(rows)[:300]))
+
     def price(self, state, step_cap):
         """What the next steps cost, in CNY, for the film card. "most": where the pictures stop for sure."""
         spent = sum(x["cny"] for x in state.get("spent") or [] if not x.get("plan"))
@@ -412,7 +423,7 @@ class Worker:
                     if os.path.isfile(stale):
                         os.remove(stale)
             for k in ("plan", "stills_done", "stills_no_ref", "stills_no_look", "stills_edit", "stills_critic_done", "storyboard_reviews", "film_check", "clip_redone",
-                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices", "answers", "brief"):
+                      "stills_reviews", "clip_tasks", "clip_results", "film", "style", "people", "choices", "answers", "brief", "spot"):
                 st.pop(k, None)
             st["redraws"] = redraws
             with open(sp, "w", encoding="utf-8") as f:
@@ -488,6 +499,9 @@ class Worker:
             answers, brief = self.dream_answers(job["dream_id"]) if phase != "clips" else ([], None)  # read just before the storyboard needs them
             if answers:
                 log("  the dreamer answered: %s" % ", ".join(x["id"] for x in answers))  # never the words: they are private
+            spot = self.dream_spot(job["dream_id"]) if phase != "clips" else None
+            if spot:
+                log("  the dreamer pointed out the real place")
             run_steps = ("director",) if phase == "storyboard" else ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
             for step in run_steps:
                 self.set_film(fid, {"step": step})
@@ -495,7 +509,7 @@ class Worker:
                 try:
                     state = pipeline.run(dream, fid, self.work, step_cap, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
-                                         style=style, people=people, choices=choices, note=note, answers=answers, brief=brief)
+                                         style=style, people=people, choices=choices, note=note, answers=answers, brief=brief, spot=spot)
                 finally:
                     self.record_costs(fid, out)
                 if step == "stills":

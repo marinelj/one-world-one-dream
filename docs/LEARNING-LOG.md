@@ -682,3 +682,18 @@ Vercel, GitHub.
 - **Proof:** the same 8 dreams with the new rules: 0 of 48 questions ask for a body feeling or a measure. The answers came from a pretend
   dreamer, so real dreamers still have to show it. `web/lib/director-questions.ts`, `web/tests/questions.unit.test.mjs`, steps 1b2 to 1e
   in `web/tests/e2e-films.cjs`.
+
+#### 2026-12-24: Read the map company's rules before drawing the button
+- **What happened:** the owner asked for a way to point to the exact place of a dream in Google Street View. The first ideas were a small
+  Street View picture on the dream page and giving that picture to the film maker. Google's terms forbid both.
+- **Lesson:**
+  1. **Street View and another map may not be on one screen**, and our globe is a map. So both windows cover the whole page.
+  2. **Only the panorama id may be kept**, not the picture, the address or the coordinates. Nothing may be made from the pictures. The film
+     director gets what the dreamer writes, and "How did it look in your dream?" is the better question anyway.
+  3. **No map in mainland China.** Google names countries where a site may not offer its maps. The server checks the visitor's country.
+  4. **Two calls that look the same cost differently.** `new StreetViewPanorama()` is billed, the Street View inside Google's own map is not,
+     and the embedded one is free without a limit.
+  5. **Google's map runs without a key in a test mode** (dark, with a watermark). So the real thing can be tried before anybody pays; the
+     search and the embedded view can't.
+- **Proof:** `js/spot.js`, `web/tests/e2e-spot.cjs`, `web/tests/spots.test.mjs`. **Not proven yet:** that the real film director uses the
+  place well (rule 9f). The next storyboard of a dream with a place shows it.

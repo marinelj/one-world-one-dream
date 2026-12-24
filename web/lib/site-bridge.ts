@@ -85,7 +85,13 @@ type GameState = {
   filmPicks: FilmPicks[];
   /** True when the database can keep the answers to the questions before a film: only then does the card ask them. */
   filmAnswersReady: boolean;
+  /** The exact places of your own dreams, by dream id. Null: the database can't keep them yet, so nobody is asked. */
+  spots: Record<string, Spot> | null;
 };
+
+/** The exact place of a dream in Google Street View (js/spot.js, supabase/migrations/20261224130000_dream_spots.sql).
+ *  look (how it looked in the dream) and shared are only on your own dreams. */
+export type Spot = { pano: string; heading: number; pitch: number; fov: number; name: string; look?: string; shared?: boolean };
 
 export type FilmPicks = { dreamId: string; picks: Record<string, string>; answers?: FilmAnswer[]; asked?: FilmQuestion[]; at: string };
 /** One question the film director (Qwen) asked about this dream: lib/director-questions.ts. */
@@ -118,6 +124,7 @@ const MAX_ANSWERS = 3;
 const MAX_ANSWER_CHARS = 240;
 const MAX_QUESTION_CHARS = 200;
 const FILM_BUCKET = 'films';
+const SPOT_COLUMNS = 'dream_id,pano,heading,pitch,fov,name,look,shared';
 
 /** An error the game can show as it is (the game reads `userMessage`). */
 class SiteError extends Error {
@@ -228,6 +235,10 @@ export function makeSiteBridge(sb: SupabaseClient) {
   /** Choices waiting to be saved, per dream (several quick changes become one call). */
   const picksQueue = new Map<string, Record<string, string>>();
   let picksTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The key for Google Maps, asked once. */
+  let mapsKey: Promise<string> | undefined;
+  /** Places that others share with their public dreams, asked once per dream. */
+  const sharedSpots = new Map<string, Promise<Spot | null>>();
   /** The last save of a dreamer's answers. Each save waits for the one before it, so an older text never wins. */
   let answersSaving: Promise<void> = Promise.resolve();
 
@@ -356,6 +367,14 @@ export function makeSiteBridge(sb: SupabaseClient) {
     }));
   }
 
+  /** The exact places of your own dreams. An error means the migration has not run: then nobody is asked for one. */
+  async function loadSpots() {
+    if (!state || !state.account) return;
+    const { data, error } = await sb.from('dream_spots').select(SPOT_COLUMNS).limit(2000);
+    if (error) return console.warn('OneDream: no saved places', error.message);
+    state.spots = Object.fromEntries((data || []).map(({ dream_id, ...spot }) => [dream_id, spot as Spot]));
+  }
+
   async function savePicksNow() {
     clearTimeout(picksTimer);
     const jobs = [...picksQueue.entries()];
@@ -466,6 +485,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
     s.filmSettings = null;
     s.filmPicks = [];
     s.filmAnswersReady = false;
+    s.spots = null;
     s.account = await loadAccount();
     s.uid = s.account ? s.account.id : 'guest';
     s.nick = s.account ? s.account.name : 'Guest';
@@ -633,6 +653,33 @@ export function makeSiteBridge(sb: SupabaseClient) {
       saveFilmPicks,
       saveFilmAnswers,
       nextFilmQuestion,
+      /** The key for Google Maps, or '' where Street View is not offered (no key on the site, or Google's country rules). */
+      streetViewKey(): Promise<string> {
+        mapsKey ??= fetch('/api/street-view')
+          .then(r => (r.ok ? r.json() : { key: '' }))
+          .then((j: { key?: string }) => j.key || '')
+          .catch(() => '');
+        return mapsKey;
+      },
+      /** Keep the exact place of one of your dreams; null takes it away. */
+      async saveSpot(dreamId: string, spot: Spot | null) {
+        me();
+        const { error } = spot
+          ? await sb.from('dream_spots').upsert({ ...spot, name: plainText(spot.name).trim(), look: plainText(spot.look || '').trim(), dream_id: dreamId })
+          : await sb.from('dream_spots').delete().eq('dream_id', dreamId);
+        explain(error);
+        await loadSpots();
+        emit();
+      },
+      /** The place somebody shares with their public dream, or null. */
+      sharedSpot(dreamId: string): Promise<Spot | null> {
+        let p = sharedSpots.get(dreamId);
+        if (!p) {
+          p = Promise.resolve(sb.rpc('dream_spot', { p_dream_id: dreamId })).then(r => (r.data as Spot) || null);
+          sharedSpots.set(dreamId, p);
+        }
+        return p;
+      },
       /** The whole storyboard of your own film, or null. */
       async filmBoard(dreamId: string): Promise<FilmBoard | null> {
         const { data } = await sb.from('film_picks').select('board').eq('dream_id', dreamId).maybeSingle();
@@ -702,7 +749,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
       }
     });
 
-    await Promise.all([refresh(...TABLES), refreshFilms(), loadFilmPicks().catch(() => {})]);
+    await Promise.all([refresh(...TABLES), refreshFilms(), loadFilmPicks().catch(() => {}), loadSpots().catch(() => {})]);
     // Changes made just before the tab closes or reloads are saved too.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && picksQueue.size) savePicksNow().catch(() => {}); });
     onStatus?.('site');
