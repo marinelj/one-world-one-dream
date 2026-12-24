@@ -336,6 +336,15 @@ COMPARE = """You compare two pictures. You know nothing about where they come fr
 4. "same": "yes" if it can be the very same one, "no" if it must be another one, "unclear" if too little of it is visible in one of the images.
 Reply with one JSON object only: {"first":"","second":"","differences":[],"same":"yes"}"""
 
+# Asked only when the two pictures differ, without the pictures: the comparer does not know the story, so it can't know that a
+# grave which is only a line in picture 1 is dug out in picture 3 because the dream says so.
+WANTED = """A film goes through these scenes, in this order:
+%s
+
+Somebody who does not know the story compared "%s" in the pictures of %s and %s, and found this difference: %s
+Is this difference what the story does to it between these two scenes (it is dug, opened, built, broken, cleaned, filled, emptied, grown, wet, dirty, put on or taken off, as the texts say), or is it a mistake (the texts don't ask for it: another shape, material, colour, number of floors, another object)?
+Reply with one JSON object only, "why" in at most 25 words: {"why":"","wanted":"yes|no"}"""
+
 WITNESS = """These images are from one short view of a silent film, in the right order. You know nothing about its story, so write only what you see, and do not guess why.
 - "place": indoors or outdoors, what kind of place, and its fixed parts (floor or ground, walls, windows and doors, stairs, big furniture).
 - "people": how many you can count, about how old, what they wear, and what each of them does. "nobody" if there is nobody.
@@ -508,13 +517,28 @@ def compare_stills(plan, out, ledger, room_for=0.0, log=print):
             if not pipeline.to_jpeg(src, small[sid], 1024):
                 small[sid] = src
         answers = compare_pairs(asker, [(small[a], small[b], n) for a, b, n in pairs])
+        story = wanted_by_story(asker, plan, [(p, x) for p, x in zip(pairs, answers) if x and x.get("same") == "no"])
     wrong = {}
     for (a, b, n), got in zip(pairs, answers):
         if got and got.get("same") == "no":
+            if (a, b, n) in story:
+                log("stills critic: %s differs in %s and %s, but the story asks for it (%s)" % (n or "the place", a, b, story[a, b, n]))
+                continue
             wrong.setdefault(b, []).append({"other": a, "thing": n, "what": differences(got), "first": str(got.get("first") or "").strip()})
     log("stills critic: %d pair(s) compared, %s" % (sum(1 for x in answers if x), "all the same" if not wrong else "different: " + ", ".join(
         "%s in %s and %s" % (w["thing"] or "the place", w["other"], b) for b, ws in sorted(wrong.items()) for w in ws)))
     return wrong
+
+
+def wanted_by_story(asker, plan, found):
+    """{pair: why} of the differences that the story itself makes. found: [((earlier still, later still, thing or None), answer)].
+    Without this question a grave that is dug in the dream was "another grave", and three good pictures were paid for again
+    (24 Dec 2026). Costs about 0.005 CNY a difference; no answer means that the difference counts."""
+    if not found:
+        return {}
+    scenes = "\n".join("%s: %s" % (s["id"], s["prompt"].split("\n\nVisual quality fix")[0]) for s in plan["stills"])
+    got = asker.ask_all([(WANTED % (scenes, n or "the place", a, b, differences(x)), []) for (a, b, n), x in found])
+    return {p: str(g.get("why") or "").strip() for (p, _), g in zip(found, got) if g and str(g.get("wanted") or "").strip().lower() == "yes"}
 
 
 def differences(got):

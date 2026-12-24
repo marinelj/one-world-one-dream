@@ -105,6 +105,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     film_reply = {"moments": []}
     small = []
     same = staticmethod(lambda text: "yes")
+    wanted = "no"  # does the story ask for a difference between two pictures?
 
     def log_message(self, *a):
         pass
@@ -148,12 +149,12 @@ class Fake(http.server.BaseHTTPRequestHandler):
             assert self.headers["x-goog-api-key"] == "fake-gemini"
             if "systemInstruction" not in body:  # the small questions of filmcheck.py
                 text = body["contents"][0]["parts"][0]["text"]
-                kind = next(k for k in ("COMPARE", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
+                kind = next(k for k in ("COMPARE", "WANTED", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
                 Fake.small.append((kind, text))
                 if kind == "JUDGE":
                     Fake.log.append(("film-check", body))
                 reply = {"COMPARE": {"first": "a red door", "second": "", "differences": ["a blue door"], "same": Fake.same(text)},
-                         "WITNESS": {"place": "a wide road", "people": "nobody"}, "LISTEN": {"heard": "wind"}, "JUDGE": Fake.film_reply}[kind]
+                         "WANTED": {"why": "the text says so", "wanted": Fake.wanted}, "WITNESS": {"place": "a wide road", "people": "nobody"}, "LISTEN": {"heard": "wind"}, "JUDGE": Fake.film_reply}[kind]
                 return self._send(200, {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}],
                                         "usageMetadata": {"promptTokenCount": 2500, "candidatesTokenCount": 300}})
             Fake.log.append(("vision-critic", body))
@@ -333,7 +334,7 @@ class Run(unittest.TestCase):
         Fake.vision_replies = []
         Fake.film_reply = {"moments": []}
         Fake.small = []
-        Fake.same = staticmethod(lambda text: "yes")
+        Fake.same, Fake.wanted = staticmethod(lambda text: "yes"), "no"
         self.root = tempfile.mkdtemp(dir=TMP)
 
     def kinds(self):
@@ -1120,10 +1121,23 @@ class Run(unittest.TestCase):
         self.assertIn("must be the very same one as in the earlier picture: a red door", drawn[5][1])
         self.assertEqual([r["pass"] for r in st["stills_reviews"]], [False, True])
         self.assertIn("is not the same as in still1: a blue door", st["stills_reviews"][0]["stills"][3]["issues"][0])
+        self.assertEqual({kind for kind, _ in Fake.small}, {"COMPARE", "WANTED"})
         for kind, text in Fake.small:
-            self.assertEqual(kind, "COMPARE")
-            self.assertNotIn("dream", text)
+            if kind == "COMPARE":
+                self.assertNotIn("dream", text)
         self.assertEqual(sum(1 for x in st["spent"] if x["step"] == "still critic pairs"), 2)
+
+    def test_gate2_keeps_a_difference_that_the_story_makes(self):
+        h = self.HOUSE
+        Fake.qwen_replies = [self.beach([h], [], [], [h], [])]
+        Fake.same, Fake.wanted = staticmethod(lambda text: "no"), "yes"  # the dream itself changes it: a grave that is dug
+        st, drawn = self.gate2("story", DEFAULT_VISION_PASS)
+        self.assertEqual(len(drawn), 5)  # no paid picture again
+        self.assertEqual([r["pass"] for r in st["stills_reviews"]], [True])
+        asked = [t for k, t in Fake.small if k == "WANTED"]
+        self.assertEqual(len(asked), 1)
+        self.assertIn('compared "%s" in the pictures of still1 and still4' % h, asked[0])
+        self.assertIn("still4: First-person", asked[0])
 
     def test_gate2_draws_again_when_the_repair_did_not_work(self):
         Fake.qwen_replies = [self.beach([], ["armchair"], [], ["armchair"], [])]

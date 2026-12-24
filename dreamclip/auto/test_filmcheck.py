@@ -33,10 +33,10 @@ class Gemini:
     def __call__(self, method, url, headers=None, body=None, out_file=None, timeout=300):
         parts = body["contents"][0]["parts"]
         text = parts[0]["text"]
-        kind = next(k for k in ("COMPARE", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
+        kind = next(k for k in ("COMPARE", "WANTED", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
         self.asked.append((kind, text, [p["inlineData"]["mimeType"] for p in parts if "inlineData" in p]))
         answer = {"COMPARE": {"first": "wooden stairs on the right", "second": "x", "differences": ["no stairs", "another floor"], "same": self.same(text) if callable(self.same) else self.same},
-                  "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
+                  "WANTED": {"why": "the dream digs it", "wanted": "yes" if "a grave" in text else "no"}, "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
         return self.code, json.dumps({"candidates": [{"content": {"parts": [{"text": answer if isinstance(answer, str) else json.dumps(answer)}]}}],
                                       "usageMetadata": {"promptTokenCount": 3000, "candidatesTokenCount": 300}})
 
