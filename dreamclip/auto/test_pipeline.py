@@ -1418,6 +1418,10 @@ USED_UP = (429, {"code": "insufficient_quota", "message": "Your token-plan quota
 
 
 ONE_SHOT_PLAN = dict(GOOD_PLAN, story="Someone without a face hunts me, so I run until the ground lets me go; from above I see that the forest is empty, but then I wake.",
+                     strongest={"words": "descubrí que podía volar", "still": "still2", "seen": "the whole forest far below, and the night sky all around"},
+                     must_see=[{"words": "Alguien sin cara me perseguía", "kind": "event", "who": "someone without a face", "clips": ["clip1"], "how": "a dark shape comes nearer between the pines"},
+                               {"words": "podía volar", "kind": "event", "who": "the dreamer", "clips": ["clip2", "clip3"], "how": "the ground falls away and the roofs become small"},
+                               {"words": "Me desperté", "kind": "event", "who": "the dreamer", "clips": ["clip5"], "how": "the bedroom ceiling in grey morning light"}],
                      clips=[dict(c, last_still=None, link=link) for c, link in zip(GOOD_PLAN["clips"], (
                          "the view turns ahead and lifts off, until the roots fall away below", "rising through the pine tops into the open night above the roofs",
                          "banking down between the pines until the clearing lies ahead", "the mist closes white around the view and opens on the bedroom", ""))])

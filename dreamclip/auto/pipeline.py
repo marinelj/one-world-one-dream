@@ -248,22 +248,25 @@ Storyboard rules
 2. In "from_dream", each shot copies the exact words of the dream it shows (original language, verbatim). Together the shots cover the dream's main narrative arc without contradicting or inventing events. Lines that are not part of the dream itself ("Last night I had this dream", "Note: Dreamer adds...") belong to no shot, except that waking up is shown when the dream says the dreamer woke.
 2a. Coverage check: before writing "stills" and "clips", fill "coverage" with every core person, group, animal, place, hybrid space and key object/twist from the dream, mapped to which still ("still1" to "still%(n)d") visibly shows it (for example {"item":"boyfriend in adjacent seat","still":"still1"}). List also every strong action of the dreamer (jumps over the fence, catches the falling cup, crawls through the hatch), written as {"item":"action: jumps over the fence","still":"still2"}, with the still whose clip shows it: the clip prompt gives that action its own seconds and says how it looks from the dreamer's own eyes. A still never shows an action as already done when no clip before it shows it happen. Every entry in "coverage" MUST appear visibly in its assigned still prompt — never silently drop key story beats or twists.
 3. Point of view: the camera is the dreamer's eyes. The dreamer is never seen (no face, no body, no legs, no feet, no reflection) unless the dream says they saw themselves. Do NOT show floating hands at the bottom of the frame — show hands ONLY during a moment where the dream explicitly describes the dreamer holding, pushing, gripping or touching something. The dreamer's own legs and shoes are seen only in the seconds of an action that the dream does with them (kicking a ball, jumping over a ditch, sliding down a slope).
-3a. Chases: when someone or something chases the dreamer, show it the way a person running away sees it: the view looks back over the shoulder at the pursuer behind, then turns ahead to where they run. A still or clip that starts a chase looks back over the shoulder; the pursuer is never in front, facing the camera.
+3a. The view moves like a body. Somebody who runs away turns round first and then runs forwards: the view swings away from the pursuer until they are out of the picture, and races ahead, with steps and breath behind it. A look back over the shoulder is one short glance (at most 1.5 seconds) that shows the pursuer nearer, and then the view turns ahead again. The view NEVER runs, walks or glides backwards while it looks at what it flees from; a shock moves it back half a step at most. A picture looks either ahead (the way out, the dreamer's hands, the thing that they carry) or back (the pursuer), never both: what the hands hold is in front of the body, and whoever follows is behind it. So a still of a chase looks ahead, or it is a glance back without any hands.
 3b. Felt, not seen: when the dream says the dreamer felt, sensed or knew that someone or something was there, but not that they saw it, keep it at the edge of the view: a dark blur, a shadow or an out-of-focus shape at the side of the frame, never clear and never in the centre. Show it clearly only if the dream says the dreamer saw it.
 3c. Carried: when an animal, a vehicle or a person carries the dreamer (rides, flies, is lifted, sits in a boat), the viewer must feel it: the view is from where the dreamer sits or is held, a part of the carrier is close in the lower part of the picture (its neck and mane, its back, the edge of the boat), and the ground is far below or runs past. If only the carrier's face floats beside the view, nobody carries the dreamer. A carrier that turns its head to the dreamer looks back over its own shoulder.
 4. Dream logic: a dream changes place or time without explanation. Keep that strangeness, but let the viewer travel through the change (rule 13), never jump. Do not mash two different places/times into one still unless the dream explicitly describes a hybrid space.
 4b. One story: "story" tells the whole film in 2-4 sentences, as one line from the first picture to the last: what the dreamer wants, follows or fears, and how each scene CAUSES the next one ("so", "but", "until"), never only "and then". The dream's own linking actions are the most important ones (I climb in, I follow them, the floor gives way, I run back): each of them happens on screen. Use only causes that the dream or an answer gives; when it gives none, the link is what the dreamer looks at, goes towards or turns away from.
+4c. What somebody else feels is an event, not a face. When the dream says what another person or an animal feels (frightened, furious, proud, jealous), the viewer sees three steps: how they are just before (calm, eating, half asleep), the moment they notice, and what the whole body does then (jumps back, drops the plate, throws the chair over, hides behind the door), with its sound in the same second. The picture before it shows them calm. Standing still, staring or a raised chin is not a feeling: nobody can read it. When the dreamer felt the same in that moment, both show it in the same second: the view jolts back half a step.
+4d. How somebody stands towards another one (a grudge, love, jealousy, fear, protection) is seen in what they DO to that one, and in how different they are to the others: she fills every plate on the table and leaves his empty. Show it at least twice, in two scenes, the second time stronger. One look never shows it.
 4a. Surreal and hybrid spaces: when a dream explicitly blends two spaces into one room (for example a bedroom whose far/bottom half is a public cloakroom, or a hallway opening onto an ocean), show BOTH halves clearly in the same wide frame — never drop the lived-in half or misread a floor-plan split ("bottom/back half of the room") as a wall decoration.
 5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
 6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
-7. Sound: ambient sound and effects. Spoken words only when the dream gives them (quote them in the dream's language or the chosen Voices language). When the dream only says that somebody shouts, gets angry, laughs or gives advice, their voice and face show it, but the words stay too far away or too low to understand. Never invent a line for them: an invented line gives a reason that the dreamer does not have. No music unless the dream mentions music.
+7. Sound: ambient sound and effects. No music unless the dream mentions music.
+7a. Spoken words: when somebody in the dream says, tells, asks, shouts, warns or advises something, or quarrels, the viewer hears real words, near and clear, and sees who says them. A film where people only mumble is empty. Take the words, in this order, from the dream; from the dreamer's answer; or else write one short line (2 to 8 words) that says only what the dream tells about it, the way this person would say it ("he told me to hurry" becomes "Come on, hurry up!"). A line of your own never adds a fact, a name or a reason: when the dream does not say why somebody is angry, the line does not say it either ("Oh, come on!"). Write every line in quotes into the prompt of its clip, with the speaker and the second, in the dream's language or the chosen Voices language, and leave time for it: about 2 words a second. The words stay unclear only when the dream says that the dreamer could not hear or understand them.
 8. Timing: shots run back to back from 0 to exactly %(seconds)d seconds; each shot lasts 2 to 6 seconds.
 9. "look" sets the one visual style that never changes in the film: medium, lens, texture, grain. It is cinematic and photoreal unless the message gives a film style or the dream suggests another look. "look" must NOT fix the light, the colours or the time of day: those belong to each scene (rule 9d). "world" says in 2-4 sentences where and when the dream plays and what its places look like (people and objects go in "fixed", rule F5). For a place that the film shows more than once, "world" names its fixed parts: room shape, windows, doors, stairs, ceiling, floor, and where the big furniture stands.
 9a. Film style: when the message gives a film style, "look" is that visual treatment (cinematography, brushwork/texture, camera feel). If the style names a light or a palette (for example golden light), use it for the scenes whose mood fits it; a scene with another mood takes its own light (rule 9d). The style changes HOW the image is rendered — NEVER what happens, NEVER the setting, and NEVER the characters' clothes or props (for example, warm fantasy cinema lighting on a beach house party keeps modern beach-party clothes and a real beach house — never wizard cloaks or daytime floating candles). Use only plain style words: never name or copy a film, game, studio, franchise or artist. Every person and place is an original design faithful to the dream.
 9b. People: when the message says how the people look, every person the dream does not describe otherwise looks like that: real, dignified, individual faces with natural variety of ages and builds, wearing ordinary modern clothes appropriate to the dream's scene (beachwear/casual clothes at a beach party, commuters on a bus, etc.). No caricature, no matching uniforms/costumes unless the dream specifies them. Write each person's look into "fixed" (rule F5), or into the still when they are in only one. What the dream says about a person always wins.
 9c. Dreamer's choices: treat them as subtle flavour that NEVER fights the dream's story. "Where" gives gentle regional atmosphere ONLY where the dream leaves the location unspecified (an explicitly named place like a beachfront mansion always wins). "Light and mood" sets light, colour and pace when given. "Voices" sets the language of every spoken word, murmur and announcement in "sound" and in the clip prompts (quote spoken words in that language). Age, gender and work are background context ONLY — NEVER put unmentioned hands, hoodie sleeves, cables, headphones or work tools on screen.
 9d. Light follows the story: every still has its own "light", one sentence with the light source, the time of day, the main colours, the contrast and the feeling at THIS moment. When the mood turns, the light must visibly turn with it: warm lamps and moving coloured light while a party is wild, hard cold light when someone starts to shout, flat pale light without shadows in a room that is clean when it should not be. Never give every scene the same light. Two stills joined by "last_still" keep the same light. When the message gives a "Light and mood" choice, stay inside it and change only brightness, direction and contrast. The still prompt and the clip prompt describe the same light as "light".
-9e. What the dreamer told us: when the message has the dreamer's answers, they decide how the film must FEEL. The dream still decides what happens: an answer never adds an event, a place or a person that the dream does not have. But a detail in an answer about how something looked, sounded or felt is as true as the dream itself. Give every answer one entry in "felt": "answer" is its id, "still" is the one still where it belongs most (the strongest moment is normally the "after" of the turn), "feeling" is that feeling in 2-5 English words, "see" says in 10-30 English words what in THIS picture causes it (rule F11), and "hear" what is heard in this still's clip that causes it, or "". The still prompt, its "light", and the clip's movement and "sound" agree with "see" and "hear". Who a person was to the dreamer is shown by how near they are, how they look at the dreamer and what they do, never told. Answers are private: never write what only an answer tells (a relation, a name, a reason, something from the dreamer's life) into "coverage" or "shots", and never show it as text or let anybody say it. When the message also has your own notes from the talk with the dreamer, begin the storyboard from them: the moment you planned the film around, its feeling and its cause. The dream and the answers win over the notes, and the last answer may be newer than the notes. The notes are private too. Without answers, "felt" is [].
+9e. What the dreamer told us: when the message has the dreamer's answers, they decide how the film must FEEL. The dream still decides what happens: an answer never adds an event, a place or a person that the dream does not have. But a detail in an answer about how something looked, sounded or felt is as true as the dream itself. An answer adds to the dream and never takes the place of what the dream itself tells: when the dream says that the teacher was furious and the answer tells of a soft voice, he is furious, and his voice is soft. Give every answer one entry in "felt": "answer" is its id, "still" is the one still where it belongs most (the strongest moment is normally the "after" of the turn), "feeling" is that feeling in 2-5 English words, "see" says in 10-30 English words what in THIS picture causes it (rule F11), and "hear" what is heard in this still's clip that causes it, or "". The still prompt, its "light", and the clip's movement and "sound" agree with "see" and "hear". Who a person was to the dreamer is shown by how near they are, how they look at the dreamer and what they do, never told. Answers are private: never write what only an answer tells (a relation, a name, a reason, something from the dreamer's life) into "coverage" or "shots", and never show it as text or let anybody say it. Only words that the dreamer remembers somebody saying in the dream are spoken (rule 7a). When the message also has your own notes from the talk with the dreamer, begin the storyboard from them: the moment you planned the film around, its feeling and its cause. The dream and the answers win over the notes, and the last answer may be newer than the notes. The notes are private too. Without answers, "felt" is [].
 9f. The real place: when the message has the real place where the dream happened, the scenes that the dream sets there look like that place: "world" and the still prompts show what such a place really has (its kind of buildings and street, how wide it is, plants, ground, climate). How it looked in the dream wins over how it really looks, and the dream wins over both. A scene that the dream sets somewhere else stays there. A still prompt may name the city or a famous public place, so that the right one is drawn; a name that only the dreamer knows (a family word, a school, a street) says nothing to an image model, so describe what is seen instead. The place is private: never write its name in "title", "coverage" or "shots", on a sign or in speech.
 
 Film craft rules (for every dream; when a rule fights the dream's own words, the dream wins)
@@ -280,6 +283,7 @@ F8. Sound carries the mood and is one unbroken track: each clip's "sound" says w
 F9. Dreams stay a little wrong: keep every strange detail exactly as the dream tells it (a house that does not exist, a wrong size, a thing in the wrong place), show it as if it were normal, and never explain it. Add no strange things of your own.
 F10. Rhythm: shorter scenes while the tension grows; the longest clip, longer than the others, for the "after" of the turn, with a slow camera, so that the viewer has time to see what changed.
 F11. A feeling needs a cause in the picture: words such as "eerie", "sad" or "safe" draw nothing. For the strongest moment choose one or two causes from the dream's own place, people and things, and keep everything else normal. Eerie: something is missing where life should be, or something is there where nothing should be (a room ready for many people with nobody in it, everything in too perfect order, all lights on and not one sound, nothing moves). Threat: it is near, it blocks the way out, part of it stays dark. Loneliness: one small thing in a large empty space, warm light only far away. Longing: what the dreamer wants is lit and clear, but behind glass, across water or walking away. Shame: many faces turned to the dreamer, bright flat light, nowhere to hide. Safety: low warm light, near and soft things, slow small movement. A calm golden afternoon is never eerie, however empty it is.
+F12. The strongest sentence is read in one look: "strongest" names the one sentence of the dream that the dreamer would tell first ("words": the dream's own words), the still that shows it, and "seen": what fills that picture. Show the thing itself, not a sign that only somebody who knows the story understands: for "the whole street had moved away" one closed shutter says nothing, but open doors, bare rooms and the last loaded vans at the corner say it. Many means so many that they go on to the edge of the picture, the near ones big and clear, the far ones small. There is enough light to see it, also at night. Nothing in front takes the eye away from it. When the dream finds it with a look (looks up, turns round, looks down), the view makes that same movement in the clip before it or at the start of its own clip, for about 2 seconds, and stays on it for at least 2 more.
 
 Still rules (exactly %(n)d stills, in dream order)
 10. Each still depicts ONE clear, coherent dramatic moment and place — the view that the one shot reaches when its scene begins. Pick the %(n)d moments that carry the dream from its beginning to its end, and never cram 2-3 contradictory events into one picture. Show the cause before the effect: something the dreamer goes to fetch is seen being fetched; someone who arrives later is NOT in the picture before they arrive; something left behind is missed before it is looked for. If the dream has fewer moments than stills, show a moment again from a new view that adds a fact or a feeling (wide, close, what the dreamer turns to), never an invented event. If a later beat reverses an earlier state (for example a trashed party house becoming astonishingly spotless and clean), show that new state cleanly with ZERO leftover mess or ghost artefacts.
@@ -294,9 +298,13 @@ Clip rules (exactly %(n)d clips = the %(n)d scenes of the one shot; scene i begi
 14. Each clip "prompt" has timed beats ("0-2 s: ..., 2-4 s: ...") counted from that scene's own start, with concrete filmable motion of the view and of what is seen; the last beat is its "link". In 3-5 seconds one or two actions fit, not four. Never write "cut". Spoken words stay in the beats; all other sound goes in "sound". Keep rule 3 (first-person eye-level view; no floating hands unless actively gripping/touching something). Keep it to 50-110 words.
 14b. The dreamer has one left and one right hand. When a still shows a hand, its prompt says which one it is, how it looks and where its arm comes from: a left hand seen from the back has its thumb on the right and its arm comes from the lower left; a right hand seen from the back has its thumb on the left and its arm comes from the lower right. The scene calls that hand by the same name, and the other hand comes in from its own side.
 14c. Nobody and nothing appears from nowhere or fades away. A clip moves only the people and things that its first still shows, and their number stays the same. Someone new walks in from the edge of the picture or through a door, and the beat says so. Never ask a group to fill or cover a place in 2 seconds that it has not reached in the still: let it walk there, or let the view arrive when it already stands there. The same holds for a thing that a hand takes: it is already in the first still, within reach, and the beat says where it stands. The last scene's final 1-2 seconds may fade into waking if the dream ends by waking.
+14d. Roll call: go through the people, animals and vehicles picture by picture. Everybody who is in a still and not in the next one goes away in the clip between them, and the beat says how: they walk out of a door, drive off, or the view turns away from the place where they stand and does not come back to it. Everybody who is new in the next still is seen coming, or the view turns to where they already stand. As long as the film stays in the same place, the ones who were there are still there.
+
+Viewer's test
+15. "must_see": when all else is written, go through the dream sentence by sentence, and list the 5 to 9 things that a viewer who never read the dream must be able to tell after watching the film. "words" copies the dream's own words. "kind" is "event" (somebody does something, something happens), "speech" (somebody says something to the dreamer or to others, rule 7a), "feeling" (what another person or animal feels, rule 4c), "relation" (how somebody stands towards another one, rule 4d) or "look" (what the dreamer looks at or finds). "who" does it or feels it. "clips" names the clips where it is seen or heard; a relation needs at least two. "how" says in 10-30 English words what the viewer sees or hears there, for speech with the line in quotes. Every "how" is really written in the prompts of these clips, with its own seconds. The dreamer's own feelings and thoughts belong in "felt" and in the light, not here.
 
 JSON shape:
-{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","story":"","look":"","world":"","sound":"","turn":{"what":"","before":"still3","after":"still5"},"fixed":[{"name":"","look":""}],"felt":[{"answer":"id of the answer","still":"still5","feeling":"","see":"","hear":""}],"coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3|still4|still5"}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|continuous"}],"stills":[{"id":"still1","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still2","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still3","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still4","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still5","job":"","place":"","same_place_as":"still3","size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":null,"duration":4,"covers_shots":[1],"sound":"","link":"","prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":4,"covers_shots":[2],"sound":"","link":"","prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":4,"covers_shots":[3,4],"sound":"","link":"","prompt":""},{"id":"clip4","first_still":"still4","last_still":null,"duration":4,"covers_shots":[5],"sound":"","link":"","prompt":""},{"id":"clip5","first_still":"still5","last_still":null,"duration":4,"covers_shots":[6],"sound":"","link":"","prompt":""}]}"""
+{"title":"2-6 English words","dream_language":"","tone":"sunny|dusk|uncanny|eerie","mood":"optional","story":"","look":"","world":"","sound":"","turn":{"what":"","before":"still3","after":"still5"},"fixed":[{"name":"","look":""}],"felt":[{"answer":"id of the answer","still":"still5","feeling":"","see":"","hear":""}],"coverage":[{"item":"key person, place or object from dream","still":"still1|still2|still3|still4|still5"}],"strongest":{"words":"","still":"still5","seen":""},"must_see":[{"words":"","kind":"event|speech|feeling|relation|look","who":"","clips":["clip2"],"how":""}],"shots":[{"start":0,"end":4,"from_dream":"","picture":"","camera":"","sound":"","transition":"opening|continuous"}],"stills":[{"id":"still1","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still2","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still3","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still4","job":"","place":"","same_place_as":null,"size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""},{"id":"still5","job":"","place":"","same_place_as":"still3","size":"wide|medium|close","view":"","light":"","shows":["name from fixed"],"prompt":""}],"clips":[{"id":"clip1","first_still":"still1","last_still":null,"duration":4,"covers_shots":[1],"sound":"","link":"","prompt":""},{"id":"clip2","first_still":"still2","last_still":null,"duration":4,"covers_shots":[2],"sound":"","link":"","prompt":""},{"id":"clip3","first_still":"still3","last_still":null,"duration":4,"covers_shots":[3,4],"sound":"","link":"","prompt":""},{"id":"clip4","first_still":"still4","last_still":null,"duration":4,"covers_shots":[5],"sound":"","link":"","prompt":""},{"id":"clip5","first_still":"still5","last_still":null,"duration":4,"covers_shots":[6],"sound":"","link":"","prompt":""}]}"""
 
 
 class PipelineError(Exception):
@@ -438,6 +446,10 @@ def parse_storyboard(text, base=None):
             new = {x.get("answer"): x for x in v if isinstance(x, dict)}
             merged[k] = [dict(old, **new.pop(old["answer"], {})) for old in base.get(k) or []] + list(new.values())
             continue
+        if k == "must_see" and isinstance(v, list):  # the same for one corrected moment
+            new = {_place_key(x.get("words")): x for x in v if isinstance(x, dict)}
+            merged[k] = [dict(old, **new.pop(_place_key(old["words"]), {})) for old in base.get(k) or []] + list(new.values())
+            continue
         if k not in ("stills", "clips"):
             if v not in (None, "", [], {}):
                 merged[k] = v
@@ -492,6 +504,9 @@ def mid_clip_cuts(prompt):
                 at = float(x.group(2))
         out.append((m.group(0), at))
     return out
+
+
+MUST_KINDS = ("event", "speech", "feeling", "relation", "look")
 
 
 def _place_key(name):
@@ -611,6 +626,16 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
                 for c in (d.get("coverage") or []) if isinstance(c, dict) and str(c.get("item", "")).strip()]
     felt = [{k: text(f.get(k)) for k in ("answer", "still", "feeling", "see", "hear")} for f in d.get("felt") or [] if isinstance(f, dict)]
     felt = [f for f in felt if f["answer"] and f["still"] in ids and (f["see"] or f["hear"])]
+    clip_ids = [c["id"] for c in out_clips]
+    must = []
+    for m in d.get("must_see") if isinstance(d.get("must_see"), list) else []:
+        if isinstance(m, dict) and text(m.get("words")):
+            where = m.get("clips") if isinstance(m.get("clips"), list) else [m.get("clips") or m.get("clip")]
+            must.append({"words": text(m["words"]), "kind": text(m.get("kind")).lower() if text(m.get("kind")).lower() in MUST_KINDS else "event", "who": text(m.get("who")),
+                         "clips": [c for c in clip_ids if c in [text(x).lower().replace("still", "clip") for x in where]], "how": text(m.get("how"))})
+    strongest = d.get("strongest") if isinstance(d.get("strongest"), dict) else {}
+    strongest = {k: text(strongest.get(k)) for k in ("words", "still", "seen")}
+    strongest["still"] = strongest["still"] if strongest["still"] in ids else after
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"
     return dict(dict({"one_shot": True, "story": text(d.get("story"))}, **({"legs": True} if LEGS else {})) if ONE_SHOT else {}, **{
         "title": str(d.get("title") or "Untitled dream").strip(),
@@ -624,6 +649,8 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
         "fixed": fixed,
         "felt": felt,
         "coverage": coverage,
+        "strongest": strongest if strongest["words"] else {},
+        "must_see": must,
         "shots": shots,
         "stills": out_stills,
         "clips": out_clips,
@@ -759,7 +786,7 @@ STORYBOARD_STANDARDS = (
 )
 
 # A film that only breaks these after the last round is still made: it is less good, but it is not wrong.
-CRAFT_STANDARDS = ("S7", "S8", "S9")  # S4 is not here: a scene without a way to the next one is what makes a film a slide show
+CRAFT_STANDARDS = ("S7", "S8", "S9", "S10")  # S4 is not here: a scene without a way to the next one is what makes a film a slide show
 
 _STOPWORDS = {
     "with", "from", "into", "onto", "over", "under", "near", "next", "side", "half", "part", "some", "many",
@@ -788,6 +815,105 @@ _NOT_VISIBLE = re.compile(r"\b(?:aloud|voices?|wonder\w*|reali[sz]\w*|remember\w
 
 # Words in a "link" that ask for a film effect and not for a movement. ("The fog dissolves" is weather, so only the effect itself counts.)
 _MELTS = re.compile(r"\b(?:cross[- ]?(?:fades?|dissolves?)|(?:hard |quick |smash )?cuts? to|dissolves? (?:in)?to|morphs?(?: into)?|fades? (?:in|into|to) (?!black|dark|white))", re.I)
+
+
+# ---------- what the viewer must be able to tell (rules 3a, 4c, 4d, 7a, 14d and 15) ----------
+# The owner of OneDream gave 3, 8 and 6 points out of 10 to three films that the checks had passed (24 Dec 2026). Every fault was one
+# of these: people who vanish, nobody who speaks, the strongest sentence that can't be read, a view that flees backwards, a fright and
+# a grudge that were only a stare. docs/FILM-CRAFT.md has the lessons.
+_SPEECH = re.compile(r"\b(?:sa(?:id|ys)|t(?:old|ells) (?:me|us|him|her|them|everyone|everybody)|ask(?:ed|s) (?:me|us|him|her|them|if|for|whether|where|why|how|what)|shout\w*|yell(?:ed|s|ing)?|scream(?:ed|s|ing)? (?:at|to|that)|"
+                     r"whisper\w*|warn(?:ed|s|ing)|advi[cs]e\w*|argu(?:ed|es|ing)|quarrel\w*|scold\w*|answer(?:ed|s) (?:me|him|her|that)|repl(?:ied|ies)|call(?:ed|s) (?:out|something|to me|my name)|announc\w+|"
+                     r"(?:got|getting|get|gets|were|was|is|are) (?:very |really |so )?(?:mad|angry|annoyed|furious) (?:at|with))\b"
+                     r"|吵架|争吵|骂|喊|叫我|告诉|对我说|跟我说|说：|说道|问我|教我|警告|劝我", re.I)
+_NO_SPEECH = re.compile(r"\b(?:needless to say|that is to say|let'?s say|(?:sign|letter|note|text|label|poster|message|clock|book) (?:that )?sa(?:id|ys)|sa(?:id|ys) (?:goodbye|hello|nothing|good night)|as they say)\b", re.I)
+_UNHEARD = re.compile(r"\b(?:never|not|n't|couldn'?t|could not|can'?t|cannot|didn'?t|did not|unable to|without)\b[^.!?]{0,40}\b(?:understand|understood|hear|heard|make out|catch)\b|\btoo (?:loud|far|quiet|low)\b|听不[清见懂到]|没听[清见懂到]", re.I)
+_QUOTED = re.compile(r"[\"\u201c\u300c\u300e]([^\"\u201c\u201d\u300c\u300d\u300e\u300f]{2,160})[\"\u201d\u300d\u300f]|(?<![A-Za-z])[\u2018']([^'\u2018\u2019]{3,160}(?:[\u2019'][a-z]{1,2}\b[^'\u2018\u2019]*)*)[\u2019'](?![A-Za-z])")
+_BACK_AWAY = re.compile(r"\b(?:view|camera|we|dreamer|eyes|pov)\b[^.;:]{0,60}?\b(?:(?:mov|glid|run|rush|walk|drift|rac|slid|float|fl(?:y|ie|ee)|speed|scrambl|stumbl|stepp?|back)\w*(?: \w+){0,3}? (?:backwards?|back away|away while (?:still )?(?:looking|facing|watching))"
+                        r"|back(?:s|ed|ing)? (?:quickly |fast |slowly |steadily )?(?:away|off|down the|along the|up the|through)|retreat\w*|pull(?:s|ed|ing)? (?:back|away) from)\b", re.I)
+_HALF_STEP = re.compile(r"\b(?:half|one|a single|a short|a small|a) (?:\w+ )?step\b|\b(?:jolt|jerk|flinch|recoil|snap)\w*", re.I)
+_GLANCE_BACK = re.compile(r"\b(?:over (?:the|my|his|her|one|a|their)(?: \w+)? shoulder|looking back|glanc\w+ back|look(?:s|ing)? behind)\b", re.I)
+_HOLDS = re.compile(r"\bhands?\b[^.;]{0,60}\b(?:hold|grip|clutch|carr|cradl|cup|press|clasp|grasp)\w*|\b(?:hold|grip|clutch|carry|cradl|clasp|grasp)\w*\b[^.;]{0,60}\bhands?\b", re.I)
+_ONLY_FACE = re.compile(r"\b(?:star(?:e|es|ing)|glar(?:e|es|ing)|gaz(?:e|es|ing)|look(?:s|ing)?|watch(?:es|ing)?|frown\w*|eyes?|face|expression|motionless|still|unblinking|chin|eyebrows?)\b", re.I)
+_BODY_ACTS = re.compile(r"\b(?:jump|leap|jerk|drop|throw|push|shov|kick|slam|knock|run|ran|flee|charg|lung|chas|hid(?:e|es|ing)|duck|spin|spun|rear|snap|grab|pull|block|turn(?:s|ing)? (?:his|her|its|their|away)|stomp|stamp|bang|hit|"
+                        r"slap|hug|kiss|strok|pat|giv|tak|serv|pour|fill|steal|spit|hiss|bark|growl|roar|scream|shout|yell|cr(?:y|ies)|laugh|flinch|recoil|stumbl|stagger|backs? away|scrambl|flap|bit(?:e|es|ing)|sweep|trembl|shak|"
+                        r"crawl|climb|follow|lean|step|walk|rush|swing|swat|wav|point|clap|bow|kneel|collaps|fall|curl|press|reach|squeez|tear|rip|toss|spill|crash|bump|cower|shrink|huddl|cling|skip|refus|ignor)\w*", re.I)
+
+
+def spoken_lines(text):
+    """The words in quotes: what somebody says. 'POV' or 'before' in quotes are too short or have no letters of speech."""
+    return [(a or b).strip() for a, b in _QUOTED.findall(str(text or "")) if len(re.findall(r"\w", a or b)) >= 2]
+
+
+def wants_speech(dream):
+    """True when somebody speaks in the dream and nothing says that the words could not be heard."""
+    said = [x for x in re.split(r"(?<=[.!?。！？])\s*", _NO_SPEECH.sub(" ", str(dream or ""))) if x]
+    return any(_SPEECH.search(x) and not _UNHEARD.search(" ".join(said[i:i + 2])) for i, x in enumerate(said))
+
+
+def runs_backwards(text):
+    """The words that let the view move backwards, or None. Half a step of shock is right."""
+    for part in re.split(r"[.;:]|, (?:then|and)\b", str(text or "")):
+        m = _BACK_AWAY.search(part)
+        if m and not _HALF_STEP.search(part) and not _ABSENT.search(part[:m.end()]):
+            return m.group(0)
+    return None
+
+
+_VEHICLE = re.compile(r"\b(?:cars?|vans?|trucks?|lorr(?:y|ies)|bus(?:es)?|trams?|taxis?|cabs?|bikes?|bicycles?|motorbikes?|boats?|ships?|ferr(?:y|ies)|planes?|helicopters?|trains?|carts?|wagons?|ambulances?)\b", re.I)
+
+
+def comes_and_goes(plan, fixed):
+    """True for a person, an animal or a vehicle: when one of them is there in one second and not in the next, the viewer asks where it went."""
+    import filmcheck
+    name = _place_key(fixed["name"])
+    acts = any(name and (name in _place_key(m["who"]) or _place_key(m["who"]) in name) for m in plan.get("must_see") or [] if len(m["who"]) > 2)
+    return filmcheck.is_person(fixed) or acts or bool(_VEHICLE.search(fixed["name"]))
+
+
+def audit_viewer(plan, dream):
+    """What a viewer who never read the dream would miss, as far as words alone can tell. A film can break these and still be made (S10)."""
+    out, clips = [], {c["id"]: c for c in plan.get("clips") or []}
+    text = lambda c: " ".join([c.get("prompt") or "", c.get("link") or ""])
+    must, told = plan.get("must_see") or [], _place_key(dream)
+    if len(must) < (3 if len(told) >= 60 else 1):
+        out.append("S10: 'must_see' has %d entries; list the 5 to 9 things that a viewer who never read the dream must be able to tell afterwards (rule 15)." % len(must))
+    for m in must:
+        what = "must_see %r" % m["words"][:60]
+        if not m["clips"]:
+            out.append("S10: %s names no clip where it is seen." % what)
+        if len(m["how"]) < 15 and not re.search(r"[\u4e00-\u9fff]", m["how"]):
+            out.append("S10: %s needs a 'how': what exactly the viewer sees or hears (rule 15)." % what)
+        if m["kind"] == "relation" and len(m["clips"]) == 1:
+            out.append("S10: %s is a relation and is shown only once; show it in two scenes by what the one does to the other, and how different they are to the rest (rule 4d)." % what)
+        if m["kind"] in ("feeling", "relation") and m["how"].isascii() and _ONLY_FACE.search(m["how"]) and not _BODY_ACTS.search(m["how"]):
+            out.append("S10: %s is only a look or a face; show it by what the body does (rules 4c and 4d)." % what)
+        if m["kind"] == "speech" and m["clips"] and wants_speech(m["words"] + ". " + dream):
+            if not any(spoken_lines(text(clips[c])) for c in m["clips"]):
+                out.append("S10: %s: nobody says a word in %s; write the spoken line in quotes into its prompt, with the speaker and the second (rule 7a)." % (what, " or ".join(m["clips"])))
+    if wants_speech(dream) and not any(spoken_lines(text(c)) for c in clips.values()):
+        out.append("S10: somebody speaks in the dream, but no clip prompt has a line in quotes; the viewer must hear real words (rule 7a).")
+    if not (plan.get("strongest") or {}).get("words"):
+        out.append("S10: 'strongest' is empty; name the one sentence of the dream that its dreamer would tell first, its still, and what fills that picture (rule F12).")
+    if not re.search(r"\bbackwards?\b|\bback(?:ed|ing) away\b|后退|倒退", dream, re.I):
+        for c in clips.values():
+            words = runs_backwards(c.get("prompt")) or runs_backwards(c.get("link"))
+            if words:
+                out.append("S10: in %s the view moves backwards (%r); a body turns round first and then goes forwards (rule 3a)." % (c["id"], words))
+    for s in plan.get("stills") or []:
+        if _GLANCE_BACK.search("%s %s" % (s.get("view") or "", s["prompt"])) and _HOLDS.search(s["prompt"]) and not _ABSENT.search(s["prompt"][:_HOLDS.search(s["prompt"]).end()]):
+            out.append("S10: %s looks back over the shoulder and shows hands that hold something; nobody can see both at once (rule 3a)." % s["id"])
+    alive = [f["name"] for f in plan.get("fixed") or [] if comes_and_goes(plan, f)]
+    stills = plan.get("stills") or []
+    for a, b, c in zip(stills, stills[1:], plan.get("clips") or []):
+        for name in alive:
+            if (name in (a.get("shows") or [])) == (name in (b.get("shows") or [])):
+                continue
+            words = [w for w in re.findall(r"[^\W\d_]{3,}", name.lower()) if w not in _STOPWORDS]
+            scene = text(c).lower()
+            if words and not any(w in scene or w.rstrip("s") in scene for w in words) and not re.search(r"\b(?:turn\w*|swing\w*|swung) (?:\w+ )?(?:away|round|around)\b", scene):
+                gone = name in (a.get("shows") or [])
+                out.append("S10: %s is in %s and not in %s, but %s never says how they %s (rule 14d)." % (name, a["id"] if gone else b["id"], b["id"] if gone else a["id"], c["id"], "leave" if gone else "come"))
+    return out
 
 
 def audit_storyboard(plan, dream, style=None, choices=None, answers=None, spot=None):
@@ -929,6 +1055,9 @@ def audit_storyboard(plan, dream, style=None, choices=None, answers=None, spot=N
         elif not f["feeling"] or not f["see"]:
             issues.append("S9: 'felt' for the answer '%s' needs a 'feeling' and a 'see' (what in the picture of %s causes it)." % (x["id"], f["still"]))
 
+    if plan.get("one_shot"):
+        issues += audit_viewer(plan, str(dream or ""))
+
     scan_blocks = [("look", plan.get("look", "")), ("world", plan.get("world", ""))]
     scan_blocks += [("fixed", "%s: %s" % (f["name"], f["look"])) for f in plan.get("fixed") or []]
     scan_blocks += [(s["id"], "%s %s" % (s.get("prompt", ""), s.get("light", ""))) for s in stills]
@@ -958,7 +1087,7 @@ You are the chief storyboard quality critic for OneDream. The film is ONE unbrok
 
 The dreamer's choices for this film (where it is set, how the people look, the spoken language, the film style, the light) are part of the request, just like the dream itself. A storyboard that follows them is right: never call them invented or a stereotype, and never ask to remove them. The film style changes only light, colour and medium, never plot, buildings or clothes.
 
-Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
+Score each of these dimensions from 1 (broken) to 5 (excellent):
 1. plot_and_twist: Do the 5 stills and 5 clips capture the dream's true chronological arc (beginning -> central conflict/action -> ending/twist) without inventing plot (for example, an object that is gone although the dream never says so) or dropping the emotional climax/reversal? Is the cause seen before the effect? Does "story" join the scenes by cause ("so", "but"), so that a viewer who knows nothing can follow one line from the first picture to the last, and do the dream's own linking actions happen on screen? Go through the verbs of the dream one by one (jumps, catches, crawls through): each strong action of the dreamer needs its own seconds in a clip, seen from the dreamer's eyes; it is a defect when a still shows it as already done and no clip shows it happen.
 2. setting_fidelity: Are places explicitly named in the dream (e.g. beachfront mansions, front room, park, bus, bedroom+cloakroom, railway station) shown faithfully, NEVER replaced by shacks or castles, or by regional stereotypes that the dreamer did not choose? Are the dream's strange details kept as told, without an explanation?
 3. one_moment_per_still: Does each still depict ONE coherent moment and physical state (never cramming 2-3 contradictory times into one frame; if a trashed room becomes spotless clean, that still must be 100% spotless with ZERO leftover debris or ghosts)?
@@ -970,10 +1099,20 @@ Score each of these 8 dimensions from 1 (broken) to 5 (excellent):
 
 Pass rule: "pass" is true ONLY when EVERY score >= 4 and "issues" is empty. Put only real defects in "issues", not matters of taste, and never call a strange detail that the dream tells a defect. If anything scores < 4, set "pass": false, list each concrete defect in "issues" (at most 5, one sentence each), and write exact surgical fixes in "rewrite_instructions" (at most 150 words). The fixes must fit 5 stills and 5 clips, and never ask for a cut or a last_still.
 
-A 9th score, only when the dreamer's answers are given: "dreamer_answers". The answers are the dreamer's own words about how the dream felt, and just as true as the dream, so what they tell is never invented. Does "felt" use each answer in the still where it belongs? Does "see" name a concrete cause in the picture (not only the word "eerie" or "sad"), and do that still's prompt and light and that clip's movement and sound agree with it and make a viewer feel it? Is nothing added that neither the dream nor an answer tells? Do "title", "coverage" and "shots" stay silent about private facts that only an answer tells (who somebody was to the dreamer, a reason from their life)?
+A 9th score, always: "viewer_test". Imagine a stranger who never read the dream and only sees and hears this film. Do not read the storyboard as a friend who knows the story. Go through the dream sentence by sentence: could the stranger tell afterwards that this happened? It is a defect when
+- a sentence of the dream with an event, a spoken word, a feeling of another person or animal, or a relation is missing in "must_see", or its "how" is not really in the prompts of its clips;
+- somebody speaks to the dreamer in the dream, and the film has no line in quotes that can be understood (a short line that only says what the dream tells is right, not invented; a line that adds a reason or a fact is wrong), except when the dream says that the words were not understood;
+- a feeling of somebody is only a face, a stare or standing still, or the picture before it does not show them calm (rule: before, the moment they notice, what the whole body does);
+- a relation is shown once, or only by a look, and not by what the one does to the other;
+- the view runs or glides backwards while it looks at what it flees from, or a picture shows the pursuer behind and the dreamer's own hands in front at the same time;
+- people, animals or vehicles are in one still and not in the next, and no beat says how they leave or come;
+- the "strongest" sentence can't be read in one look: a sign for it instead of the thing itself, too few, too small or too dark, or the dream's own looking movement (looks up, turns round) is missing;
+- something from an answer takes the place of what the dream itself tells.
+
+A 10th score, only when the dreamer's answers are given: "dreamer_answers". The answers are the dreamer's own words about how the dream felt, and just as true as the dream, so what they tell is never invented. Does "felt" use each answer in the still where it belongs? Does "see" name a concrete cause in the picture (not only the word "eerie" or "sad"), and do that still's prompt and light and that clip's movement and sound agree with it and make a viewer feel it? Is nothing added that neither the dream nor an answer tells? Do "title", "coverage" and "shots" stay silent about private facts that only an answer tells (who somebody was to the dreamer, a reason from their life)?
 
 JSON shape:
-{"pass":true,"scores":{"plot_and_twist":5,"setting_fidelity":5,"one_moment_per_still":5,"pov_and_wardrobe":5,"frame1_staging":5,"style_harmony":5,"place_and_light":5,"turn_and_shots":5},"issues":[],"rewrite_instructions":""}"""
+{"pass":true,"scores":{"plot_and_twist":5,"setting_fidelity":5,"one_moment_per_still":5,"pov_and_wardrobe":5,"frame1_staging":5,"style_harmony":5,"place_and_light":5,"turn_and_shots":5,"viewer_test":5},"issues":[],"rewrite_instructions":""}"""
 
 
 # ---------- step 1: director ----------
@@ -1072,7 +1211,7 @@ def _qwen_chat(qwen_url, headers, messages, max_tokens, temperature, log_prefix,
 def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, log=print, place=None, style=None, people=None,
                         choices=None, note=None, answers=None, spot=None):
     """Semantic quality check of the storyboard via Qwen4-Max before spending money on stills or video."""
-    critic_plan = {k: plan.get(k) for k in ("title", "tone", "story", "look", "world", "turn", "fixed", "coverage", "shots", "stills", "clips")}
+    critic_plan = {k: plan.get(k) for k in ("title", "tone", "story", "look", "world", "turn", "fixed", "coverage", "strongest", "must_see", "shots", "stills", "clips")}
     if answers:
         critic_plan["felt"] = plan.get("felt")
     user_msg = "Original dream:\n<<<\n%s\n>>>\n" % dream.strip()
@@ -1098,7 +1237,7 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
         log("director critic: non-JSON reply on round %d, treating as advisory pass" % round_i)
         return {"pass": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
     dims = ("plot_and_twist", "setting_fidelity", "one_moment_per_still", "pov_and_wardrobe", "frame1_staging", "style_harmony",
-            "place_and_light", "turn_and_shots") + (("dreamer_answers",) if answers else ())
+            "place_and_light", "turn_and_shots", "viewer_test") + (("dreamer_answers",) if answers else ())
     raw_scores = raw.get("scores") if isinstance(raw.get("scores"), dict) else {}
     scores = {}
     for k in dims:
@@ -1272,7 +1411,7 @@ You are the visual continuity and fidelity inspector for OneDream films. You ins
 
 Look before you judge: for each still, first write in "seen" what the image really shows (people, objects and their visible parts, buildings, light, and where each of them is: left, right, near, far, behind whom), in 20-50 words, without copying the prompt. Then compare "seen" with the text and with the other images.
 
-Check every image strictly for these 10 visual defects:
+Check every image strictly for these 13 visual defects:
 1. Plot or physical-state mismatch: missing key person/object/twist, or leftover mess/debris/chairs when the dream says the room is spotless and clean, or missing half of a hybrid space (e.g. bedroom + cloakroom). A strange detail that the dream itself tells is right, not a defect.
 2. Zombie hands / profile-prop pollution: disembodied floating hands, grey hoodie sleeves, tangled earphone/headphone wires, or laptops/cables pinned to the lower edge of the frame when the dreamer is NOT actively gripping or pushing something in that exact beat.
 3. Costume or building hijacking: people dressed in wizard cloaks/robes, floating candles added to ordinary scenes, or explicit dream architecture (like beachfront mansions) replaced by shacks/stalls.
@@ -1283,6 +1422,9 @@ Check every image strictly for these 10 visual defects:
 8. An impossible object or view: something has a missing, doubled or wrong part (an armchair without a back, a table with three legs), or it is seen from a side that the viewer could not see in that moment (someone who pushes an armchair away from himself sees its back, not its seat).
 9. A thing that changes: the same person, building, piece of furniture, vehicle or outfit looks clearly different from an earlier still, also when the two stills show different places (a big white mansion from the beach that has become a small wooden cottage from its deck). The text says which things to compare in which images. Another side, distance or light is not a change; another shape, number of floors, material, colour, face or outfit is. Write the names of the changed things in "changed" of the LATER still, exactly as the text names them.
 10. A missing feeling: the text says what the dreamer felt in this still and what in the picture causes it, but that cause can't be seen, or something in the picture works against it (friendly golden light and a cosy mess in a moment that must feel cold). Without such a line in the text, never report this.
+11. Missing from the roll call: the text names who and what every still shows. Look for each of these names, one by one. A person, an animal or a vehicle that can't be found in the picture is a defect, also when it should only be small or far away: the film would later let it appear from nowhere. Write the names that can't be found in "missing", exactly as the text names them.
+12. The strongest sentence can't be read: the text gives the strongest sentence of the dream and its still. Look at this picture as a stranger who does not know the dream: could you say that sentence after two seconds? It is a defect when the thing is too small, too few, too dark, half hidden behind something else, or when only a sign for it is there that you must have explained to you.
+13. Behind and in front at the same time: the view looks back at somebody who follows, but the dreamer's own hands or the thing that they carry are in front of it.
 
 Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still:
 - list the numbers of the defects above in "defects";
@@ -1290,7 +1432,7 @@ Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": tru
 - set "repair" to "edit" when the picture is right except for one or two things that can be changed while everything else stays (a wrong chair, a wrong house in the background), or to "redraw" when the view, the place, the moment or most of the picture is wrong.
 
 JSON shape, with one entry for every still:
-{"pass":true,"stills":[{"id":"still1","seen":"","pass":true,"score":5,"same_place":null,"changed":[],"defects":[],"issues":[],"prompt_fix":"","repair":null}]}"""
+{"pass":true,"stills":[{"id":"still1","seen":"","pass":true,"score":5,"same_place":null,"changed":[],"missing":[],"defects":[],"issues":[],"prompt_fix":"","repair":null}]}"""
 
 
 def still_reference(plan, i, no_ref=()):
@@ -1468,6 +1610,10 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
         if s.get("light"):
             brief.append("Intended light of %s: %s" % (s["id"], s["light"]))
         brief += ["What the dreamer felt in %s: %s" % (s["id"], x) for x in felt_lines(plan, s["id"])]
+        if s.get("shows"):
+            brief.append("Roll call of %s: %s." % (s["id"], ", ".join(s["shows"])))
+        if (plan.get("strongest") or {}).get("still") == s["id"]:
+            brief.append("The strongest sentence of the dream, in %s: \"%s\". What fills the picture: %s" % (s["id"], plan["strongest"]["words"], plan["strongest"]["seen"] or "the thing itself"))
         if s.get("same_place_as"):
             brief.append("%s shows the same place as %s: compare these two images." % (s["id"], s["same_place_as"]))
         for other, names in seen_before(plan, s):
@@ -1537,13 +1683,21 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
                    if str(x).strip().lower() in shows]
         if changed and not iss:
             iss = ["%s does not look the same as before" % ", ".join(changed)]
+        living = {f["name"] for f in plan.get("fixed") or [] if comes_and_goes(plan, f)}
+        missing = [shows[str(x).strip().lower()] for x in (entry.get("missing") if isinstance(entry.get("missing"), list) else [])
+                   if str(x).strip().lower() in shows and shows[str(x).strip().lower()] in living]
+        if missing:  # whoever is left out here pops into the film a second later
+            iss = iss + ["%s can't be found in the picture" % ", ".join(missing)]
+            looks = {f["name"]: f["look"] for f in plan.get("fixed") or []}
+            fix = " ".join([fix] + ["%s must be clearly in this picture: %s" % (n, looks.get(n, "")) for n in missing]).strip()
+            sc = min(sc, 3)
         defects = [int(x) for x in (entry.get("defects") if isinstance(entry.get("defects"), list) else []) if str(x).strip().isdigit()]
         ok = bool(entry.get("pass", True)) and sc >= 4 and not iss
         if not ok:
             all_ok = False
             if not iss:
                 iss = ["score %d/5 below visual threshold 4/5" % sc]
-        norm_stills.append({"id": sid, "seen": str(entry.get("seen") or "").strip()[:500], "pass": ok, "score": sc, "same_place": same, "changed": changed, "defects": defects, "issues": iss,
+        norm_stills.append({"id": sid, "seen": str(entry.get("seen") or "").strip()[:500], "pass": ok, "score": sc, "same_place": same, "changed": changed, "missing": missing, "defects": defects, "issues": iss,
                             "prompt_fix": fix, "repair": "edit" if entry.get("repair") == "edit" else "redraw"})
     return {"pass": all_ok, "stills": norm_stills}
 
@@ -1803,8 +1957,14 @@ LEGS_SYSTEM = """[LEGS_FILM] 你是电影导演。整部影片是一个%(seconds
 - 视频模型只看得到这一段的文字和它的首帧、尾帧，看不到别的段。所以每一段都要能单独看懂，人和东西写清楚样子，不写「@图」，只写首帧、尾帧。
 - really_drawn是图里真正画出来的样子，和计划（shows、view）不同时，以really_drawn为准：路从真正的首帧开始，到真正的尾帧结束。两张图朝同一个方向看，就不要写转身。
 - 从首帧到尾帧的路要写完整（用clips里的prompt和link）：镜头怎样移动、转头、起身、穿过什么，用多少时间。两张图的角度差得越多，镜头的移动就越要写具体。镜头不会跳到新的位置。
-- 首帧里有、尾帧里没有的人和东西：写他们怎样走出画面，或者镜头怎样转开。尾帧里有、首帧里没有的：写他们从画面哪一边走进来，或者镜头转过去时他们已经在那里。谁也不会凭空出现或消失，数量不变。
-- 有人迎面追来时：镜头转身，背对他们跑开，他们的脚步声留在背后。镜头绝不穿过人群或别的实体。
+- 首帧里有、尾帧里没有的人和东西：写他们怎样走出画面，或者镜头怎样转开。尾帧里有、首帧里没有的：写他们从画面哪一边走进来，或者镜头转过去时他们已经在那里。谁也不会凭空出现或消失，数量不变。写每一段之前先点名：人、动物、车，一个一个地对。
+- 逃跑时，镜头像身体一样动：先转身，追的人完全离开画面，然后向前跑，脚步声和喘气声在背后。回头只看一眼，不到1.5秒，马上转回前方。镜头绝不一边看着追的人一边后退；受惊时最多退半步。镜头绝不穿过人群或别的实体。
+- 手里拿着的东西在身体前面，追的人在身体后面，不能同时在画面里：回头的那一眼里没有手。
+- must_see是没读过这个梦的观众也必须看懂的事，strongest是最强的一句。clips里写明的那几段，每一条都要写出来，给它自己的时间：
+  · speech：写清谁在第几秒说，声音近而清楚，原句放在「」里。
+  · feeling：别的人或动物的感情写三步：之前平静的样子；发现的那一刻；整个身体的反应和同一秒的声音。只写眼神或站着不动，观众看不懂。
+  · relation：写他对这个人做的动作，和他对别人的不同。
+  · strongest：镜头用约2秒做出梦里的那个看的动作（抬头、转身、低头），然后停在那里至少2秒，光线足够看清，又多又近又大。
 - 首帧和尾帧的光线或时间不同时：写光在镜头前怎样连续地变，例如太阳落下去，影子拉长，窗户里的灯亮起来。
 - 手：写清是左手还是右手，从画面哪一边伸进来，抓着什么。一段里最多两只手。
 - 除了最后一段，镜头到尾帧时还在动，不停下来。最后一段慢下来，停在梦的最后一个感觉上。
@@ -1817,7 +1977,7 @@ LEGS_LAST = ("写每一段之前，先比较它的首帧和尾帧里真正画出
              "首帧和尾帧里有同一个人或同一只动物，地方却不同（例如花园里的她，下一张图里她在车站）：镜头必须先转头完全离开他，直到墙、门框或黑暗占满整个画面，看不见他，再走到新地方，重新看见他。"
              "面对着他后退，视频模型就会把两个房间叠在一起。"
              "如果首帧已经看得见那个地方，却看不见尾帧里的人或动物，就不能写「已经在那里」，要写他从哪里出来：从地上抬起头，从黑暗里探出来，从画面边缘走进来。"
-             "尾帧里有的东西，不能写进「不要」。除了对白，不夹一个英文词。")
+             "尾帧里有的东西，不能写进「不要」。clips里引号中的每一句对白都要在它那一段里，原句放进「」。逃跑是转身向前跑，镜头不后退。除了对白，不夹一个英文词。")
 
 
 def one_video(plan):
@@ -1886,6 +2046,27 @@ def leg_texts(text, plan):
     return got, out
 
 
+_LEG_BACK = re.compile(r"(?:镜头|视角|画面|视线|我)[^，。；！？\n]{0,14}(?:后退|倒退|倒着|往后退|向后退|向后移|往后移|向后滑|拉远|后撤)")
+_LEG_BACK_OK = re.compile(r"半步|一步|一小步|小步|不后退|不再后退|没有后退|不会后退|绝不|不要|不能|不倒退")
+
+
+def leg_slips(texts, plan):
+    """What a viewer would miss in the texts of the legs: a spoken line that got lost, a view that moves backwards. Worth one more
+    try, but such a text is still better than the storyboard's own words."""
+    out, letters = [], lambda x: re.sub(r"[\W_]+", "", x.lower())
+    back_ok = any(re.search(r"\bbackwards?\b|\bback(?:ed|ing) away\b|后退|倒退", m["words"], re.I) for m in plan.get("must_see") or [])
+    for i, (t, c) in enumerate(zip(texts, plan["clips"]), 1):
+        for line in spoken_lines(c["prompt"]):
+            if letters(line) and letters(line) not in letters(t):
+                out.append("第%d段缺少对白，原句是「%s」，写清谁在第几秒说" % (i, line))
+        for part in re.split(r"[。；！？\n]", "\n".join(x for x in t.splitlines() if not x.strip().startswith("不要"))):
+            m = _LEG_BACK.search(part)
+            if m and not back_ok and not _LEG_BACK_OK.search(part):
+                out.append("第%d段里镜头在后退（%s）：人先转身，再向前走或跑" % (i, m.group(0)))
+                break
+    return out
+
+
 def plain_leg_prompts(plan):
     """The texts of the legs without a writer: the storyboard's own beats, and the way to the next picture."""
     out = []
@@ -1929,7 +2110,7 @@ def write_film_prompt(plan, ledger, log=print, drawn=None):
     url, headers = qwen_access()
     legs = bool(plan.get("legs"))
     size = {"n": len(plan["stills"]), "seconds": sum(c["duration"] for c in plan["clips"])}
-    board = {k: plan.get(k) for k in ("story", "tone", "mood", "world", "sound", "turn", "fixed", "felt")}
+    board = {k: plan.get(k) for k in ("story", "tone", "mood", "world", "sound", "turn", "fixed", "felt", "strongest", "must_see") if k in plan}
     board["stills"] = [{"picture": "@图%d" % (i + 1), "place": s["place"], "view": s.get("view", ""), "light": s["light"], "shows": s["prompt"].split("\n\nVisual quality fix")[0]} for i, s in enumerate(plan["stills"])]
     board["clips"] = [{k: c.get(k) for k in ("duration", "prompt", "link", "sound")} for c in plan["clips"]]
     for s, x in zip(board["stills"], plan["stills"]):
@@ -1942,6 +2123,7 @@ def write_film_prompt(plan, ledger, log=print, drawn=None):
     messages = [{"role": "system", "content": (LEGS_SYSTEM if legs else FILM_SYSTEM) % size}, {"role": "user", "content": "分镜：\n" + json.dumps(board, ensure_ascii=False) + ("\n\n" + LEGS_LAST if legs else "")}]
     guess = sum(len(m["content"]) for m in messages) // 2
     price = lambda u: (u.get("prompt_tokens", guess) * QWEN_IN_CNY_PER_M + u.get("completion_tokens", QWEN_FILM_MAX_TOKENS) * QWEN_OUT_CNY_PER_M) / 1e6
+    usable = None  # a text without a real fault, kept in case that a better one never comes
     try:
         for k in range(3):
             if not on_token_plan(headers):
@@ -1951,7 +2133,10 @@ def write_film_prompt(plan, ledger, log=print, drawn=None):
             text = re.sub(r"^```\w*\s*|\s*```$", "", content.strip()).strip()
             texts, faults = leg_texts(text, plan) if legs else (text, film_prompt_faults(text, plan))
             if not faults:
-                return texts
+                usable = texts
+                faults = leg_slips(texts, plan) if legs else []
+                if not faults:
+                    return texts
             log("film text: not usable yet (%s)" % "; ".join(faults))
             messages = messages[:2] + [{"role": "assistant", "content": text}, {"role": "user", "content": "请改正这些问题，然后输出完整的提示词：\n" + "\n".join(faults)}]
     except AccountError:
@@ -1960,6 +2145,8 @@ def write_film_prompt(plan, ledger, log=print, drawn=None):
         log("film text: no money left for it below the cap")
     except PipelineError as e:
         log("film text: %s" % e)
+    if usable:
+        return usable
     log("film text: using the storyboard's own words")
     return plain_leg_prompts(plan) if legs else plain_film_prompt(plan)
 
