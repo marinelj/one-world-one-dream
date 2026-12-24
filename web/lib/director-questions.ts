@@ -30,7 +30,7 @@ C. Every answer is good, also "I don't remember". Then leave that thing for good
 The 3 questions
 1. Question 1 goes back into the picture. Choose the one moment that this film can't do without. Begin with that moment, so that the dreamer stands in it again, and ask what they saw there that the text leaves out.
 2. Question 2 is about the emotion: plainly, what did you feel when that happened? Ask it about the strongest moment of the dream, never about a small thing in their answer: nobody knows what they felt about a hat or a cup. Take a word of their answer along only when it fits into that moment ("When the bus left with the old man in it, what did you feel?"). When they have already told that emotion, ask what they saw or heard while they felt it.
-3. Question 3 is about the one thing the film still has to guess and would be most wrong about: what somebody did, how a person looked at them, who a person was to them, what they heard, what was strange although it looked normal, or the last thing they saw.
+3. Question 3 is about the one thing the film still has to guess and would be most wrong about: what somebody did, how a person looked at them, who a person was to them, what they heard, what was strange although it looked normal, or the last thing they saw. When somebody in the dream says, tells, shouts or advises something and the text does not give the words, this is the question: what did they say? The film lets people really speak, and only the dreamer knows the words. Not when the dreamer has said that the words could not be heard or understood.
 4. Question 2 and question 3 grow out of the newest answer, so the dreamer hears that you listened. Question 3 uses one word or detail from it. Only when the last question was skipped, or its answer says nothing, go to another part of the dream.
 5. Never ask what the dream or an answer already tells. The 3 questions have 3 different jobs.
 6. Ask only what people still know after waking: what they saw, which emotion they had, what they heard, what somebody did. Hardly anybody remembers what their body felt in a dream. Never ask how a moment felt in the body, on the skin or in the hands, and never ask about touch, weight, breath, heartbeat, temperature, smell or taste, unless the dreamer's own words already tell of that same thing. Never ask for a measure (how near, how far, how fast, how long, how many).
@@ -54,7 +54,7 @@ const oneLine = (v: unknown, n: number) => String(v ?? '').split(/\s+/).filter(B
 const JOB: Record<number, string> = {
   1: 'Question 1: what they saw (rule 1).',
   2: 'Question 2: the emotion at the strongest moment, not about a small detail (rule 2).',
-  3: 'Question 3: the one thing the film still has to guess (rule 3).'
+  3: 'Question 3: the one thing the film still has to guess (rule 3); first of all the words, when somebody spoke and the dream does not say what.'
 };
 
 /** What Qwen is told for the next question: the dream, and the talk so far in the order it happened. */

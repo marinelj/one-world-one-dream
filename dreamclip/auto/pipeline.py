@@ -259,7 +259,7 @@ Storyboard rules
 5. Tone, one of: sunny, dusk, uncanny, eerie. A dream whose mood changes on the way can also say so in "mood". Nightmares stay frightening, without adding gore the dreamer did not describe.
 6. Write in plain, concrete, visual English: what is on screen and where, what moves and how, colours, light. Show feelings through what is seen and heard. No text, signs or subtitles on screen.
 7. Sound: ambient sound and effects. No music unless the dream mentions music.
-7a. Spoken words: when somebody in the dream says, tells, asks, shouts, warns or advises something, or quarrels, the viewer hears real words, near and clear, and sees who says them. A film where people only mumble is empty. Take the words, in this order, from the dream; from the dreamer's answer; or else write one short line (2 to 8 words) that says only what the dream tells about it, the way this person would say it ("he told me to hurry" becomes "Come on, hurry up!"). A line of your own never adds a fact, a name or a reason: when the dream does not say why somebody is angry, the line does not say it either ("Oh, come on!"). Write every line in quotes into the prompt of its clip, with the speaker and the second, in the dream's language or the chosen Voices language, and leave time for it: about 2 words a second. The words stay unclear only when the dream says that the dreamer could not hear or understand them.
+7a. Spoken words: when somebody in the dream says, tells, asks, shouts, warns or advises something, or quarrels, the viewer hears real words, near and clear, and sees who says them. A film where people only mumble is empty. Take the words, in this order, from the dream; from the dreamer's answer; or else write one short line (2 to 8 words) that says only what the dream tells about it, the way this person would say it ("he told me to hurry" becomes "Come on, hurry up!"). A line of your own never adds a fact, a name or a reason: when the dream does not say why somebody is angry, the line does not say it either ("Oh, come on!"). Write every line in quotes into the prompt of its clip, with the speaker and the second, in the dream's language or the chosen Voices language, and leave time for it: about 2 words a second. Only when the dream says that the dreamer could not hear or understand the words, they stay unclear: then write no line at all, but what drowns them. When nobody speaks in the dream, nobody speaks in the film.
 8. Timing: shots run back to back from 0 to exactly %(seconds)d seconds; each shot lasts 2 to 6 seconds.
 9. "look" sets the one visual style that never changes in the film: medium, lens, texture, grain. It is cinematic and photoreal unless the message gives a film style or the dream suggests another look. "look" must NOT fix the light, the colours or the time of day: those belong to each scene (rule 9d). "world" says in 2-4 sentences where and when the dream plays and what its places look like (people and objects go in "fixed", rule F5). For a place that the film shows more than once, "world" names its fixed parts: room shape, windows, doors, stairs, ceiling, floor, and where the big furniture stands.
 9a. Film style: when the message gives a film style, "look" is that visual treatment (cinematography, brushwork/texture, camera feel). If the style names a light or a palette (for example golden light), use it for the scenes whose mood fits it; a scene with another mood takes its own light (rule 9d). The style changes HOW the image is rendered — NEVER what happens, NEVER the setting, and NEVER the characters' clothes or props (for example, warm fantasy cinema lighting on a beach house party keeps modern beach-party clothes and a real beach house — never wizard cloaks or daytime floating candles). Use only plain style words: never name or copy a film, game, studio, franchise or artist. Every person and place is an original design faithful to the dream.
@@ -446,9 +446,10 @@ def parse_storyboard(text, base=None):
             new = {x.get("answer"): x for x in v if isinstance(x, dict)}
             merged[k] = [dict(old, **new.pop(old["answer"], {})) for old in base.get(k) or []] + list(new.values())
             continue
-        if k == "must_see" and isinstance(v, list):  # the same for one corrected moment
-            new = {_place_key(x.get("words")): x for x in v if isinstance(x, dict)}
-            merged[k] = [dict(old, **new.pop(_place_key(old["words"]), {})) for old in base.get(k) or []] + list(new.values())
+        if k == "must_see" and isinstance(v, list) and len(v) < len(base.get(k) or []):  # the same for one corrected moment
+            new, same = [x for x in v if isinstance(x, dict)], lambda a, b: a and b and (a in b or b in a)
+            fits = lambda old: next((x for x in new if same(_place_key(x.get("words")), _place_key(old["words"]))), None)
+            merged[k] = [dict(old, **(fits(old) or {})) for old in base[k]] + [x for x in new if not any(fits(old) is x for old in base[k])]
             continue
         if k not in ("stills", "clips"):
             if v not in (None, "", [], {}):
@@ -825,11 +826,14 @@ _SPEECH = re.compile(r"\b(?:sa(?:id|ys)|t(?:old|ells) (?:me|us|him|her|them|ever
                      r"whisper\w*|warn(?:ed|s|ing)|advi[cs]e\w*|argu(?:ed|es|ing)|quarrel\w*|scold\w*|answer(?:ed|s) (?:me|him|her|that)|repl(?:ied|ies)|call(?:ed|s) (?:out|something|to me|my name)|announc\w+|"
                      r"(?:got|getting|get|gets|were|was|is|are) (?:very |really |so )?(?:mad|angry|annoyed|furious) (?:at|with))\b"
                      r"|吵架|争吵|骂|喊|叫我|告诉|对我说|跟我说|说：|说道|问我|教我|警告|劝我", re.I)
+# Somebody uses their voice, but the dream does not say for what: words are allowed then, and not asked for.
+_VOICES = re.compile(r"\b(?:talk\w*|sp(?:oke|eak\w*)|chat(?:s|ted|ting)?|s[aiu]ng\w*|begg\w*|order(?:ed|s) (?:me|us|him|her|them)|promis\w*|explain\w*|insist\w*|threaten\w*|swor(?:e|n)|call(?:ed|s|ing)?|say(?:ing)?|voices?|goodbye|laugh\w*|"
+                     r"radio|announce\w*|phone\w*|conversation|pray\w*|chant\w*|count(?:ed|s|ing) (?:down|to))\b|说|讲|聊|唱|叫|喊|声音|电话|广播", re.I)
 _NO_SPEECH = re.compile(r"\b(?:needless to say|that is to say|let'?s say|(?:sign|letter|note|text|label|poster|message|clock|book) (?:that )?sa(?:id|ys)|sa(?:id|ys) (?:goodbye|hello|nothing|good night)|as they say)\b", re.I)
 _UNHEARD = re.compile(r"\b(?:never|not|n't|couldn'?t|could not|can'?t|cannot|didn'?t|did not|unable to|without)\b[^.!?]{0,40}\b(?:understand|understood|hear|heard|make out|catch)\b|\btoo (?:loud|far|quiet|low)\b|听不[清见懂到]|没听[清见懂到]", re.I)
 _QUOTED = re.compile(r"[\"\u201c\u300c\u300e]([^\"\u201c\u201d\u300c\u300d\u300e\u300f]{2,160})[\"\u201d\u300d\u300f]|(?<![A-Za-z])[\u2018']([^'\u2018\u2019]{3,160}(?:[\u2019'][a-z]{1,2}\b[^'\u2018\u2019]*)*)[\u2019'](?![A-Za-z])")
 _BACK_AWAY = re.compile(r"\b(?:view|camera|we|dreamer|eyes|pov)\b[^.;:]{0,60}?\b(?:(?:mov|glid|run|rush|walk|drift|rac|slid|float|fl(?:y|ie|ee)|speed|scrambl|stumbl|stepp?|back)\w*(?: \w+){0,3}? (?:backwards?|back away|away while (?:still )?(?:looking|facing|watching))"
-                        r"|back(?:s|ed|ing)? (?:quickly |fast |slowly |steadily )?(?:away|off|down the|along the|up the|through)|retreat\w*|pull(?:s|ed|ing)? (?:back|away) from)\b", re.I)
+                        r"|back(?:s|ed|ing) (?:quickly |fast |slowly |steadily )?(?:away|down the|along the|up the|through)|retreat\w*|pull(?:s|ed|ing)? (?:back|away) from)\b", re.I)
 _HALF_STEP = re.compile(r"\b(?:half|one|a single|a short|a small|a) (?:\w+ )?step\b|\b(?:jolt|jerk|flinch|recoil|snap)\w*", re.I)
 _GLANCE_BACK = re.compile(r"\b(?:over (?:the|my|his|her|one|a|their)(?: \w+)? shoulder|looking back|glanc\w+ back|look(?:s|ing)? behind)\b", re.I)
 _HOLDS = re.compile(r"\bhands?\b[^.;]{0,60}\b(?:hold|grip|clutch|carr|cradl|cup|press|clasp|grasp)\w*|\b(?:hold|grip|clutch|carry|cradl|clasp|grasp)\w*\b[^.;]{0,60}\bhands?\b", re.I)
@@ -844,10 +848,10 @@ def spoken_lines(text):
     return [(a or b).strip() for a, b in _QUOTED.findall(str(text or "")) if len(re.findall(r"\w", a or b)) >= 2]
 
 
-def wants_speech(dream):
-    """True when somebody speaks in the dream and nothing says that the words could not be heard."""
-    said = [x for x in re.split(r"(?<=[.!?。！？])\s*", _NO_SPEECH.sub(" ", str(dream or ""))) if x]
-    return any(_SPEECH.search(x) and not _UNHEARD.search(" ".join(said[i:i + 2])) for i, x in enumerate(said))
+def wants_speech(dream, words=""):
+    """True when somebody speaks in the dream and nothing says that the words could not be heard. With words: only in the sentence that has them."""
+    said, part = [x for x in re.split(r"(?<=[.!?。！？])\s*", _NO_SPEECH.sub(" ", str(dream or ""))) if x], _place_key(words)
+    return any(_SPEECH.search(x) and part in _place_key(x) and not _UNHEARD.search(" ".join(said[i:i + 2])) for i, x in enumerate(said))
 
 
 def runs_backwards(text):
@@ -859,6 +863,7 @@ def runs_backwards(text):
     return None
 
 
+_LOOKS = re.compile(r"(?:the|and|other|white|black|grey|gray|red|blue|green|yellow|brown|orange|pink|purple|golden|silver|dark|light|old|young|big|large|small|little|tall)$")  # "the white line" is not "the white van"
 _VEHICLE = re.compile(r"\b(?:cars?|vans?|trucks?|lorr(?:y|ies)|bus(?:es)?|trams?|taxis?|cabs?|bikes?|bicycles?|motorbikes?|boats?|ships?|ferr(?:y|ies)|planes?|helicopters?|trains?|carts?|wagons?|ambulances?)\b", re.I)
 
 
@@ -870,12 +875,12 @@ def comes_and_goes(plan, fixed):
     return filmcheck.is_person(fixed) or acts or bool(_VEHICLE.search(fixed["name"]))
 
 
-def audit_viewer(plan, dream):
+def audit_viewer(plan, dream, told=""):
     """What a viewer who never read the dream would miss, as far as words alone can tell. A film can break these and still be made (S10)."""
     out, clips = [], {c["id"]: c for c in plan.get("clips") or []}
     text = lambda c: " ".join([c.get("prompt") or "", c.get("link") or ""])
-    must, told = plan.get("must_see") or [], _place_key(dream)
-    if len(must) < (3 if len(told) >= 60 else 1):
+    must = plan.get("must_see") or []
+    if len(must) < (3 if len(_place_key(dream)) >= 60 else 1):
         out.append("S10: 'must_see' has %d entries; list the 5 to 9 things that a viewer who never read the dream must be able to tell afterwards (rule 15)." % len(must))
     for m in must:
         what = "must_see %r" % m["words"][:60]
@@ -883,15 +888,23 @@ def audit_viewer(plan, dream):
             out.append("S10: %s names no clip where it is seen." % what)
         if len(m["how"]) < 15 and not re.search(r"[\u4e00-\u9fff]", m["how"]):
             out.append("S10: %s needs a 'how': what exactly the viewer sees or hears (rule 15)." % what)
-        if m["kind"] == "relation" and len(m["clips"]) == 1:
-            out.append("S10: %s is a relation and is shown only once; show it in two scenes by what the one does to the other, and how different they are to the rest (rule 4d)." % what)
         if m["kind"] in ("feeling", "relation") and m["how"].isascii() and _ONLY_FACE.search(m["how"]) and not _BODY_ACTS.search(m["how"]):
             out.append("S10: %s is only a look or a face; show it by what the body does (rules 4c and 4d)." % what)
-        if m["kind"] == "speech" and m["clips"] and wants_speech(m["words"] + ". " + dream):
+        if m["kind"] == "speech" and m["clips"] and wants_speech(dream, m["words"]):
             if not any(spoken_lines(text(clips[c])) for c in m["clips"]):
                 out.append("S10: %s: nobody says a word in %s; write the spoken line in quotes into its prompt, with the speaker and the second (rule 7a)." % (what, " or ".join(m["clips"])))
+    relations = [m for m in must if m["kind"] == "relation"]
+    if relations and len({c for m in relations for c in m["clips"]}) == 1:
+        out.append("S10: the relation %r is shown only once; show it in two scenes by what the one does to the other, and how different they are to the rest (rule 4d)." % relations[0]["words"][:60])
     if wants_speech(dream) and not any(spoken_lines(text(c)) for c in clips.values()):
         out.append("S10: somebody speaks in the dream, but no clip prompt has a line in quotes; the viewer must hear real words (rule 7a).")
+    known = re.search(r"\b(?:the|and|was|were)\b|[\u4e00-\u9fff]", dream, re.I)  # a language that the word lists cover
+    unheard = _SPEECH.search(dream) and not wants_speech(told or dream)
+    if known and (unheard or not any(_SPEECH.search(x) or _VOICES.search(x) or _QUOTED.search(x) for x in (dream, told))):
+        for c in clips.values():
+            if spoken_lines(text(c)):
+                out.append("S10: in %s somebody says %r, but %s; take the line out (rule 7a)." % (
+                    c["id"], spoken_lines(text(c))[0][:60], "the dream says that the words could not be understood" if unheard else "nobody speaks in the dream"))
     if not (plan.get("strongest") or {}).get("words"):
         out.append("S10: 'strongest' is empty; name the one sentence of the dream that its dreamer would tell first, its still, and what fills that picture (rule F12).")
     if not re.search(r"\bbackwards?\b|\bback(?:ed|ing) away\b|后退|倒退", dream, re.I):
@@ -908,7 +921,7 @@ def audit_viewer(plan, dream):
         for name in alive:
             if (name in (a.get("shows") or [])) == (name in (b.get("shows") or [])):
                 continue
-            words = [w for w in re.findall(r"[^\W\d_]{3,}", name.lower()) if w not in _STOPWORDS]
+            words = [w for w in re.findall(r"[^\W\d_]{3,}", name.lower()) if w not in _STOPWORDS and not _LOOKS.match(w)]
             scene = text(c).lower()
             if words and not any(w in scene or w.rstrip("s") in scene for w in words) and not re.search(r"\b(?:turn\w*|swing\w*|swung) (?:\w+ )?(?:away|round|around)\b", scene):
                 gone = name in (a.get("shows") or [])
@@ -1056,7 +1069,7 @@ def audit_storyboard(plan, dream, style=None, choices=None, answers=None, spot=N
             issues.append("S9: 'felt' for the answer '%s' needs a 'feeling' and a 'see' (what in the picture of %s causes it)." % (x["id"], f["still"]))
 
     if plan.get("one_shot"):
-        issues += audit_viewer(plan, str(dream or ""))
+        issues += audit_viewer(plan, str(dream or ""), told_low)
 
     scan_blocks = [("look", plan.get("look", "")), ("world", plan.get("world", ""))]
     scan_blocks += [("fixed", "%s: %s" % (f["name"], f["look"])) for f in plan.get("fixed") or []]
