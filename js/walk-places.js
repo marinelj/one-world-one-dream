@@ -64,7 +64,7 @@
         const list = grove(g, h, len, { n: 92, x0: 2.3, x1: 40, kinds: [['big', 5, .55, 1.0], ['firA', 3, 1.5, 2.6], ['firB', 3, 1.4, 2.5], ['small', 2, .7, 1.2]], gap: 2.7, over: 30, z0: 24, pull: 1.1 });
         woods(g, h, len, { n: 1700, r0: 36, r1: 120, kinds: [0, 0, 2, 3], clump: 0, s0: 1, s1: 1.6 });
         litter(g, h, len, [['fern_02', 90, 1.5, 15, .8, 1.7], ['rock_moss_set_01', 14, 1.9, 16, .5, 1.3], ['rock_moss_set_02', 14, 1.9, 16, .5, 1.3], ['tree_stump_01', 5, 2.2, 12, .7, 1.2], ['dead_tree_trunk_02', 5, 3.2, 14, .7, 1.2, { sink: .05 }], ['shrub_04', 22, 2.4, 18, .7, 1.3], ['namaqualand_boulder_05', 6, 4, 18, .6, 1.6, { sink: .15 }]]);
-        P.look = k => { k.atm = [k.atm[0], Math.max(k.atm[1], .006) * .9, 2.2, k.atm[3]]; k.fog = Math.max(k.fog * 1.2, .0062); k.hs.multiplyScalar(k.night ? 2.6 : 1.7); k.hg.multiplyScalar(k.night ? 2.2 : 1.6); k.sun.multiplyScalar(k.night ? 1.7 : 1.35); k.expo *= k.night ? 1.3 : 1.12; }; P.az = .34; P.elev = b.time === 'night' ? .62 : null; P.shafts = 1.7; P.speed = 3.2;
+        P.look = k => { k.atm = [k.atm[0], Math.max(k.atm[1], .006) * .9, 2.2, k.atm[3]]; k.fog = Math.max(k.fog * 1.2, .0062); k.hs.multiplyScalar(k.night ? 3.4 : 1.7); k.hg.multiplyScalar(k.night ? 3.2 : 1.6); k.sun.multiplyScalar(k.night ? 1.9 : 1.35); if (k.night) k.haze.multiplyScalar(1.35); k.expo *= k.night ? 1.3 : 1.12; }; P.az = .34; P.elev = b.time === 'night' ? .62 : null; P.shafts = 1.7; P.speed = 3.2;
       },
       river(b, g, len, P) {
         const lake = b.place === 'lake', h = A.land(len, lake ? { flat: 2, soft: 9, amp: 2, rise: 2, channel: [3.4, 118], water: -.32 } : { flat: 1.9, soft: 8, amp: 2.2, rise: 2.6, channel: [2.7, 9.6], water: -.32 });
@@ -340,7 +340,7 @@
     }
     const ROOM = {
       bedroom(b, g, len, P) {
-        const z1 = hallTo(b, g, P, len, 9.5, { wall: paint('#c8bba4'), panel: .95 }), W = 2.9, H = 2.85, z0 = -len - 1.1, wl = paint(pick(['#7f9088', '#a8949a', '#8a97a8', '#b8a888']), { m: 2 }), zz = f => lerp(z1, z0, f), first = z1 > 1; P.W = W; P.H = H;
+        const z1 = hallTo(b, g, P, len, b.event === 'paralysis' ? len : 9.5, { wall: paint('#c8bba4'), panel: .95 }), W = 2.9, H = 2.85, z0 = -len - 1.1, wl = paint(pick(['#7f9088', '#a8949a', '#8a97a8', '#b8a888']), { m: 2 }), zz = f => lerp(z1, z0, f), first = z1 > 1; P.W = W; P.H = H;
         if (first) cross(g, P, z1 + .1, W, H, wl, { gap: 0 }); else cross(g, P, z1 - .1, W, H, wl);
         const cu = pick(['#8a4a48', '#5a6a80', '#b09a70']); shell(g, P, { W, H, z1: first ? z1 : z1 - .2, z0, wall: wl, floor: S('woodfloor', { m: 1.9 }), trim: '#efe9dd', wins: [[1, zz(.30), 1.35, 1.55, .75, { curtain: cu }], [1, zz(.74), 1.35, 1.55, .75, { curtain: cu }]], rug: [2.3, 3.2, pick(['#7a2f34', '#3a4a62', '#5a5a3a']), .1, zz(.52)] }); endWall(g, P, z0, W, H, wl);
         const bz = b.event === 'paralysis' ? -.1 : zz(.52), bed = thing('bed', b.event === 'paralysis' ? null : pick([null, '#8a3a40', '#3f5878', '#6a7a5a'])); P.bed = bed; if (b.event === 'paralysis') { bed.position.set(0, 0, bz); bed.rotation.y = PI; } else { bed.position.set(-W + 1.12, 0, bz); bed.rotation.y = PI / 2; } g.add(bed);

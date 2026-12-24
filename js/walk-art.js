@@ -131,7 +131,7 @@
       if (opt.dye == null) opt.dye = id === 'fabric' || id === 'velvet' ? 1 : 0; // dye: keep the pattern of the photo, take the colour from `color`
       const key = id + JSON.stringify(opt); if (stdCache[key]) return stdCache[key];
       const mat = new T3.MeshStandardMaterial({ color: opt.color.isColor ? opt.color : C(opt.color), roughness: opt.rough, metalness: opt.metal, envMapIntensity: opt.env, side: opt.side || T3.FrontSide });
-      const un = { uA: { value: A.setA(id) }, uN: { value: A.setN(id) }, uTile: { value: new T3.Vector3(1 / opt.m, opt.bump, opt.turn) }, uDirt: { value: opt.dirt || 0 }, uWet: U.uWet, uSoak: { value: opt.soak ? 1 : 0 }, uDye: { value: opt.dye } };
+      const un = { uA: { value: A.setA(id) }, uN: { value: A.setN(id) }, uTile: { value: new T3.Vector3(1 / opt.m, opt.bump, opt.turn) }, uDirt: { value: opt.dirt || 0 }, uWet: U.uWet, uSoak: { value: opt.soak ? 1 : 0 }, uDye: { value: opt.dye }, uSnow: U.uSnow };
       hook(mat, 'surf' + (opt.local ? 'L' : ''), sh => {
         Object.assign(sh.uniforms, un);
         sh.vertexShader = TRI_V + '\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -140,7 +140,7 @@
           dwp=instanceMatrix*dwp;dwnn=mat3(instanceMatrix)*dwnn;
           #endif
           ${opt.local ? 'vDwP=dwp.xyz;' : 'vDwP=(modelMatrix*dwp).xyz;'}vDwN=${opt.local ? 'dwnn' : 'mat3(modelMatrix)*dwnn'};`);
-        sh.fragmentShader = `${TRI_V}uniform sampler2D uA,uN;uniform vec3 uTile;uniform float uDirt,uWet,uSoak,uDye;vec4 dwNS;vec3 dwT,dwB;
+        sh.fragmentShader = `${TRI_V}uniform sampler2D uA,uN;uniform vec3 uTile;uniform float uDirt,uWet,uSoak,uDye,uSnow;vec4 dwNS;vec3 dwT,dwB;
           #ifndef DW_NOISE
           #define DW_NOISE
           ${NOISE}
@@ -152,8 +152,9 @@
           else{float sg=sign(vDwN.z);duv=vec2(vDwP.x*sg,vDwP.y);dwT=vec3(sg,0.,0.);dwB=vec3(0.,1.,0.);}
           duv*=uTile.x;dwNS=texture2D(uN,duv);vec4 tA=texture2D(uA,duv);if(uDye>0.){float av=dot(texture2D(uA,duv,14.).rgb,vec3(.3,.55,.15));tA.rgb=mix(tA.rgb,vec3(clamp(dot(tA.rgb,vec3(.3,.55,.15))/max(av,.01),.3,1.6)),uDye);}diffuseColor.rgb*=tA.rgb;
           float grime=dwf(vDwP.xz*.35+vDwP.y*.5);diffuseColor.rgb*=mix(1.,.55+.7*grime,uDirt);
-          float puddle=uWet*uSoak*smoothstep(.42,.62,dwf(vDwP.xz*.45))*step(.7,vDwN.y);diffuseColor.rgb*=1.-.45*uWet*uSoak;`)
-          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*dwNS.b,.04,1.);roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,uWet*uSoak);roughnessFactor=mix(roughnessFactor,.05,puddle);')
+          float puddle=uWet*uSoak*smoothstep(.42,.62,dwf(vDwP.xz*.45))*step(.7,vDwN.y);diffuseColor.rgb*=1.-.45*uWet*uSoak;
+          float sno=0.;if(uSnow>0.){sno=uSnow*smoothstep(.42,.80,normalize(vDwN).y)*smoothstep(.22,.46,dwf(vDwP.xz*.55)*.7+dwf(vDwP.xz*3.1)*.3);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.83,.92),sno);}`)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(roughness*dwNS.b,.04,1.),.92,sno);roughnessFactor=mix(roughnessFactor,roughnessFactor*.55,uWet*uSoak);roughnessFactor=mix(roughnessFactor,.05,puddle);')
           .replace('#include <normal_fragment_maps>', 'vec2 nx=(dwNS.xy*2.-1.)*uTile.y*(1.-puddle*.92);normal=normalize((viewMatrix*vec4(normalize(normalize(vDwN)*faceDirection+dwT*nx.x+dwB*nx.y),0.)).xyz);');
       });
       if (opt.keep !== false) stdCache[key] = mat; mat.userData.shared = 1; return mat;

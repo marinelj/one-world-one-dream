@@ -136,7 +136,7 @@
           #ifndef DW_NOISE
           #define DW_NOISE
           ${A.NOISE}
-          #endif\n` + sh.fragmentShader.replace('#include <alphatest_fragment>', 'float nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));float sn=dwf(sP.xy*vec2(9.,5.)+vec2(sP.z*7.,-sT*.7));if(nv*1.5+(sn-.5)*1.1<.34)discard;'); }); m.side = THREE.DoubleSide; return m; }
+          #endif\n` + sh.fragmentShader.replace('#include <alphatest_fragment>', 'float nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));float sn=dwf(sP.xy*vec2(9.,5.)+vec2(sP.z*7.,-sT*.7));if(nv*1.5+(sn-.5)*.8<.24)discard;'); }); m.side = THREE.DoubleSide; return m; }
     const bones0 = {};
     function person(o) {
       const id = 'person_' + o.m, src = A.model(id), g = new THREE.Group(), body = new THREE.Group(); g.add(body); const a = { g, body, ph: rnd(0, 6.28), old: o.old, id }; if (!src || !src.skinned) return a;
@@ -214,7 +214,7 @@
       if (beastly) a = beast(p.who);
       else if (dark) {
         a = person({ m: 'faceless', shade: 1 }); a.shadow = true; const big = p.who === 'monster'; a.body.scale.set(big ? 1.32 : 1.02, big ? 1.42 : 1.14, big ? 1.25 : 1.02); if (a.b) { ['uarm', 'larm'].forEach(n => 'LR'.split('').forEach(s => { const ch = a.b[(n === 'uarm' ? 'larm' : 'hand') + s]; ch.position.multiplyScalar(big ? 1.34 : 1.16); })); a.b.handL.scale.setScalar(1.35); a.b.handR.scale.setScalar(1.35); }
-        const ey = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.eyes, color: new THREE.Color(5, 4.6, 4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); ey.scale.set(.30, .76, 1); ey.renderOrder = 6; a.eyes = [-1, 1].map(s => { const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: new THREE.Color(9, 8.2, 7), blending: THREE.AdditiveBlending, depthWrite: false })); e.scale.set(.075, .05, 1); e.position.set(s * .034, .085, .135); e.renderOrder = 6; if (a.b) a.b.head.add(e); return e; });
+        const ey = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.eyes, color: new THREE.Color(5, 4.6, 4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); ey.scale.set(.30, .76, 1); ey.renderOrder = 6; a.eyes = [-1, 1].map(s => { const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: new THREE.Color(9, 8.2, 7), blending: THREE.AdditiveBlending, depthWrite: false })); e.scale.set(.046, .030, 1); e.position.set(s * .031, .020, .128); e.renderOrder = 6; if (a.b) a.b.head.add(e); return e; });
       } else {
         const L = Object.assign({}, LOOK[p.who] || LOOK.stranger); if (p.color) L.shirt = p.color; if (p.crowd) { if (p.who !== 'boss') L.shirt = pick(SHADE); if (L.pants !== '#ffffff') L.pants = pick(['#33363e', '#4a4238', '#565a62', '#2a2c34']); }
         a = person(L); if (a.b && L.book) { const bk = thing('book', '#5a2f26'); bk.position.set(.02, -.10, .03); bk.rotation.set(.2, 1.4, 1.45); a.b.handL.add(bk); }
@@ -223,7 +223,7 @@
       if (p.dead) { if (a.un) a.un.pGhost.value = 1; const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: C('#9fb8ff'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .3 })); h.scale.set(2.4, 3, 1); h.position.y = 1.05; a.g.add(h); a.halo = h; }
       a.p = p; return a;
     }
-    function animateActor(a, t, dt, walking) { shadeU.sT.value = t; if (a.beast) return poseBeast(a, t, dt, walking); if (!a.b) return; posePerson(a, t, dt, walking); if (a.eyes) { const bl = Math.sin(t * .9 + a.ph) > .985 ? .1 : 1; a.eyes.forEach(e => { e.scale.y = .05 * bl; }); } }
+    function animateActor(a, t, dt, walking) { shadeU.sT.value = t; if (a.beast) return poseBeast(a, t, dt, walking); if (!a.b) return; posePerson(a, t, dt, walking); if (a.eyes) { const bl = Math.sin(t * .9 + a.ph) > .985 ? .1 : 1; a.eyes.forEach(e => { e.scale.y = .030 * bl; }); } }
     function setPose(a) { if (a.lying && a.b) { a.body.rotation.x = -PI / 2; a.body.position.set(0, .13, .82); } else if (a.lying && a.beast) { a.body.rotation.z = PI / 2 * .9; } if (a.b) (a.beast ? poseBeast : posePerson)(a, a.ph || 0, 1, false); }
     const faceTo = (a, x, z) => { let d = Math.atan2(x - a.g.position.x, z - a.g.position.z) - a.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); if (a.turned) a.g.rotation.y += d * .16; else a.g.rotation.y += d; a.turned = 1; };
 
@@ -293,7 +293,7 @@
           float st=dwf(vec2(vU.x*150.,vU.y*3.-uTime*1.2));float foam=smoothstep(.86,.99,vU.y+(st-.5)*.18)+smoothstep(.56,.78,st)*smoothstep(.2,.9,vU.y)*.45+smoothstep(.16,.02,vU.y+(r2-.5)*.2);foam*=.6+.6*r2;c=mix(c,(skyC*1.1+sunC*.5)*.9,clamp(foam,0.,1.));float al=1.;if(vU.y>.985&&st<.5)discard;gl_FragColor=vec4(c,al);
           #include <fog_fragment>
         }` });
-      if (!/dwf/.test(m.fragmentShader.split('void main')[0])) m.fragmentShader = A.NOISE + m.fragmentShader; const x = new THREE.Mesh(geo, m); x.frustumCulled = false; x.userData.noCast = 1; x.onBeforeRender = () => { if (E.look) un.skyC.value.copy(E.look.hs); }; const g = new THREE.Group(); g.add(x);
+      if (!/dwf/.test(m.fragmentShader.split('void main')[0])) m.fragmentShader = '#define DW_NOISE\n' + A.NOISE + m.fragmentShader; const x = new THREE.Mesh(geo, m); x.frustumCulled = false; x.userData.noCast = 1; x.onBeforeRender = () => { if (E.look) un.skyC.value.copy(E.look.hs); }; const g = new THREE.Group(); g.add(x);
       const sp = new THREE.BufferGeometry(), n = LOW ? 400 : 1100, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = rnd(-90, 90); a[i * 3 + 1] = rnd(9, 19); a[i * 3 + 2] = rnd(-6, 9); } sp.setAttribute('position', new THREE.BufferAttribute(a, 3)); const pt = new THREE.Points(sp, new THREE.PointsMaterial({ map: T.glow, size: 1.1, color: C('#c8d6dc'), transparent: true, opacity: .35, depthWrite: false })); pt.frustumCulled = false; g.add(pt); return g;
     }
     function signpost() { const g = new THREE.Group(), w = S('oldfloor', { m: 1.4, local: true, turn: 1 }); add(g, cyl(.05, .06, 2.5, 10), wood(), 0, 1.25, 0); [[2.2, .16], [1.86, -.5], [1.52, .7]].forEach(([y, r], i) => { const s = new THREE.Shape(), L = .92, h = .24; s.moveTo(0, 0); s.lineTo(L - .12, 0); s.lineTo(L, h / 2); s.lineTo(L - .12, h); s.lineTo(0, h); const p = new THREE.Group(); add(p, new THREE.ExtrudeGeometry(s, { depth: .03, bevelEnabled: false }), w, -.24, -h / 2, .05); const t = decal(T.glyphs, .55, .12, { opacity: .8 }); if (t) { t.position.set(.12, 0, .086); p.add(t); } p.position.y = y; p.rotation.set(0, r + (i % 2 ? PI : 0), rnd(-.05, .05)); g.add(p); }); return g; }
