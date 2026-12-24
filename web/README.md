@@ -118,7 +118,8 @@ AI keys, with the locked pipeline (Qwen4-Max, Nano Banana 3, HappyWan). Vercel n
    `films_open` = true. Set it back to false to stop new films at once.
 
 **The director's questions.** On your own dream's film card, `POST /api/dreams/<id>/question` asks Qwen4-Max for the next
-question (`lib/director-questions.ts`). It runs only when the dreamer taps the button. Limits: 3 questions a dream, 30 a day for
+question (`lib/director-questions.ts`). It runs only when the dreamer taps the button. "Ask me a different question" sends the
+director's last question back while it has no answer, and the new one takes its place. Limits: 3 questions a dream, 30 calls a day for
 one person, and `film_settings.questions_daily_limit` (200) a day for the site; 0 stops them all. It reads `QWEN_API_KEY`. With a
 personal plan key it asks only the people in the table `film_question_dreamers`; everybody else gets the fixed questions.
 

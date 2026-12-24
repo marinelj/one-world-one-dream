@@ -74,7 +74,25 @@ test('question 1 is made from the dream alone; the next ones from the talk so fa
   assert.match(third, /Your notes so far:\nMy idea: the door\./);
   assert.match(third, /The dreamer skipped question 2: ask about another part of the dream\.\nWrite question 3 of 3, the last one/);
   const mixed = live.questionMessage({ ...talk, answers: [{ id: 'odd', q: 'What felt wrong?', a: 'The silence.' }] });
-  assert.match(mixed, /Question 1: What felt wrong\?\nAnswer 1: "The silence\."[^]*newest answer is: "The silence\."\nMake question 2 out of this answer[^]*Write question 2 of 3/);
+  assert.match(mixed, /Question 1: What felt wrong\?\nAnswer 1: "The silence\."[^]*newest answer is: "The silence\."\nThink what this answer adds to the strongest moment of the dream[^]*Write question 2 of 3[^]*Question 2: the emotion/);
+  const last = live.questionMessage({ ...talk, asked, answers: asked.map(x => ({ ...x, a: 'A bell.' })) });
+  assert.match(last, /newest answer is: "A bell\."\nMake question 3 out of this answer[^]*Question 3: the one thing/);
+});
+
+test('a question that the dreamer sends back is replaced by a different one', () => {
+  const refused = 'What did you hear?';
+  const again = live.questionMessage({ ...talk, refused });
+  assert.match(again, /The dreamer did not want to answer this question: "What did you hear\?"\nAsk something clearly different[^]*Write question 1 of 3/);
+  assert.doesNotMatch(again, /The talk so far/);
+  const reply = q => live.readQuestion(JSON.stringify({ brief: 'x', question: q }), { ...talk, refused });
+  assert.equal(reply('what did you HEAR?'), null, 'never the same one again');
+  assert.equal(reply('What did you see at the door?').question, 'What did you see at the door?');
+});
+
+test('no question asks what a dreamer can\'t remember: the fixed ones never do, and the director is told not to', () => {
+  for (const x of list) assert.doesNotMatch(x.ask, /\b(body|skin|touch|smell|taste|breath|heartbeat|temperature|how (far|fast|long|many))\b/i, x.id);
+  assert.match(live.SYSTEM, /Never ask how a moment felt in the body/);
+  assert.match(live.SYSTEM, /Never take for granted a person, a thing, a sound or an action they did not mention/);
 });
 
 test('only a real, new, short question is shown', () => {

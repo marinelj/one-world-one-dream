@@ -666,3 +666,19 @@ Vercel, GitHub.
      test storyboards passed, in round 1 or 2, and each has a way from every picture to the next.
 - **Proof:** `class OneShot` in `test_pipeline.py`, `class OneShotFilm` in `test_filmcheck.py`. **Not proven yet:** that a film whose pictures
   follow rule 10b from the start needs no mending. The next real film shows it.
+
+#### 2026-12-24: Ask what people can remember
+- **What happened:** the director asked "what did that moment feel like in your body?". The owner answered with a question: "who can recall
+  a body feel from a dream?" They were right. In a test with 8 invented dreams, 6 of 24 questions of the old director asked for a body
+  feeling. We had told it to ask for "a touch" and "a temperature", because a film can use them.
+- **Lesson:**
+  1. **A question needs two checks: can the film use the answer, and can the dreamer give it?** We had only checked the first one. In a
+     study of 3,476 home dream diaries, people reported touch in 18%, against 52% for something seen and 39% for something heard.
+  2. **Ask like a professional: first the picture, then the emotion, then one missing detail.** This order comes from dream therapy and from
+     the interview made for witnesses. Name only what the dreamer has told: "who else was there?" already says that somebody was.
+  3. **Tie the emotion to the strongest moment.** Told to build on the newest answer, the director asked what people felt about a cake or a
+     coat. Now it asks about the moment, and takes the answer along only when it fits.
+  4. **Give people a way to send a question back.** "Skip" used up one of the 3 questions, so our bad question cost the dreamer a good one.
+- **Proof:** the same 8 dreams with the new rules: 0 of 48 questions ask for a body feeling or a measure. The answers came from a pretend
+  dreamer, so real dreamers still have to show it. `web/lib/director-questions.ts`, `web/tests/questions.unit.test.mjs`, steps 1b2 to 1e
+  in `web/tests/e2e-films.cjs`.

@@ -6,6 +6,10 @@ import { createClient } from '@/lib/supabase/server';
 // The next question of the film director about one of your own dreams (lib/director-questions.ts). The film card calls
 // this only when the dreamer taps the button, so no dream is ever sent to Qwen without that tap.
 //
+// Body: { have: how many of the director's questions the page shows, instead?: the text of its last question }. With
+// `instead`, that question is taken away and the new one takes its place, so a question that does not fit never uses up
+// one of the 3. Only the last question can go, and only while it has no answer.
+//
 // QWEN_API_KEY is a Worker secret. Without it every dreamer gets the fixed questions ({ fixed: true }). With a personal
 // plan key, so does everybody who is not in the table film_question_dreamers.
 
@@ -20,7 +24,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (from && from !== request.nextUrl.origin) return say({ error: 'forbidden' }, 403);
   const { id } = await context.params;
   const body = await request.json().catch(() => null);
-  const have = Math.max(0, Math.min(3, Math.trunc(Number(body?.have)) || 0));
+  let have = Math.max(0, Math.min(3, Math.trunc(Number(body?.have)) || 0));
+  const instead = typeof body?.instead === 'string' ? body.instead : '';
 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -30,6 +35,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const admin = createAdminClient();
   const access = qwenAccess(process.env);
   if (!admin || !access) return say({ fixed: true });
+
+  let refused = '';
+  if (instead) {
+    const mine = { user_id: userId, dream_id: id };
+    const { data: row } = await admin.from('film_picks').select('asked, answers').match(mine).maybeSingle<{ asked: Asked[]; answers: Told[] }>();
+    const last = row?.asked[row.asked.length - 1];
+    // The question's own text is compared, so a second tap or another tab can't take away the new question.
+    if (row && last && last.q === instead && !row.answers.some(x => x.id === last.id)) {
+      const { error } = await admin.from('film_picks').update({ asked: row.asked.slice(0, -1) }).match(mine);
+      if (error) console.error('question: could not take one back', error.code, error.message);
+      else { refused = last.q; have = row.asked.length - 1; }
+    }
+  }
 
   const { data, error } = await admin.rpc('start_film_question', { p_user: userId, p_dream_id: id, p_have: have, p_plan: isPlanKey(access.key) });
   if (error) {
@@ -42,7 +60,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (s.state === 'limit') return say({ fixed: true });
   if (s.state !== 'ask') return say({ asked: s.asked });
 
-  const got = await askQwen(s, access, m => console.warn('question:', m));
+  const got = await askQwen({ ...s, refused }, access, m => console.warn('question:', m));
   const saved = await admin.rpc('save_film_question', {
     p_user: userId, p_dream_id: id, p_call: s.call, p_question: got.question || null, p_brief: got.brief || null,
     p_answers: s.answers, p_cny: Number(got.cny.toFixed(4))

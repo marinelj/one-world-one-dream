@@ -668,8 +668,8 @@
   "questions": [
     {
       "id": "feel",
-      "ask": "What was the strongest moment, and what did you feel?",
-      "hint": "For example: when I came back, the house was spotless. I felt cold, as if nobody had ever lived there.",
+      "ask": "Which moment do you remember best, and what did you feel?",
+      "hint": "For example: when I came back, the house was perfectly clean. I felt lonely, as if nobody had ever lived there.",
       "director": "This is the moment the film is made for, and the feeling it must leave behind."
     },
     {
