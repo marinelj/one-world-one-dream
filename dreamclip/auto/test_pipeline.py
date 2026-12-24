@@ -1354,16 +1354,56 @@ class Run(unittest.TestCase):
         self.assertEqual(st["spot"], {"name": "Lycée Ernesto", "look": "the same street, but under water"})  # nothing of Google's
         sent = lambda kind: [b["messages"][1]["content"] for k, b in Fake.log if k == kind]
         for text in sent("qwen") + sent("qwen-critic"):
-            self.assertIn('(rule 9f, private), in the dreamer\'s own words:\n- They call it: "Lycée Ernesto"\n- How it looked in the dream: "the same street, but under water"\n', text)
+            self.assertIn('(rule 9f, private), in the dreamer\'s own words:\n- They call it: "Lycée Ernesto"\n- What is there, and how it looked in the dream: "the same street, but under water"\n', text)
             self.assertNotIn("CAoSabc", text)
         self.assertNotIn("Ernesto", json.dumps(sent("qwen-title"), ensure_ascii=False))
         self.assertEqual(st["plan"]["title"], "Running from no face")
         st["plan"]["shots"][0]["picture"] = "The gate of Lycée Ernesto"
         self.assertNotIn("Ernesto", json.dumps(pipeline.storyboard_summary(st["plan"], st), ensure_ascii=False))
 
+    MARKS = ["a steep cobbled street between two rows of tall stone houses", "narrow houses of four floors with green wooden shutters",
+             "old iron street lamps on the walls", "a white stone gate at the upper end of the street"]
+
+    def in_the_real_place(self, **real):
+        """GOOD_PLAN, with its first two stills set in the real place and showing it."""
+        plan = json.loads(json.dumps(GOOD_PLAN))
+        plan["real_place"] = dict({"name": "a steep street in Lyon, France", "marks": self.MARKS, "stills": ["still1", "still2"]}, **real)
+        plan["stills"][0]["size"] = "wide"
+        plan["stills"][0]["prompt"] += " A steep cobbled street between tall stone houses, four floors, green wooden shutters."
+        plan["stills"][1]["prompt"] += " Green wooden shutters on narrow houses, an iron lamp and old walls."
+        return plan
+
+    def test_the_real_place_is_in_every_picture_and_video_that_is_set_there(self):
+        spot = {"name": "Lycée Ernesto", "look": "a steep street with green shutters"}
+        Fake.qwen_replies = [self.in_the_real_place()]
+        plan = pipeline.run(DREAM, "marks", self.root, 99, log=quiet, steps=("director",), spot=spot)["plan"]
+        self.assertEqual([i for i in pipeline.audit_storyboard(plan, DREAM, spot=spot) if i.startswith("S11")], [])
+        for i, there in enumerate((True, True, False, False, False)):
+            text = pipeline.still_text(plan, i)
+            self.assertEqual([m in text for m in self.MARKS], [there] * 4)
+            self.assertEqual("a steep street in Lyon, France" in text, there)
+        legs = pipeline.video_clips(dict(plan, legs=True, leg_prompts=["x"] * 5))
+        self.assertEqual([self.MARKS[1] in pipeline.film_text(plan, leg) for leg in legs], [True, True, False, False, False])
+
+    def test_a_storyboard_that_could_be_anywhere_goes_back(self):
+        spot, issues = {"name": "Lycée Ernesto", "look": ""}, lambda plan: [i for i in pipeline.audit_storyboard(pipeline.normalize(plan), DREAM, spot=spot) if i.startswith("S11")]
+        self.assertIn("has 0 marks", issues(GOOD_PLAN)[0])
+        self.assertIn("names no stills", issues(self.in_the_real_place(stills=[]))[0])
+        self.assertIn("still3 is set in the real place, but its prompt shows 0", issues(self.in_the_real_place(stills=["still1", "still3"]))[0])
+        far = self.in_the_real_place()
+        far["stills"][0]["size"] = "medium"
+        self.assertIn("no wide still shows the strongest mark", issues(far)[0])
+        told = self.in_the_real_place()
+        told["coverage"][0]["item"] = "the gate of Lycée Ernesto"
+        self.assertEqual(issues(told), ["S11: coverage says the private name of the real place; take it out."])
+
     def test_without_a_place_nothing_changes(self):
         self.assertIsNone(pipeline.clean_spot({"name": " ", "look": None}))
         self.assertNotIn("real place", pipeline.director_message(DREAM))
+        Fake.qwen_replies = [self.in_the_real_place()]  # a director that adds the field although nobody asked
+        plan = pipeline.run(DREAM, "nowhere", self.root, 99, log=quiet, steps=("director",))["plan"]
+        self.assertNotIn("real_place", plan)
+        self.assertNotIn("real place", pipeline.still_text(plan, 0))
 
     def test_a_title_that_can_not_be_made_does_not_stop_the_film(self):
         good, Fake.title_reply = Fake.title_reply, "sorry"
