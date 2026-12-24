@@ -63,3 +63,16 @@ Dream diorama ("dive into" a dream as a small 3D scene), a time slider to replay
 you are the camera (the dreamer never appears), one input (hold Space or the screen) moves you forward,
 and a tone slider (Sunny, Dusk, Uncanny, Eerie) drives sky, fog, light, colour grading, grain and sound.
 Three dreams: The chase, Teeth, Flying. Nightmares include blood and jump scares.
+
+The look (2026-12-24) comes from four files that load in this order:
+
+| File | What it does |
+| --- | --- |
+| `js/walk-art.js` | Sky, light and fog, ground, grass, trees, water, and the loader for models and materials |
+| `js/walk-cast.js` | People, animals, things, weather creatures |
+| `js/walk-places.js` | The 37 places: outdoors, town and city, rooms, car, train |
+| `js/walk.js` | The engine: reads the dream script, builds one place at a time, walking, events, picture effects |
+
+Models and materials are in `assets/walk/`; sources and licences are in `assets/walk/CREDITS.md`. The cliff and masked-street
+games still use the engine from before, kept as `js/walk-classic.js`. Add `?dw=low` or `?dw=high` to the address to force the phone or the
+laptop quality.

@@ -773,3 +773,17 @@ Vercel, GitHub.
   5. **A new column must not switch off an old feature.** The site asks for the photo column, and when the SQL has not run yet, it asks again without it.
 - **Proof:** `supabase/migrations/20261224190000_place_photos.sql`, `photo_marks` and `still_guides` in `pipeline.py`, `sweep_photos` in `worker.py`,
   `web/tests/spots.test.mjs`, steps 2b, 9 and 10 of `web/tests/e2e-spot.cjs`. **Not proven yet:** a real picture drawn after a real photo.
+
+#### 2026-12-24: Free scans and good light beat clever shapes
+- **What happened:** the owner said the dream walk was too ugly, and the pictures agreed: black cut-out grass, flat walls and doll people. The new look
+  uses free scanned models and materials, real sun and sky colours, and people from MakeHuman. It cost nothing.
+- **Lesson:**
+  1. **Light first, detail second.** The biggest jump came from the sky, the fog and one colour space for every light. A good model in wrong light still looks like plastic.
+  2. **Scans [handle the heavy lifting](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#160-handle-the-heavy-lifting).** Nearly 70 free Poly Haven models and 42 materials did more than any shape written by code. Animals and
+     cars had no good free source, so code still makes those.
+  3. **Small errors [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong).** Thin stripes on the ceilings came from half-size pixels that sat exactly between two depth pixels, so
+     rounding flipped from row to row. A quarter-pixel step aside removed them.
+  4. **Load one place at a time.** A whole dream is 8 to 13 MB, because only the files for its own places are fetched.
+  5. **Picture tests find what code checks miss.** `node --check` passed while every tree had lost its leaves. Each change needs a fresh picture of a few places.
+- **Proof:** `assets/walk/CREDITS.md`, `docs/images/dream-walk/`, `js/walk-art.js`. **Not proven yet:** the speed on a real laptop and a real phone. The cloud
+  machine has no graphics card, so only the triangle and draw-call counts were measured (up to 2.1 million triangles in the forest on a laptop).
