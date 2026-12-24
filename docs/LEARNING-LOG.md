@@ -757,3 +757,19 @@ Vercel, GitHub.
      model may not be stored either. What is left is the dreamer's own photo, or a photo with a free licence and its credit.
 - **Proof:** `audit_place`, `place_marks` in `pipeline.py` and their tests, step 8 of `web/tests/e2e-spot.cjs`. **Not proven yet:** how strongly the
   place comes through with the real director, and that a real film is recognised by somebody who knows the place.
+
+#### 2026-12-24: A private photo needs a plan for its end before it gets a button
+- **What happened:** dreamers can now add their own photo of the place, and the film is drawn after it. Drawing with it was the small part. Most of the
+  work was where the photo lives and how it disappears.
+- **Lesson:**
+  1. **A database can't delete a file.** "On delete cascade" removes the row and leaves the photo in the storage. So the website deletes the photo
+     first and the dream second, deleting an account deletes its folder, and the film computer
+     [actively hunts for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2106-actively-hunt-for) photos without a dream once an hour.
+  2. **Drawing a photo again in the browser cleans it.** A phone hides the place and the time in the file. A canvas keeps only the picture, so
+     they never leave the dreamer's device. The test puts a hidden position into a photo and looks for it in the storage.
+  3. **Look at the photo before the story is written.** If only the image model gets it, the storyboard describes another street and the two fight.
+  4. **The best places are not on the map.** A kitchen has no Street View. So a photo is enough, and people in countries without Google's maps
+     can point out a place too.
+  5. **A new column must not switch off an old feature.** The site asks for the photo column, and when the SQL has not run yet, it asks again without it.
+- **Proof:** `supabase/migrations/20261224190000_place_photos.sql`, `photo_marks` and `still_guides` in `pipeline.py`, `sweep_photos` in `worker.py`,
+  `web/tests/spots.test.mjs`, steps 2b, 9 and 10 of `web/tests/e2e-spot.cjs`. **Not proven yet:** a real picture drawn after a real photo.

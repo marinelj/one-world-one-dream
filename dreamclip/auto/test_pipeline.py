@@ -102,6 +102,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     vision_replies = []
     refusals = []  # (code, body) answers for the next Alibaba POSTs, before any normal answer
     title_reply = '{"title": "Running from no face"}'
+    photo_reply = {}
     film_reply = {"moments": []}
     small = []
     same = staticmethod(lambda text: "yes")
@@ -149,6 +150,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             assert self.headers["x-goog-api-key"] == "fake-gemini"
             if "systemInstruction" not in body:  # the small questions of filmcheck.py
                 text = body["contents"][0]["parts"][0]["text"]
+                if text == pipeline.PHOTO_ASK:
+                    Fake.log.append(("photo", body))
+                    code = Fake.photo_reply if isinstance(Fake.photo_reply, int) else 200
+                    return self._send(code, {"candidates": [{"content": {"parts": [{"text": json.dumps(Fake.photo_reply)}]}}],
+                                             "usageMetadata": {"promptTokenCount": 1500, "candidatesTokenCount": 250}})
                 kind = next(k for k in ("COMPARE", "WANTED", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
                 Fake.small.append((kind, text))
                 if kind == "JUDGE":
@@ -1384,6 +1390,45 @@ class Run(unittest.TestCase):
             self.assertEqual("a steep street in Lyon, France" in text, there)
         legs = pipeline.video_clips(dict(plan, legs=True, leg_prompts=["x"] * 5))
         self.assertEqual([self.MARKS[1] in pipeline.film_text(plan, leg) for leg in legs], [True, True, False, False, False])
+
+    def photo(self, name, reply):
+        """Runs GOOD_PLAN with the dreamer's own photo of the place, up to the pictures."""
+        path = os.path.join(self.root, name + "-from-the-website.jpg")
+        with open(path, "wb") as f:
+            f.write(b"the dreamer's photo " + name.encode())
+        Fake.photo_reply, Fake.qwen_replies = reply, [self.in_the_real_place()]
+        return path, base64.b64encode(b"the dreamer's photo " + name.encode()).decode()
+
+    def test_the_dreamers_photo_goes_to_the_director_in_words_and_to_the_image_model_as_a_picture(self):
+        path, data = self.photo("photo", {"marks": self.MARKS + [" "], "usable": "yes", "why": ""})
+        st = pipeline.run(DREAM, "photo", self.root, 99, log=quiet, steps=("director", "stills"), photo=path)
+        self.assertEqual(st["spot"], {"photo": self.MARKS})  # a photo is enough, words are not needed
+        sent = lambda kind: [json.dumps(b, ensure_ascii=False) for k, b in Fake.log if k == kind]
+        self.assertEqual([data in x for x in sent("photo")], [True])
+        for x in sent("qwen") + sent("qwen-critic") + sent("qwen-title"):
+            self.assertNotIn(data, x)  # the photo goes to Google only
+        self.assertIn("own photo of the place shows:\\n- " + self.MARKS[0], sent("qwen")[0])
+        self.assertNotIn("photo", sent("qwen-title")[0])
+        self.assertEqual([data in x for x in sent("banana")], [True, True, False, False, False])  # only the stills that are set there
+        self.assertIn("is a photo of the real place, taken by the dreamer", sent("banana")[0])
+        self.assertIn(data, sent("vision-critic")[0])
+        self.assertLess(sum(x["cny"] for x in st["spent"] if x["step"] == "photo of the place"), 0.05)
+        self.assertEqual(json.dumps(pipeline.storyboard_summary(st["plan"], st)).count("cobbled"), 0)
+        kept = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(self.root, "photo")) for f in fs]
+        self.assertFalse([f for f in kept if b"the dreamer's photo" in pipeline.read_bytes(f)])  # no copy in the film's folder
+
+    def test_a_photo_that_shows_no_place_or_a_screenshot_is_not_used(self):
+        for name, reply in (("map", {"marks": self.MARKS, "usable": "no", "why": "a screenshot of a map"}), ("blank", {"marks": [], "usable": "yes"}), ("odd", ["?"])):
+            path, data = self.photo(name, reply)
+            Fake.log.clear()
+            st = pipeline.run(DREAM, name, self.root, 99, log=quiet, steps=("director", "stills"), photo=path, spot={"name": "My street"})
+            self.assertEqual(st["spot"], {"name": "My street", "look": ""})
+            self.assertFalse([1 for k, b in Fake.log if k in ("banana", "vision-critic") and data in json.dumps(b)])
+
+    def test_no_storyboard_without_the_photo_when_google_does_not_answer(self):
+        path, _ = self.photo("down", 403)
+        with self.assertRaisesRegex(pipeline.PipelineError, "photo of the place could not be looked at"):
+            pipeline.run(DREAM, "down", self.root, 99, log=quiet, steps=("director",), photo=path)
 
     def test_a_storyboard_that_could_be_anywhere_goes_back(self):
         spot, issues = {"name": "Lycée Ernesto", "look": ""}, lambda plan: [i for i in pipeline.audit_storyboard(pipeline.normalize(plan), DREAM, spot=spot) if i.startswith("S11")]

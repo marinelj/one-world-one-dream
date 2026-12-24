@@ -36,6 +36,7 @@ import filmcheck  # noqa: E402
 import pipeline  # noqa: E402
 
 BUCKET = "films"
+PHOTO_BUCKET = "place-photos"
 STEPS = ("director", "stills", "clips", "join")
 FILM_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 DB_MARK = "database.txt"  # in each work folder: the Supabase address its film belongs to
@@ -133,21 +134,21 @@ class Supabase:
         return self.ok("POST", "/storage/v1/object/%s/%s" % (BUCKET, path), file=file,
                        headers={"Content-Type": ctype, "x-upsert": "true", "Cache-Control": cache}, timeout=600)
 
-    def download(self, path, dest):
+    def download(self, path, dest, bucket=BUCKET):
         with tempfile.TemporaryDirectory() as td:
             os.chmod(td, 0o700)
             hp = os.path.join(td, "h")
             with open(hp, "w") as f:
                 f.write("".join("%s: %s\n" % kv for kv in self.headers().items()))
             r = subprocess.run(["curl", "-sS", "-m", "180", "-L", "-H", "@" + hp, "-o", dest, "-w", "%{http_code}",
-                                "%s/storage/v1/object/%s/%s" % (self.url, BUCKET, path)], capture_output=True, text=True)
+                                "%s/storage/v1/object/%s/%s" % (self.url, bucket, path)], capture_output=True, text=True)
         return r.returncode == 0 and r.stdout.strip() == "200" and os.path.isfile(dest)
 
-    def list_folders(self):
-        return self.ok("POST", "/storage/v1/object/list/" + BUCKET, {"prefix": "", "limit": 1000, "offset": 0}) or []
+    def list_folders(self, bucket=BUCKET, prefix=""):
+        return self.ok("POST", "/storage/v1/object/list/" + bucket, {"prefix": prefix, "limit": 1000, "offset": 0}) or []
 
-    def remove(self, paths):
-        return self.ok("DELETE", "/storage/v1/object/" + BUCKET, {"prefixes": paths})
+    def remove(self, paths, bucket=BUCKET):
+        return self.ok("DELETE", "/storage/v1/object/" + bucket, {"prefixes": paths})
 
 
 # ---------- fake AI steps for tests (ffmpeg only, no network, no keys) ----------
@@ -222,7 +223,10 @@ def install_fakes():
             ledger.add("clip " + c["id"], c["duration"] * FAKE_CNY["clip_per_s"], {"fake": True})
             save()
 
-    pipeline.run_director, pipeline.public_title, pipeline.run_stills, pipeline.run_clips = director, title, stills, clips
+    def photo(path, ledger, log=print):
+        return ["a test mark from a photo of %d bytes" % os.path.getsize(path)]
+
+    pipeline.run_director, pipeline.public_title, pipeline.run_stills, pipeline.run_clips, pipeline.photo_marks = director, title, stills, clips, photo
 
 
 # ---------- the worker ----------
@@ -364,6 +368,20 @@ class Worker:
             return None
         raise RuntimeError("Supabase dream_spots: HTTP %s %s" % (code, str(rows)[:300]))
 
+    def place_photo(self, dream_id, dest):
+        """The dreamer's own photo of that place, saved as dest (the caller deletes it). None when there is none, or when
+        the database does not know photos yet (20261224190000_place_photos.sql)."""
+        code, rows = self.sb.req("GET", "/rest/v1/dream_spots?select=user_id,photo&dream_id=eq." + urllib.parse.quote(str(dream_id), safe=""))
+        if code == 404 and "PGRST205" in json.dumps(rows) or code == 400 and "42703" in json.dumps(rows):
+            return None
+        if code != 200:
+            raise RuntimeError("Supabase dream_spots: HTTP %s %s" % (code, str(rows)[:300]))
+        if not rows or not rows[0].get("photo"):
+            return None
+        if not self.sb.download("%s/%s.jpg" % (rows[0]["user_id"], dream_id), dest, PHOTO_BUCKET):
+            raise RuntimeError("the dreamer's photo of the place could not be loaded")
+        return dest
+
     def price(self, state, step_cap):
         """What the next steps cost, in CNY, for the film card. "most": where the pictures stop for sure."""
         spent = sum(x["cny"] for x in state.get("spent") or [] if not x.get("plan"))
@@ -489,6 +507,7 @@ class Worker:
         job_cap = round(self.max_cny + redraws * REDRAW_CNY, 2)
         step_cap = round(job_cap - VIDEO_CNY, 2) if phase in ("storyboard", "stills") else job_cap  # pictures never use the video's money
         out = os.path.join(self.work, fid)
+        photo_file = os.path.join(out, "place-photo.jpg")
         log("film %s: phase %s (redraw %d), try %s, %d chars, dreamer in %s, style %s, people %s, choices %s" % (
             fid, phase, redraws, job.get("tries"), len(dream), place or "?", style, people, ",".join(sorted(choices)) or "none"))
         state = {}
@@ -502,6 +521,9 @@ class Worker:
             spot = self.dream_spot(job["dream_id"]) if phase != "clips" else None
             if spot:
                 log("  the dreamer pointed out the real place")
+            photo = self.place_photo(job["dream_id"], photo_file) if phase != "clips" else None
+            if photo:
+                log("  with their own photo of it")
             run_steps = ("director",) if phase == "storyboard" else ("director", "stills") if phase == "stills" else ("clips", "join") if phase == "clips" else STEPS
             for step in run_steps:
                 self.set_film(fid, {"step": step})
@@ -509,7 +531,7 @@ class Worker:
                 try:
                     state = pipeline.run(dream, fid, self.work, step_cap, log=lambda m: log("  " + m),
                                          steps=(step,), place=place, retry_failed=(job.get("tries") or 1) > 1,
-                                         style=style, people=people, choices=choices, note=note, answers=answers, brief=brief, spot=spot)
+                                         style=style, people=people, choices=choices, note=note, answers=answers, brief=brief, spot=spot, photo=photo)
                 finally:
                     self.record_costs(fid, out)
                 if step == "stills":
@@ -579,6 +601,9 @@ class Worker:
                 self.sb.patch("film_jobs", "film_id=eq." + fid, {"locked_until": None, "error": msg[:1000]})
             except Exception as e2:  # noqa: BLE001
                 log("could not mark the film failed: %s" % e2)
+        finally:
+            if os.path.isfile(photo_file):  # private: this computer keeps it only while it draws
+                os.remove(photo_file)
 
     def made_for_this_database(self, fid):
         """A test database does not know the real films, so a folder is only ours to delete if it carries our mark."""
@@ -612,6 +637,28 @@ class Worker:
             shutil.rmtree(os.path.join(self.work, f))
         if gone_local:
             log("removed %d work folder(s) on this computer whose dream was deleted" % len(gone_local))
+        self.sweep_photos()
+
+    def sweep_photos(self):
+        """Delete the photos of places that no dream has any more: the website removes a photo before it deletes the dream,
+        but not when an account goes or when the browser closes in between."""
+        try:
+            people = [x["name"] for x in self.sb.list_folders(PHOTO_BUCKET) if x.get("id") is None and x.get("name")]
+        except RuntimeError as e:
+            log("the photos of places can't be listed yet (20261224190000_place_photos.sql): %s" % str(e)[:120])
+            return
+        old = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 3600))  # a photo is there a moment before its row
+        gone = []
+        for who in people:
+            files = {x["name"]: x.get("updated_at") or "" for x in self.sb.list_folders(PHOTO_BUCKET, who) if x.get("name")}
+            for some in (sorted(files)[i:i + 100] for i in range(0, len(files), 100)):
+                ids = ",".join('"%s"' % f[:-4] for f in some)
+                rows = self.sb.get("dream_spots", "select=dream_id&photo=is.true&user_id=eq.%s&dream_id=in.(%s)" % (who, urllib.parse.quote(ids, safe=","))) or []
+                kept = {r["dream_id"] + ".jpg" for r in rows}
+                gone += ["%s/%s" % (who, f) for f in some if f not in kept and files[f] < old]
+        if gone:
+            self.sb.remove(gone, PHOTO_BUCKET)
+            log("removed %d photo(s) of places whose dream was deleted" % len(gone))
 
     def loop(self, once=False, poll=20):
         self.release_own_locks()

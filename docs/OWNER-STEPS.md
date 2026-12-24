@@ -363,3 +363,5 @@ Syria). Visitors there don't see the button; everything else works. Remember thi
     "Street View is on".
 55. **Claude runs the SQL file** `supabase/migrations/20261224130000_dream_spots.sql` from the Air (or you paste it into Supabase >
     SQL Editor > Run). Until then the button stays hidden.
+56. **Claude runs the SQL file** `supabase/migrations/20261224190000_place_photos.sql` the same way. Until then the site does not ask for a
+    photo of the place. `/setup` says "Photos of places are on" when it is done. Nothing for you to do.
