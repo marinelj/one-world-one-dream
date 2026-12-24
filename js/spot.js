@@ -75,15 +75,15 @@
           <p id="spotSay" role="status">Opening Google Maps…</p>
           <div class="row" id="spotStreet" hidden><button type="button" class="btn" id="spotHere">This is the place</button><button type="button" class="btn ghost" id="spotMapBack">Back to the map</button></div>
           <form id="spotWords" class="spot-words" hidden>
-            <label class="f" for="spotName" style="margin-top:0">What do you call this place? (optional)</label><input type="text" id="spotName" maxlength="80" placeholder="My grandmother's street" value="${esc(old.name)}">
-            <label class="f" for="spotLook">How did it look in your dream? (optional)</label><textarea id="spotLook" maxlength="240" rows="2" placeholder="The same street, but under water, and nobody there">${esc(old.look)}</textarea>
+            <label class="f" for="spotName" style="margin-top:0">What is this place, and in which city? (optional)</label><input type="text" id="spotName" maxlength="80" placeholder="The long stairs of Montmartre, Paris" value="${esc(old.name)}">
+            <label class="f" for="spotLook">What do you see there, and what was different in your dream? (optional)</label><textarea id="spotLook" maxlength="240" rows="3" placeholder="Steep stone stairs, old street lamps, tall houses with green shutters. In my dream all of it was under water.">${esc(old.look)}</textarea>
             <label class="row" style="gap:8px;margin:12px 0;font-size:14px;flex-wrap:nowrap"><input type="checkbox" id="spotShare"${old.shared ? ' checked' : ''}><span>When this dream is public, let everyone stand here too. Leave it off for a home.</span></label>
             <div class="row"><button class="btn">Keep this place</button><button type="button" class="btn ghost" id="spotTurn">Look around again</button></div>
           </form>
           <p class="meta" style="margin:8px 0 0">${TERMS}</p>
         </div>`);
       const $ = id => box.querySelector('#' + id), say = t => { $('spotSay').textContent = t; };
-      let result = null, pano = null, map = null;
+      let result = null, pano = null, map = null, told = false;
       box.addEventListener('close', () => { document.removeEventListener('spot-refused', onRefused); done(result); });
       const onRefused = () => say('Google Maps does not accept this site right now. Please try again later.');
       document.addEventListener('spot-refused', onRefused);
@@ -93,7 +93,7 @@
         $('spotStreet').hidden = name !== 'street';
         $('spotWords').hidden = name !== 'words';
         $('spotFind').hidden = name === 'words';
-        say(name === 'map' ? MAP : name === 'street' ? 'Walk with the arrows. Turn until you see it the way you dreamt it.' : 'Your film director gets these words, never the picture.');
+        say(name === 'map' ? MAP : name === 'street' ? 'Walk with the arrows. Turn until you see it the way you dreamt it.' : 'Your film is drawn from these words, because Google does not let us use its pictures. Write what makes you recognise this place.');
       }
       function stand(id, pov, zoom) {
         pano.setPano(id);
@@ -148,6 +148,7 @@
           e.preventDefault();
           const name = $('spotName').value.trim(), look = $('spotLook').value.trim(), bad = check ? check(name) || check(look) : '';
           if (bad) return say(bad);
+          if (!name && !look && !told) { told = true; $('spotLook').focus(); return say('Without a few words, a film can\'t show this place. Write what you see there, or press "Keep this place" again.'); }
           const pov = pano.getPov();
           result = { pano: pano.getPano(), heading: round(((pov.heading % 360) + 360) % 360) % 360, pitch: round(Math.max(-90, Math.min(90, pov.pitch))), fov: fovOf(pano.getZoom()), name, look, shared: $('spotShare').checked };
           box.close();

@@ -740,3 +740,20 @@ Vercel, GitHub.
      with a silent dream showed it.
 - **Proof:** `audit_viewer`, `leg_slips` in `pipeline.py`; `pops`, `backwards`, `viewer_score` in `filmcheck.py`; `class ViewerTest`; the tables in
   `docs/FILM-CRAFT.md`. **Not proven:** no paid film has been made with these rules yet.
+
+#### 2026-12-24: A place that nobody writes down can't be filmed
+- **What happened:** the place that a dreamer points to in Street View should
+  [be baked into](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#249-be-baked-into-) the film. The code already had a rule for it (9f), but the storyboard had no field
+  for the place. Everything [rested on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#161-rests-on-rests-on-the-assumption-that) the director repeating it in every picture, and no check looked for it. A place without any words never reached the film at all, and the website didn't say so.
+- **Lesson:**
+  1. **What every picture must show needs its own field.** The director now writes `real_place`: the name that an image model can draw, 4 to 6 marks
+     that people who know the place recognise it by, and the pictures that are set there. The code copies the marks into each of these
+     pictures and videos word for word, and a free check counts them.
+  2. **Ask for it only when it is needed.** The new text stands in the message and not in the system rules, so a film without a place is asked
+     exactly what it was before. A comparison of the old and the new code shows the same bytes.
+  3. **Say what a field is for.** "How did it look in your dream?" gave the film little to draw. The website now asks what you see there, and
+     says once that a place without words can't be shown.
+  4. **A map picture is not a reference picture.** Google's terms forbid making anything from Street View. Google's image search in the picture
+     model may not be stored either. What is left is the dreamer's own photo, or a photo with a free licence and its credit.
+- **Proof:** `audit_place`, `place_marks` in `pipeline.py` and their tests, step 8 of `web/tests/e2e-spot.cjs`. **Not proven yet:** how strongly the
+  place comes through with the real director, and that a real film is recognised by somebody who knows the place.

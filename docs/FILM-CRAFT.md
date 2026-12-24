@@ -95,6 +95,18 @@ says what to take from each of them, and to take nothing else (`still_guides` in
 The place comes first. Then the code picks the picture that shows most of what is still missing. A guide costs about
 0.012 CNY.
 
+## A real place: marks, not a name
+
+When the dreamer pointed out the real place of the dream (rule 9f), the storyboard gets one more field, `real_place`:
+
+- **name:** the place as an image model can draw it, with its city. A private name ("grandma's street") becomes the kind of place.
+- **marks:** 4 to 6 things that somebody who knows the place recognises it by, the strongest first: the slope, the houses, the shutters, the lamps.
+  What the dreamer writes comes first, and how it looked in the dream wins over how it really looks.
+- **stills:** the pictures that the dream sets there. A scene that happens somewhere else stays there.
+
+The marks go word for word into each of these pictures and into the videos between them (`place_marks`), and the picture check knows them. A free check
+(`audit_place`) counts them: 2 marks in a picture, 1 in a close one, and the strongest one in a wide picture. Google's Street View picture is never used.
+
 ## Five legs, one shot
 
 Until 24 December 2026 HappyWan got all 5 pictures at once and made one video of 20 seconds. That works when the views are near each other.

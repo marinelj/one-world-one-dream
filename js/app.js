@@ -149,7 +149,7 @@
         <div class="meta" style="margin-top:4px">Stand on the street where your dream happened. This opens Google Maps, so Google sees where you look.</div>`
       : `<div class="card"><div><b>${esc(spot.name) || 'The place in this dream'}</b></div>${spot.look ? `<div class="txt" style="margin:4px 0 0">${esc(spot.look)}</div>` : ''}
         <div class="row" style="margin-top:8px">${mapsKey ? go + 'view">Stand there</button>' : '<span class="meta">Street View is not available where you are.</span>'}${own ? (mapsKey ? go + 'pick">Change</button>' : '') + go + 'drop">Remove</button>' : ''}</div>
-        ${own ? `<div class="meta" style="margin-top:8px">${spot.shared ? 'Everyone can stand here while this dream is public. Your words about how it looked stay private.' : 'Only you can see this place.'}</div>` : ''}</div>`;
+        ${own ? `<div class="meta" style="margin-top:8px">${spot.shared ? 'Everyone can stand here while this dream is public. Your words about how it looked stay private.' : 'Only you can see this place.'}${spot.name || spot.look ? '' : ' A film of this dream can\'t show it yet: tap Change and write what you see there.'}</div>` : ''}</div>`;
     box.insertAdjacentHTML('beforeend', '<div class="err" role="alert"></div>');
     const save = async s => { try { await own.save(s); } catch (e) { box.querySelector('.err').textContent = (e && e.userMessage) || 'The place did not save. Please try again.'; } };
     const on = (what, fn) => { const b = box.querySelector(`[data-spot=${what}]`); if (b) b.onclick = fn; };

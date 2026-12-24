@@ -104,6 +104,8 @@ const FAKE_GOOGLE = `(() => {
   assert.match(await say(), /Turn until you see it/);
   await page.evaluate(() => fakeMap.sv.setPov({ heading: -90.04, pitch: 12.34 })); // the dreamer turns
   await page.click('#spotHere');
+  await page.click('#spotWords .btn');
+  assert.match(await say(), /Without a few words, a film can't show this place/); // told once; the second tap keeps it (step 8)
   await page.fill('#spotName', 'My *old* school');
   await page.fill('#spotLook', 'call me: 555 123 4567');
   await page.click('#spotWords .btn');
@@ -161,6 +163,18 @@ const FAKE_GOOGLE = `(() => {
   await page.click('#dSpot [data-spot=drop]');
   await page.waitForSelector('#dSpot:not(:has(.card)) [data-spot=pick]');
   assert.equal(await spotRow(id), null);
+
+  step('8 a place without words can be kept, and its card says what the film needs');
+  await page.click('#dSpot [data-spot=pick]');
+  await page.waitForFunction(() => /tap a blue line/.test(document.querySelector('#spotSay').textContent));
+  await page.evaluate(() => { fakeMap.zoom = 17; });
+  await page.click('#spotMap', { position: { x: 300, y: 200 } });
+  await page.click('#spotHere');
+  await page.click('#spotWords .btn');
+  assert.match(await say(), /Without a few words/);
+  await page.click('#spotWords .btn');
+  await page.waitForSelector('#dSpot .card');
+  assert.match(await text(page, '#dSpot'), /A film of this dream can't show it yet/);
 
   const uid = await page.evaluate(() => Store.state.uid);
   await browser.close();
