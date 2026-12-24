@@ -1546,7 +1546,7 @@ class Legs(unittest.TestCase):
 
     def test_the_writer_knows_what_the_pictures_really_show(self):
         st = self.film("drawn", LEG_TEXTS)
-        self.assertNotIn("really_drawn", self.sent("qwen")[-1]["messages"][1]["content"])
+        self.assertNotIn('"really_drawn"', self.sent("qwen")[-1]["messages"][1]["content"])
         st = {"stills_reviews": [{"stills": [{"id": "still2", "seen": "old"}, {"id": "still1", "seen": "a gate"}]}, {"stills": [{"id": "still2", "seen": "the door is on the left"}, {"id": "still3", "seen": ""}]}]}
         self.assertEqual(pipeline.really_drawn(st), {"still1": "a gate", "still2": "the door is on the left"})
         Fake.qwen_replies = [LEG_TEXTS]

@@ -275,7 +275,7 @@ def _measure(film, info, plan, out):
     # Cuts: the ones between clips are ours. Inside a clip, only a written cut may come, and it must come.
     cuts = jumps(frames)
     if plan.get("one_shot"):
-        dark = lambda t: any(empty[max(0, int(t * FPS) - 4):int(t * FPS) + 5])  # the dreamer's eyes close and open
+        dark = lambda t: any(empty[max(0, int(t * FPS) - 8):int(t * FPS) + 9])  # the dreamer's eyes close and open, or the view turns out of the dark
         found += [problem("jump", clip_at(times, t), t, "the film cuts, but it should be one unbroken shot", "clip") for t in cuts if not dark(t)]
         found += [problem("melt", clip_at(times, a), a, "one picture melts into another one, or somebody fades in like a ghost", "clip", b) for a, b in melts(frames)]
         return _with_sound(film, info, seconds, times, cuts, found)
