@@ -64,6 +64,41 @@ class Spot(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.ask(0, "curl error 28")
 
+class Photo(unittest.TestCase):
+    """The dreamer's own photo of the place: fetched for the drawing, and deleted when no dream has it any more."""
+    ROW = [{"user_id": "u-1", "photo": True}]
+
+    def fetch(self, *reply, there=True):
+        db = FakeDb(broken=reply)
+        db.download = lambda path, dest, bucket: db.asked.append((bucket, path, dest)) or there
+        return worker.Worker(db, "", 0, 0, "test").place_photo("d1", "/work/place-photo.jpg"), db.asked[1:]
+
+    def test_it_is_fetched_from_the_private_bucket(self):
+        self.assertEqual(self.fetch(200, self.ROW), ("/work/place-photo.jpg", [("place-photos", "u-1/d1.jpg", "/work/place-photo.jpg")]))
+
+    def test_no_photo_or_a_database_that_does_not_know_photos_is_no_problem(self):
+        for reply in ((200, []), (200, [{"user_id": "u-1", "photo": False}]), (404, {"code": "PGRST205"}), (400, {"code": "42703", "message": "column does not exist"})):
+            self.assertEqual(self.fetch(*reply), (None, []))
+
+    def test_a_photo_that_can_not_be_loaded_stops_the_film_before_money_is_spent(self):
+        with self.assertRaises(RuntimeError):
+            self.fetch(200, self.ROW, there=False)
+        with self.assertRaises(RuntimeError):
+            self.fetch(500, "down")
+
+    def test_photos_without_a_dream_are_removed_but_never_one_that_was_just_added(self):
+        now, before = worker.now_iso(), "2026-01-01T00:00:00.000Z"
+        files = {"": [{"name": "u-1", "id": None}], "u-1": [{"name": n, "id": "x", "updated_at": at} for n, at in (("kept.jpg", before), ("gone.jpg", before), ("new.jpg", now))]}
+        removed = []
+
+        class Db:
+            url = "http://test"
+            list_folders = staticmethod(lambda bucket, prefix="": files[prefix])
+            get = staticmethod(lambda table, query: [{"dream_id": "kept"}])
+            remove = staticmethod(lambda paths, bucket: removed.append((bucket, paths)))
+        worker.Worker(Db, "", 0, 0, "test").sweep_photos()
+        self.assertEqual(removed, [("place-photos", ["u-1/gone.jpg"])])
+
 
 if __name__ == "__main__":
     unittest.main()

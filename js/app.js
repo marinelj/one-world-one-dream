@@ -139,37 +139,43 @@
   // Always a button and never a small picture: Google does not allow Street View on one screen with another map.
   let mapsKey = null, compSpot = null; // mapsKey: null = not asked yet, '' = not offered here. compSpot: the place of the dream being written
   const spotsOn = () => onSite() && !!Store.streetViewKey;
-  /** Draws the place into `box`. own = { start, save(spot or null) } when it is yours to change. */
+  /** Draws the place into `box`. own = { start, save(spot or null), photo() } when it is yours to change. */
   function paintSpot(box, spot, own) {
     if (!box) return;
     if (mapsKey === null) { Store.streetViewKey().then(k => { mapsKey = k; if (box.isConnected) paintSpot(box, spot, own); }); return; }
-    if (!spot && (!own || !mapsKey)) { box.innerHTML = ''; return; }
+    const photos = !!own && Store.state.placePhotosReady;
+    if (!spot && !(own && mapsKey) && !photos) { box.innerHTML = ''; return; }
     const go = '<button type="button" class="btn ghost sm" data-spot="';
-    box.innerHTML = !spot ? `<label class="f">The exact place (optional)</label><div class="row">${go}pick">Point to it in Street View</button></div>
-        <div class="meta" style="margin-top:4px">Stand on the street where your dream happened. This opens Google Maps, so Google sees where you look.</div>`
+    box.innerHTML = !spot ? `<label class="f">The exact place (optional)</label><div class="row">${mapsKey ? go + 'pick">Point to it in Street View</button>' : ''}${photos ? go + 'words">Add your own photo of it</button>' : ''}</div>
+        <div class="meta" style="margin-top:4px">${mapsKey ? 'Stand on the street where your dream happened. This opens Google Maps, so Google sees where you look.' : 'A film of your dream can then happen in that very place.'}</div>`
       : `<div class="card"><div><b>${esc(spot.name) || 'The place in this dream'}</b></div>${spot.look ? `<div class="txt" style="margin:4px 0 0">${esc(spot.look)}</div>` : ''}
-        <div class="row" style="margin-top:8px">${mapsKey ? go + 'view">Stand there</button>' : '<span class="meta">Street View is not available where you are.</span>'}${own ? (mapsKey ? go + 'pick">Change</button>' : '') + go + 'drop">Remove</button>' : ''}</div>
-        ${own ? `<div class="meta" style="margin-top:8px">${spot.shared ? 'Everyone can stand here while this dream is public. Your words about how it looked stay private.' : 'Only you can see this place.'}</div>` : ''}</div>`;
+        ${own && spot.photo ? '<img class="spotShot" alt="Your photo of the place" hidden style="display:block;max-width:100%;max-height:180px;border-radius:6px;margin-top:8px">' : ''}
+        <div class="row" style="margin-top:8px">${!spot.pano ? '' : mapsKey ? go + 'view">Stand there</button>' : '<span class="meta">Street View is not available where you are.</span>'}${own ? (mapsKey ? go + 'pick">' + (spot.pano ? 'Change' : 'Point to it in Street View') + '</button>' : '') + (photos && !(mapsKey && spot.pano) ? go + 'words">Change</button>' : '') + go + 'drop">Remove</button>' : ''}</div>
+        ${own ? `<div class="meta" style="margin-top:8px">${spot.shared ? 'Everyone can stand here while this dream is public. Your words about how it looked' + (spot.photo ? ' and your photo' : '') + ' stay private.' : 'Only you can see this place.'}${spot.name || spot.look || spot.photo ? '' : ' A film of this dream can\'t show it yet: tap Change and write what you see there.'}</div>` : ''}</div>`;
     box.insertAdjacentHTML('beforeend', '<div class="err" role="alert"></div>');
     const save = async s => { try { await own.save(s); } catch (e) { box.querySelector('.err').textContent = (e && e.userMessage) || 'The place did not save. Please try again.'; } };
     const on = (what, fn) => { const b = box.querySelector(`[data-spot=${what}]`); if (b) b.onclick = fn; };
     const lang = readLang === 'orig' ? 'en' : readLang;
     on('view', () => Spot.view({ key: mapsKey, lang, spot }));
     on('drop', () => save(null));
-    on('pick', async () => {
+    const shot = own && spot && spot.photo ? own.photo() : Promise.resolve(''), img = box.querySelector('.spotShot');
+    if (img) shot.then(url => { if (url) { img.src = url; img.hidden = false; } });
+    const pick = noMap => async () => {
       if (!acct()) return login();
-      const s = await Spot.pick({ key: mapsKey, lang, start: own.start(), spot, check });
+      const s = await Spot.pick({ key: mapsKey, lang, start: own.start(), spot, check, photo: photos && shot, noMap });
       if (s) save(s);
-    });
+    };
+    on('pick', pick(false));
+    on('words', pick(true));
   }
   function paintCompSpot() {
     if (!spotsOn() || !$('#v-share').classList.contains('on') || (acct() && !S.spots)) return;
-    paintSpot($('#cSpot'), compSpot, { start: () => CITIES[+$('#cCity').value], save: async s => { compSpot = s; paintCompSpot(); } });
+    paintSpot($('#cSpot'), compSpot, { start: () => CITIES[+$('#cCity').value], save: async s => { compSpot = s; paintCompSpot(); }, photo: async () => URL.createObjectURL(compSpot.photo) });
   }
   function paintDreamSpot(d) {
     if (!spotsOn()) return;
     const box = $('#dSpot');
-    if (mine(d)) { if (S.spots) paintSpot(box, S.spots[d.id], { start: () => d, save: s => Store.saveSpot(d.id, s) }); }
+    if (mine(d)) { if (S.spots) paintSpot(box, S.spots[d.id], { start: () => d, save: s => Store.saveSpot(d.id, s), photo: () => Store.spotPhoto(d.id) }); }
     else if (!d.mock) Store.sharedSpot(d.id).then(s => { if (s && box.isConnected) paintSpot(box, s, null); }).catch(() => {});
   }
 

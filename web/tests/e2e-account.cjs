@@ -36,6 +36,7 @@ const gone = async id => Boolean((await admin.auth.admin.getUserById(id)).error)
   const film = must(await admin.from('dream_films').insert({ dream_id: me.dream, user_id: me.id, status: 'done' }).select('id').single()).id;
   for (const f of ['film.mp4', 'poster.jpg', 'still1.jpg', 'still5.jpg'])
     must(await admin.storage.from('films').upload(`${film}/${f}`, Buffer.from('x'), { contentType: f.endsWith('mp4') ? 'video/mp4' : 'image/jpeg' }));
+  for (const u of [me, other]) must(await admin.storage.from('place-photos').upload(`${u.id}/${u.dream}.jpg`, Buffer.from('x'), { contentType: 'image/jpeg' }));
   await admin.from('film_settings').update({ films_open: false }).eq('id', true);
 
   const browser = await chromium.launch();
@@ -105,6 +106,9 @@ const gone = async id => Boolean((await admin.auth.admin.getUserById(id)).error)
   for (const [table, col] of [['profiles', 'id'], ['dreams', 'user_id'], ['dream_films', 'user_id'], ['comments', 'user_id'], ['orders', 'user_id'], ['credit_ledger', 'user_id']])
     assert.deepEqual(must(await admin.from(table).select('*').eq(col, me.id)), [], table);
   assert.deepEqual(must(await admin.storage.from('films').list(film)), []);
+  assert.deepEqual(must(await admin.storage.from('place-photos').list(me.id)), []);
+  assert.equal(must(await admin.storage.from('place-photos').list(other.id)).length, 1);
+  await admin.storage.from('place-photos').remove([`${other.id}/${other.dream}.jpg`]);
   assert.equal(must(await admin.from('dreams').select('id').eq('id', other.dream)).length, 1, 'other people keep their dreams');
 
   step('6 signed out, and the draft kept in this browser is gone');

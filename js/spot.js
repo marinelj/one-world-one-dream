@@ -7,6 +7,9 @@
 // * Only the panorama id may be kept. No picture, no address, no coordinates leave this file.
 // * No AI may learn from the pictures and nothing may be made from them. The film director gets the dreamer's words.
 //
+// The film can also use a photo that the dreamer took. It is made small in this browser, which also takes out what a phone
+// hides in a photo, such as where it was taken (`small`). Then it goes to a private place (Store.saveSpot).
+//
 // Money: one map load for each time somebody picks (10,000 a month are free). Street View inside Google's own map
 // (map.getStreetView()) and looking at a saved place (Maps Embed API) are free. `new StreetViewPanorama()` is not.
 (function () {
@@ -21,11 +24,18 @@
 @media(max-width:760px){.spot-x{order:0}}
 .spot-view{position:relative;background:#DDE3DC}
 .spot-view>div,.spot-view>iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.spot-bar{padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(138,90,59,.45);max-height:52dvh;overflow-y:auto}
+.spot-bar{padding:0 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(138,90,59,.45);max-height:52dvh;overflow-y:auto}
 .spot-bar p{margin:0 0 8px;font-size:14px}
 .spot-bar .meta a{color:var(--teal)}
 .spot-words{max-width:640px}
 .spot-words textarea{min-height:62px}
+.spot label.spot-tick{gap:8px;margin:12px 0;font-size:14px;flex-wrap:nowrap;align-items:flex-start}
+.spot-bar #spotSay{position:sticky;top:0;z-index:1;margin:0;padding:10px 0 8px;background:var(--paper)}
+.spot-tick input{flex:none;margin-top:3px}
+.spot-shot{display:block;max-width:100%;max-height:150px;border-radius:6px;margin:0 0 8px}
+.spot.nomap{overflow-y:auto}
+.spot.nomap[open]{grid-template-rows:auto auto;align-content:start}
+.spot.nomap .spot-bar{max-height:none;overflow:visible;border-top:0}
 .spot [hidden]{display:none}`;
 
   function open(html) {
@@ -61,29 +71,47 @@
   const fovOf = zoom => round(Math.min(100, Math.max(10, 180 / 2 ** (zoom || 0))));
   const zoomOf = fov => Math.log2(180 / fov);
 
-  /** Lets the dreamer choose a place. Resolves with { pano, heading, pitch, fov, name, look, shared }, or null when they
-   *  close the window. start: { lat, lon } where the map opens. spot: the place chosen before, to change it.
-   *  check(text): a message when the words can't be used. */
-  function pick({ key, lang, start, spot, check }) {
+  /** The photo as a JPEG of at most 1280 pixels, drawn again, so nothing that was hidden in the file comes along. */
+  async function small(file) {
+    const img = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    if (Math.min(img.width, img.height) < 300) throw new Error('small');
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) }), g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('jpeg')), 'image/jpeg', .85));
+  }
+
+  /** Lets the dreamer choose a place. Resolves with { pano, heading, pitch, fov, name, look, shared, photo }, or null when
+   *  they close the window. start: { lat, lon } where the map opens. spot: the place chosen before, to change it.
+   *  check(text): a message when the words can't be used. photo: false = the site can't keep photos, else a promise of the
+   *  address of the photo chosen before, or ''. noMap: only the words and the photo, without Google. */
+  function pick({ key, lang, start, spot, check, photo = false, noMap = false }) {
     return new Promise(done => {
       const old = spot || {};
       const box = open(`<div class="spot-top"><h2 id="spotT" tabindex="-1" autofocus>Where did it happen?</h2>
           <form id="spotFind"><input type="search" id="spotQ" aria-label="Find a place on the map" placeholder="A street, a school, a city…" autocomplete="off"><button class="btn sm">Find</button></form>
           <button type="button" class="spot-x" aria-label="Close">×</button></div>
-        <div class="spot-view"><div id="spotMap"></div></div>
+        ${noMap ? '' : '<div class="spot-view"><div id="spotMap"></div></div>'}
         <div class="spot-bar">
-          <p id="spotSay" role="status">Opening Google Maps…</p>
+          <p id="spotSay" role="status">${noMap ? '' : 'Opening Google Maps…'}</p>
           <div class="row" id="spotStreet" hidden><button type="button" class="btn" id="spotHere">This is the place</button><button type="button" class="btn ghost" id="spotMapBack">Back to the map</button></div>
           <form id="spotWords" class="spot-words" hidden>
-            <label class="f" for="spotName" style="margin-top:0">What do you call this place? (optional)</label><input type="text" id="spotName" maxlength="80" placeholder="My grandmother's street" value="${esc(old.name)}">
-            <label class="f" for="spotLook">How did it look in your dream? (optional)</label><textarea id="spotLook" maxlength="240" rows="2" placeholder="The same street, but under water, and nobody there">${esc(old.look)}</textarea>
-            <label class="row" style="gap:8px;margin:12px 0;font-size:14px;flex-wrap:nowrap"><input type="checkbox" id="spotShare"${old.shared ? ' checked' : ''}><span>When this dream is public, let everyone stand here too. Leave it off for a home.</span></label>
-            <div class="row"><button class="btn">Keep this place</button><button type="button" class="btn ghost" id="spotTurn">Look around again</button></div>
+            <label class="f" for="spotName" style="margin-top:0">What is this place, and in which city? (optional)</label><input type="text" id="spotName" maxlength="80" placeholder="The long stairs of Montmartre, Paris" value="${esc(old.name)}">
+            <label class="f" for="spotLook">What do you see there, and what was different in your dream? (optional)</label><textarea id="spotLook" maxlength="240" rows="3" placeholder="Steep stone stairs, old street lamps, tall houses with green shutters. In my dream all of it was under water.">${esc(old.look)}</textarea>
+            ${photo ? `<label class="f" for="spotFile">Your own photo of this place (optional)</label>
+            <input type="file" id="spotFile" accept="image/jpeg,image/png,image/webp" hidden><img id="spotShot" class="spot-shot" alt="Your photo of the place" hidden>
+            <div class="row"><button type="button" class="btn ghost sm" id="spotAdd">Choose a photo</button><button type="button" class="btn ghost sm" id="spotNoShot" hidden>Remove the photo</button></div>
+            <p class="meta" style="margin:6px 0 0">Your film is drawn after it. Only you can see it, we take out where it was taken, and it is deleted with the dream. No pictures from a map or a website, please.</p>
+            <label class="row spot-tick" id="spotOkRow" hidden><input type="checkbox" id="spotOk"><span>I took this photo, and nobody can be recognised in it. When I ask for a film, it may go to Google (Gemini), which draws the pictures.</span></label>` : ''}
+            <label class="row spot-tick"${noMap ? ' hidden' : ''}><input type="checkbox" id="spotShare"${old.shared ? ' checked' : ''}><span>When this dream is public, let everyone stand here too. Leave it off for a home.</span></label>
+            <div class="row"${noMap ? ' style="margin-top:12px"' : ''}><button class="btn">Keep this place</button><button type="button" class="btn ghost" id="spotTurn"${noMap ? ' hidden' : ''}>Look around again</button></div>
           </form>
-          <p class="meta" style="margin:8px 0 0">${TERMS}</p>
+          ${noMap ? '' : `<p class="meta" style="margin:8px 0 0">${TERMS}</p>`}
         </div>`);
+      if (noMap) box.classList.add('nomap');
       const $ = id => box.querySelector('#' + id), say = t => { $('spotSay').textContent = t; };
-      let result = null, pano = null, map = null;
+      let result = null, pano = null, map = null, told = false, shot = old.photo || false; // shot: true = the saved photo, a Blob = a new one
       box.addEventListener('close', () => { document.removeEventListener('spot-refused', onRefused); done(result); });
       const onRefused = () => say('Google Maps does not accept this site right now. Please try again later.');
       document.addEventListener('spot-refused', onRefused);
@@ -93,7 +121,45 @@
         $('spotStreet').hidden = name !== 'street';
         $('spotWords').hidden = name !== 'words';
         $('spotFind').hidden = name === 'words';
-        say(name === 'map' ? MAP : name === 'street' ? 'Walk with the arrows. Turn until you see it the way you dreamt it.' : 'Your film director gets these words, never the picture.');
+        say(name === 'map' ? MAP : name === 'street' ? 'Walk with the arrows. Turn until you see it the way you dreamt it.' : 'Your film is drawn from these words' + (photo ? ' and your photo' : '') + (noMap ? '' : ', because Google does not let us use its pictures') + '. Write what makes you recognise this place.');
+      }
+      function paintShot(url) {
+        $('spotShot').hidden = !url;
+        if (url) $('spotShot').src = url;
+        $('spotNoShot').hidden = !shot;
+        $('spotAdd').textContent = shot ? 'Choose another photo' : 'Choose a photo';
+        $('spotOkRow').hidden = !(shot instanceof Blob);
+        $('spotOk').checked = false;
+      }
+      if (photo) {
+        paintShot('');
+        if (shot) photo.then(url => { if (shot === old.photo) { paintShot(url); $('spotOk').checked = shot instanceof Blob; } });
+        $('spotAdd').onclick = () => $('spotFile').click();
+        $('spotNoShot').onclick = () => { shot = false; paintShot(''); $('spotAdd').focus(); };
+        $('spotFile').onchange = async e => {
+          const file = e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            shot = await small(file);
+            paintShot(URL.createObjectURL(shot));
+            say('Please read and tick the line under your photo.');
+          } catch (x) { say(x.message === 'small' ? 'This photo is too small. Please choose a bigger one.' : 'This photo can\'t be opened. Please choose a JPEG or PNG picture.'); }
+        };
+      }
+      const keep = where => {
+        const name = $('spotName').value.trim(), look = $('spotLook').value.trim(), bad = check ? check(name) || check(look) : '';
+        if (bad) return say(bad);
+        if (shot instanceof Blob && !$('spotOk').checked) { $('spotOk').focus(); return say('Please tick the line under your photo, or remove the photo.'); }
+        if (noMap && !old.pano && !shot) { $('spotAdd').focus(); return say('Without Street View this place needs your photo.'); }
+        if (!name && !look && !shot && !told) { told = true; $('spotLook').focus(); return say('Without a few words' + (photo ? ' or a photo' : '') + ', a film can\'t show this place. Write what you see there, or press "Keep this place" again.'); }
+        result = { ...where(), name, look, shared: $('spotShare').checked, photo: shot };
+        box.close();
+      };
+      if (noMap) {
+        step('words');
+        $('spotWords').onsubmit = e => { e.preventDefault(); keep(() => ({ pano: old.pano || null, heading: old.heading || 0, pitch: old.pitch || 0, fov: old.fov || 90 })); };
+        return;
       }
       function stand(id, pov, zoom) {
         pano.setPano(id);
@@ -146,11 +212,8 @@
         $('spotTurn').onclick = () => step('street');
         $('spotWords').onsubmit = e => {
           e.preventDefault();
-          const name = $('spotName').value.trim(), look = $('spotLook').value.trim(), bad = check ? check(name) || check(look) : '';
-          if (bad) return say(bad);
           const pov = pano.getPov();
-          result = { pano: pano.getPano(), heading: round(((pov.heading % 360) + 360) % 360) % 360, pitch: round(Math.max(-90, Math.min(90, pov.pitch))), fov: fovOf(pano.getZoom()), name, look, shared: $('spotShare').checked };
-          box.close();
+          keep(() => ({ pano: pano.getPano(), heading: round(((pov.heading % 360) + 360) % 360) % 360, pitch: round(Math.max(-90, Math.min(90, pov.pitch))), fov: fovOf(pano.getZoom()) }));
         };
         if (refused) onRefused();
       }).catch(e => { console.warn('OneDream: Google Maps did not open', e); say('Google Maps can\'t be reached from here. You can add the place later, on your dream\'s own page.'); });
@@ -163,7 +226,7 @@
     const q = new URLSearchParams({ key, pano: spot.pano, heading: spot.heading, pitch: spot.pitch, fov: spot.fov, language: lang });
     open(`<div class="spot-top"><h2 id="spotT">${esc(spot.name) || 'The place in this dream'}</h2><button type="button" class="spot-x" aria-label="Close">×</button></div>
       <div class="spot-view"><iframe title="Google Street View" src="https://www.google.com/maps/embed/v1/streetview?${esc(q)}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen"></iframe></div>
-      <div class="spot-bar"><p class="meta" style="margin:0">Drag to look around, tap the arrows to walk. ${TERMS}</p></div>`);
+      <div class="spot-bar"><p class="meta" style="margin:10px 0 0">Drag to look around, tap the arrows to walk. ${TERMS}</p></div>`);
   }
 
   window.Spot = { pick, view };

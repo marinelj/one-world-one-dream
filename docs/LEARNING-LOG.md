@@ -740,3 +740,36 @@ Vercel, GitHub.
      with a silent dream showed it.
 - **Proof:** `audit_viewer`, `leg_slips` in `pipeline.py`; `pops`, `backwards`, `viewer_score` in `filmcheck.py`; `class ViewerTest`; the tables in
   `docs/FILM-CRAFT.md`. **Not proven:** no paid film has been made with these rules yet.
+
+#### 2026-12-24: A place that nobody writes down can't be filmed
+- **What happened:** the place that a dreamer points to in Street View should
+  [be baked into](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#249-be-baked-into-) the film. The code already had a rule for it (9f), but the storyboard had no field
+  for the place. Everything [rested on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#161-rests-on-rests-on-the-assumption-that) the director repeating it in every picture, and no check looked for it. A place without any words never reached the film at all, and the website didn't say so.
+- **Lesson:**
+  1. **What every picture must show needs its own field.** The director now writes `real_place`: the name that an image model can draw, 4 to 6 marks
+     that people who know the place recognise it by, and the pictures that are set there. The code copies the marks into each of these
+     pictures and videos word for word, and a free check counts them.
+  2. **Ask for it only when it is needed.** The new text stands in the message and not in the system rules, so a film without a place is asked
+     exactly what it was before. A comparison of the old and the new code shows the same bytes.
+  3. **Say what a field is for.** "How did it look in your dream?" gave the film little to draw. The website now asks what you see there, and
+     says once that a place without words can't be shown.
+  4. **A map picture is not a reference picture.** Google's terms forbid making anything from Street View. Google's image search in the picture
+     model may not be stored either. What is left is the dreamer's own photo, or a photo with a free licence and its credit.
+- **Proof:** `audit_place`, `place_marks` in `pipeline.py` and their tests, step 8 of `web/tests/e2e-spot.cjs`. **Not proven yet:** how strongly the
+  place comes through with the real director, and that a real film is recognised by somebody who knows the place.
+
+#### 2026-12-24: A private photo needs a plan for its end before it gets a button
+- **What happened:** dreamers can now add their own photo of the place, and the film is drawn after it. Drawing with it was the small part. Most of the
+  work was where the photo lives and how it disappears.
+- **Lesson:**
+  1. **A database can't delete a file.** "On delete cascade" removes the row and leaves the photo in the storage. So the website deletes the photo
+     first and the dream second, deleting an account deletes its folder, and the film computer
+     [actively hunts for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#2106-actively-hunt-for) photos without a dream once an hour.
+  2. **Drawing a photo again in the browser cleans it.** A phone hides the place and the time in the file. A canvas keeps only the picture, so
+     they never leave the dreamer's device. The test puts a hidden position into a photo and looks for it in the storage.
+  3. **Look at the photo before the story is written.** If only the image model gets it, the storyboard describes another street and the two fight.
+  4. **The best places are not on the map.** A kitchen has no Street View. So a photo is enough, and people in countries without Google's maps
+     can point out a place too.
+  5. **A new column must not switch off an old feature.** The site asks for the photo column, and when the SQL has not run yet, it asks again without it.
+- **Proof:** `supabase/migrations/20261224190000_place_photos.sql`, `photo_marks` and `still_guides` in `pipeline.py`, `sweep_photos` in `worker.py`,
+  `web/tests/spots.test.mjs`, steps 2b, 9 and 10 of `web/tests/e2e-spot.cjs`. **Not proven yet:** a real picture drawn after a real photo.

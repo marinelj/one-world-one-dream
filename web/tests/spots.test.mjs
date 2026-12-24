@@ -1,4 +1,5 @@
-// The exact places of dreams (supabase/migrations/20261224130000_dream_spots.sql), against a local Supabase only.
+// The exact places of dreams and their photos (supabase/migrations/20261224130000_dream_spots.sql and
+// 20261224190000_place_photos.sql), against a local Supabase only.
 //
 //   bash tests/local-supabase/start.sh && set -a && source /tmp/onedream-local.env && set +a && npm run test:db
 import { test, before, after } from 'node:test';
@@ -70,6 +71,49 @@ test('others stand there only when the dream is public and the dreamer shares th
 test('only real panorama ids, angles and short words are kept', async () => {
   for (const bad of [{ pano: 'x" onload="alert(1)' }, { pano: 'short' }, { heading: 360 }, { pitch: 91 }, { fov: 5 }, { name: 'n'.repeat(81) }, { look: 'l'.repeat(241) }])
     assert.equal((await keep(a, a.dream, { ...SPOT, ...bad })).error?.code, '23514', JSON.stringify(bad));
+});
+
+const JPEG = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+const photos = who => who.storage.from('place-photos');
+const put = (who, path, file = JPEG, opts = {}) => photos(who).upload(path, file, { contentType: 'image/jpeg', upsert: true, ...opts });
+const stored = async u => ((await admin.storage.from('place-photos').list(u.id)).data || []).map(f => f.name);
+
+test('a dreamer adds, opens, changes and removes a photo of the place, and nobody else can', async () => {
+  const path = `${a.id}/${a.dream}.jpg`;
+  assert.equal((await put(a.client, path)).error, null);
+  assert.equal((await put(a.client, path)).error, null, 'another photo takes its place');
+  assert.deepEqual(await stored(a), [a.dream + '.jpg']);
+  assert.equal((await photos(a.client).download(path)).data.size, 4);
+  await a.client.from('dreams').update({ is_public: true }).eq('id', a.dream);
+  await a.client.from('dream_spots').update({ shared: true, photo: true }).eq('dream_id', a.dream);
+  assert.equal(Object.hasOwn(await shared(anon, a.dream), 'photo'), false);
+  for (const who of [b.client, anon]) {
+    assert.ok((await photos(who).download(path)).error, 'also when the dream is public and the place is shared');
+    assert.ok((await photos(who).createSignedUrl(path, 60)).error);
+    assert.ok((await put(who, path)).error);
+    await photos(who).remove([path]);
+  }
+  assert.equal((await fetch(`${URL_}/storage/v1/object/public/place-photos/${path}`)).ok, false);
+  assert.deepEqual(await stored(a), [a.dream + '.jpg']);
+  assert.equal((await photos(a.client).remove([path])).error, null);
+  assert.deepEqual(await stored(a), []);
+});
+
+test('one small JPEG for each of your own dreams, and nothing else', async () => {
+  for (const path of [`${a.id}/${b.dream}.jpg`, `${b.id}/${b.dream}.jpg`, `${a.id}/more/${a.dream}.jpg`, `${a.id}/${a.dream}.png`, `${a.id}/x.jpg`, `${a.dream}.jpg`])
+    assert.ok((await put(a.client, path)).error, path);
+  const path = `${a.id}/${a.dream}.jpg`;
+  assert.ok((await put(a.client, path, new Blob(['<svg/>'], { type: 'image/svg+xml' }), { contentType: 'image/svg+xml' })).error);
+  assert.ok((await put(a.client, path, new Blob([new Uint8Array(2097153)], { type: 'image/jpeg' }))).error, 'more than 2 MB');
+  assert.deepEqual(await stored(a), []);
+});
+
+test('a place with a photo needs no Street View, and is not shared', async () => {
+  const kitchen = { pano: null, name: 'The kitchen', look: '', shared: true };
+  assert.equal((await keep(b, b.dream, { ...kitchen, photo: false })).error?.code, '23514', 'neither');
+  assert.equal((await keep(b, b.dream, { ...kitchen, photo: true })).error, null);
+  await b.client.from('dreams').update({ is_public: true }).eq('id', b.dream);
+  assert.equal(await shared(anon, b.dream), null);
 });
 
 test('the place goes with the dream', async () => {

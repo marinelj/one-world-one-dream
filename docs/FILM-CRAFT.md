@@ -91,9 +91,26 @@ says what to take from each of them, and to take nothing else (`still_guides` in
 | Things | A person, house or object from `fixed` was already drawn | Only the named ones, drawn from the new side and distance |
 | Flow | The clip before runs straight into this picture | Style, light and film grain |
 | First draft | The picture check found one wrong thing | Everything, except the wrong thing |
+| Real place | The dreamer added their own photo of the place, and the picture is set there | What the place is made of. Never the view, the light, the weather, or people. It comes on top of the two others |
 
 The place comes first. Then the code picks the picture that shows most of what is still missing. A guide costs about
 0.012 CNY.
+
+## A real place: marks, not a name
+
+When the dreamer pointed out the real place of the dream (rule 9f), the storyboard gets one more field, `real_place`:
+
+- **name:** the place as an image model can draw it, with its city. A private name ("grandma's street") becomes the kind of place.
+- **marks:** 4 to 6 things that somebody who knows the place recognises it by, the strongest first: the slope, the houses, the shutters, the lamps.
+  What the dreamer writes comes first, and how it looked in the dream wins over how it really looks.
+- **stills:** the pictures that the dream sets there. A scene that happens somewhere else stays there.
+
+The marks go word for word into each of these pictures and into the videos between them (`place_marks`), and the picture check knows them. A free check
+(`audit_place`) counts them: 2 marks in a picture, 1 in a close one, and the strongest one in a wide picture. Google's Street View picture is never used.
+
+**The dreamer's own photo** is better than any words. Gemini first says what it shows (`photo_marks`, about 0.01 CNY), so the director writes the marks
+from it and the storyboard fits it. Then the photo itself goes along with every picture that is set there, about 0.012 CNY each, and with the picture
+check. A photo that shows no place, or a screenshot of a map, is not used. The film computer deletes its copy after each step.
 
 ## Five legs, one shot
 

@@ -94,6 +94,7 @@ _options = None
 MAX_ANSWERS, MAX_ANSWER_CHARS, MAX_QUESTION_CHARS = 3, 240, 200  # the same limits as save_film_answers in the database
 MAX_BRIEF_CHARS = 1200                                           # and as save_film_question
 MAX_SPOT_CHARS = {"name": 80, "look": 240}                       # and as the table dream_spots
+PHOTO = "place-photo"                                            # the dreamer's own photo of the place, stills/place-photo.jpg (rule 9f)
 ASKED_IDS = ("askone", "asktwo", "askthree")  # the questions the director asked itself on the website (web/lib/director-questions.ts)
 ASKED_USE = "You asked this because the film needs it: the still where it belongs must look, and its clip must sound, like this answer."
 
@@ -185,6 +186,30 @@ def clean_spot(spot):
     spot = spot if isinstance(spot, dict) else {}
     out = {k: " ".join(plain_text(spot.get(k)).split())[:n].strip() for k, n in MAX_SPOT_CHARS.items()}
     return out if any(out.values()) else None
+
+
+PHOTO_ASK = """[PLACE_PHOTO] A dreamer took this photo of the place where a dream happened. A film of the dream will be set there. Say what somebody who knows the place recognises it by, so that an artist can draw it again from another side.
+- "marks": 4 to 6 things, the most telling first, each in 6-18 plain English words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at the far end. Indoors: the shape of the room, walls, floor, windows, big furniture. Only what lasts: no people, no animals, no cars, no weather, no light, nothing that is written. Never guess the name of the place, the city or an address.
+- "usable": "no" when it shows no place at all, or when it is a screenshot of a map, of Google Street View or of a website. Otherwise "yes".
+Reply with one JSON object only, "why" in at most 12 words: {"marks":["",""],"usable":"yes|no","why":""}"""
+
+
+def photo_marks(photo, ledger, log=print):
+    """What the dreamer's own photo shows of the place, in words for the director (about 0.01 CNY). None: the photo can't be used."""
+    import filmcheck
+    asker = filmcheck.Asker(ledger, "photo of the place", log)
+    got = asker.ask(PHOTO_ASK, [("The photo:", photo)], most=1500)
+    if asker.cny:
+        ledger.add("photo of the place", asker.cny, asker.used)
+    if got is None and asker.refused:  # Google is not there, or no budget: better no film yet than one without the photo
+        raise PipelineError("the photo of the place could not be looked at: %s" % asker.refused)
+    got = got or {"why": "no answer about it"}
+    marks = [" ".join(x.split()).rstrip(".") for x in got.get("marks") or [] if isinstance(x, str) and x.strip()][:6] if isinstance(got.get("marks"), list) else []
+    if got.get("usable") == "no" or not marks:
+        log("photo of the place: not used (%s)" % str(got.get("why") or "it shows no place")[:100])
+        return None
+    log("photo of the place: %d things to recognise it by" % len(marks))
+    return marks
 
 
 def felt_for(plan, still_id):
@@ -451,6 +476,9 @@ def parse_storyboard(text, base=None):
             fits = lambda old: next((x for x in new if same(_place_key(x.get("words")), _place_key(old["words"]))), None)
             merged[k] = [dict(old, **(fits(old) or {})) for old in base[k]] + [x for x in new if not any(fits(old) is x for old in base[k])]
             continue
+        if k == "real_place" and isinstance(v, dict):
+            merged[k] = dict(base.get(k) or {}, **{a: b for a, b in v.items() if b})
+            continue
         if k not in ("stills", "clips"):
             if v not in (None, "", [], {}):
                 merged[k] = v
@@ -637,6 +665,9 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
     strongest = d.get("strongest") if isinstance(d.get("strongest"), dict) else {}
     strongest = {k: text(strongest.get(k)) for k in ("words", "still", "seen")}
     strongest["still"] = strongest["still"] if strongest["still"] in ids else after
+    real = d.get("real_place") if isinstance(d.get("real_place"), dict) else {}
+    real = {"name": text(real.get("name")), "marks": [text(x).rstrip(".") for x in real.get("marks") or [] if text(x)][:6] if isinstance(real.get("marks"), list) else [],
+            "stills": [x for x in ids if x in [text(y) for y in real.get("stills") or []]] if isinstance(real.get("stills"), list) else []}
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"
     return dict(dict({"one_shot": True, "story": text(d.get("story"))}, **({"legs": True} if LEGS else {})) if ONE_SHOT else {}, **{
         "title": str(d.get("title") or "Untitled dream").strip(),
@@ -656,7 +687,7 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
         "stills": out_stills,
         "clips": out_clips,
         "seconds": seconds,
-    })
+    }, **({"real_place": real} if real["marks"] else {}))
 
 
 _DOING = re.compile(r"^(?:(?:all|both|always|their|his|her|arms?|hands?|heads?|faces?|legs?|eyes?|mouths?|bodies|body)\s+)*"
@@ -677,6 +708,12 @@ def fixed_lines(plan, still):
     """The fixed list (rule F5) for the people and things in one picture, word for word the same every time."""
     shows = still.get("shows") or []
     return ["- %s: %s" % (f["name"], f["look"]) for f in plan.get("fixed") or [] if f["name"] in shows]
+
+
+def place_marks(plan, *still_ids):
+    """What makes the real place of this film recognisable (rule 9f), when one of these stills is set there."""
+    real = plan.get("real_place") or {}
+    return ["- " + x for x in real.get("marks") or []] if set(still_ids) & set(real.get("stills") or []) else []
 
 
 def clip_header(plan, c=None):
@@ -784,10 +821,11 @@ STORYBOARD_STANDARDS = (
     "S7_PLACE_AND_LIGHT: every still names its place and its own light, a place that comes back is drawn from its earlier picture, and the light is not the same in every still.",
     "S8_FILM_CRAFT: one turning point with a 'before' and an 'after' still, every still has its own job, the film uses at least two shot sizes, and the clip of the 'after' is the longest.",
     "S9_THE_DREAMERS_ANSWERS: every answer the dreamer gave has a still, a feeling and its cause in 'felt'.",
+    "S11_THE_REAL_PLACE: when the dreamer pointed out a real place, 4 to 6 marks of it are named and seen in every still that is set there, and its private name stays out of what others read.",
 )
 
 # A film that only breaks these after the last round is still made: it is less good, but it is not wrong.
-CRAFT_STANDARDS = ("S7", "S8", "S9", "S10")  # S4 is not here: a scene without a way to the next one is what makes a film a slide show
+CRAFT_STANDARDS = ("S7", "S8", "S9", "S10", "S11")  # S4 is not here: a scene without a way to the next one is what makes a film a slide show
 
 _STOPWORDS = {
     "with", "from", "into", "onto", "over", "under", "near", "next", "side", "half", "part", "some", "many",
@@ -940,11 +978,41 @@ def audit_viewer(plan, dream, told=""):
     return out
 
 
+def shows_mark(prompt, mark):
+    """True when a still prompt describes this mark of the real place: two of its telling words, or two in five of a long one."""
+    words = {w[:5] for w in re.findall(r"[^\W\d_]{4,}", mark.lower()) if w not in _STOPWORDS}
+    said = {w[:5] for w in re.findall(r"[^\W\d_]{4,}", prompt.lower())}
+    return bool(words) and len(words & said) >= min(len(words), max(2, -(-2 * len(words) // 5)))
+
+
+def audit_place(plan, dream, spot):
+    """Is the place that the dreamer pointed out really in the storyboard (rule 9f), and does its private name stay out of what others see?"""
+    real, stills = plan.get("real_place") or {}, plan.get("stills") or []
+    marks, there = real.get("marks") or [], [s for s in stills if s["id"] in (real.get("stills") or [])]
+    if len(marks) < 4:
+        return ["S11: 'real_place' has %d marks; the dreamer pointed out a real place, so write 4 to 6 things that it is recognised by, and the stills that are set there." % len(marks)]
+    out = []
+    if not there:
+        out.append("S11: 'real_place' names no stills; list every still that the dream sets there.")
+    for s in there:
+        need, got = 1 if s.get("size") == "close" else 2, sum(shows_mark(s["prompt"], m) for m in marks)
+        if got < need:
+            out.append("S11: %s is set in the real place, but its prompt shows %d of its marks; describe at least %d of them as they are seen from this view." % (s["id"], got, need))
+    if there and not any(s.get("size") == "wide" and shows_mark(s["prompt"], marks[0]) for s in there):
+        out.append("S11: no wide still shows the strongest mark of the real place (%r); show it large and clear in one of %s." % (marks[0][:70], ", ".join(s["id"] for s in there)))
+    name = _place_key(spot.get("name"))
+    if len(name) > 3 and name not in _place_key(dream):
+        seen = [("coverage", x["item"]) for x in plan.get("coverage") or []] + [("shots", "%s %s" % (x.get("picture") or "", x.get("sound") or "")) for x in plan.get("shots") or []]
+        seen += [("the words spoken in " + c["id"], " ".join(spoken_lines(c["prompt"]))) for c in plan.get("clips") or []]
+        out += ["S11: %s says the private name of the real place; take it out." % where for where in dict.fromkeys(w for w, t in seen if name in _place_key(t))]
+    return out
+
+
 def audit_storyboard(plan, dream, style=None, choices=None, answers=None, spot=None):
     """Deterministic ($0) quality gate on a normalized storyboard plan. Returns a list of concrete defects (empty = pass)."""
     issues = []
     dream_low = str(dream or "").lower()
-    told_low = " ".join([dream_low] + [x["a"].lower() for x in answers or []] + [v.lower() for v in (spot or {}).values()])  # what the dreamer said, in the dream or when asked
+    told_low = " ".join([dream_low] + [x["a"].lower() for x in answers or []] + [" ".join(v).lower() if isinstance(v, list) else v.lower() for v in (spot or {}).values()])  # what the dreamer said or showed
     dl = str(plan.get("dream_language") or "").strip().lower()
     is_english_dream = (not dl or dl.startswith("en")) and bool(re.search(r"\b(?:the|and|was|were|with|from|into|that)\b", dream_low))
     for field in ("title", "look", "world", "sound"):
@@ -1081,6 +1149,8 @@ def audit_storyboard(plan, dream, style=None, choices=None, answers=None, spot=N
 
     if plan.get("one_shot"):
         issues += audit_viewer(plan, str(dream or ""), told_low)
+    if spot:
+        issues += audit_place(plan, str(dream or ""), spot)
 
     scan_blocks = [("look", plan.get("look", "")), ("world", plan.get("world", ""))]
     scan_blocks += [("fixed", "%s: %s" % (f["name"], f["look"])) for f in plan.get("fixed") or []]
@@ -1140,7 +1210,20 @@ JSON shape:
 
 
 # ---------- step 1: director ----------
-def choices_head(place=None, style=None, people=None, choices=None, note=None, answers=None, spot=None):
+# Rule 9f says what a real place means for the film. This asks for it in a form that can be checked and copied into every picture.
+# It stands in the message, not in the system rules, so a film without a real place is asked exactly what it always was.
+REAL_PLACE_ASK = """This film must be recognisable as that place. So add one more field to the JSON, "real_place": {"name":"","marks":["",""],"stills":["still1"]}
+- "name": the place in English words that an image model can draw, always with its city and country when they are told ("the long stairs of Rue Foyatier in Montmartre, Paris, France"). When the dreamer's name for it is private (a family word, a home, a small school), write the kind of place instead, with the city or region that the dream or the dreamer tells ("a narrow street of old row houses in Porto, Portugal"). Never guess a city that nobody told.
+- "marks": 4 to 6 things that a person who knows the place would recognise it by, the strongest first, each in 6-18 words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at its far end. First what the dreamer tells, then what you are sure that this place has, then what is typical for such a place in that city. When the dream changed something ("under water", "nobody there"), one mark says so. No names, no signs, no text.
+- "stills": every still that the dream sets there. When the dream does not say where it happens, that is every still in the open air, or every still when it all happens inside that place.
+Each of these stills says in its first sentence where it is, and its prompt shows at least 2 of the marks from its own view (a close still at least 1), in the same words. One of them is wide and shows the strongest mark large and clear. "world" has the same marks.
+"""
+
+REAL_PLACE_CRITIC = """An extra score, "real_place": the dreamer pointed out a real place and wants to recognise it in the film. Does "real_place" name what an image model can draw, without a guessed city? Are its marks things that are seen, and true for that place as the dreamer tells it? Are all stills that the dream sets there in its list, does each of their prompts show its marks, and does one wide still show the strongest one large and clear? It is a defect when these stills could be anywhere. A scene that the dream sets somewhere else is right without them.
+"""
+
+
+def choices_head(place=None, style=None, people=None, choices=None, note=None, answers=None, spot=None, critic=False):
     """What the dreamer chose, for the director and for its critic: where the dreamer lives (rule 1a), the film style
     (9a), how the people look (9b), the dreamer's other choices (9c), their answers (9e), the real place (9f) and the
     revision note."""
@@ -1160,7 +1243,12 @@ def choices_head(place=None, style=None, people=None, choices=None, note=None, a
             "- %s: %s Answer: \"%s\" %s" % (x["id"], x["q"], x["a"], question_use(x["id"])) for x in answers)
     if spot:
         head += "The real place where the dream happened (rule 9f, private), in the dreamer's own words:\n%s" % "".join(
-            "- %s: \"%s\"\n" % (h, spot[k]) for k, h in (("name", "They call it"), ("look", "How it looked in the dream")) if spot[k])
+            "- %s: \"%s\"\n" % (h, spot[k]) for k, h in (("name", "They call it"), ("look", "What is there, and how it looked in the dream")) if spot.get(k))
+        if spot.get("photo"):
+            head += "What the dreamer's own photo of the place shows:\n%s\n" % "\n".join("- " + x for x in spot["photo"])
+        head += REAL_PLACE_CRITIC if critic else REAL_PLACE_ASK
+        if spot.get("photo") and not critic:
+            head += "The photo is true: take the marks from it in the same words, and change only what the dream changed. The artist gets the photo too.\n"
     if note and str(note).strip():
         head += "Dreamer's revision note (must honour while staying true to the dream):\n%s\n" % str(note).strip()[:400]
     return head
@@ -1172,7 +1260,8 @@ def director_message(dream, place=None, style=None, people=None, choices=None, n
     head = choices_head(place, style, people, choices, note, answers, spot)
     if answers and brief:  # notes without an answer hold nothing that the dream does not say
         head += "Your own notes from when you read the dream and asked these questions (rule 9e):\n<<<\n%s\n>>>\n" % brief
-    return "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the whole JSON object only: it begins with {\"title\" and ends with \"clips\". A list of stills alone can't be used." % (head, dream.strip(), SECONDS)
+    text = "%sDream:\n<<<\n%s\n>>>\nTarget length: %d seconds. Reply with the whole JSON object only: it begins with {\"title\" and ends with \"clips\". A list of stills alone can't be used." % (head, dream.strip(), SECONDS)
+    return text + (" It also has \"real_place\", and its marks are seen in the prompts of the stills that are set there." if spot else "")
 
 
 def parse_sse_chat(text):
@@ -1238,8 +1327,10 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
     critic_plan = {k: plan.get(k) for k in ("title", "tone", "story", "look", "world", "turn", "fixed", "coverage", "strongest", "must_see", "shots", "stills", "clips")}
     if answers:
         critic_plan["felt"] = plan.get("felt")
+    if spot:
+        critic_plan["real_place"] = plan.get("real_place")
     user_msg = "Original dream:\n<<<\n%s\n>>>\n" % dream.strip()
-    head = choices_head(place, style, people, choices, note, answers, spot)
+    head = choices_head(place, style, people, choices, note, answers, spot, critic=True)
     if head:
         user_msg += "\nWhat the dreamer chose for this film:\n" + head
     user_msg += "\nDraft storyboard JSON to audit:\n" + json.dumps(critic_plan, ensure_ascii=False)
@@ -1261,7 +1352,7 @@ def critique_storyboard(dream, plan, qwen_url, headers, ledger, later, round_i, 
         log("director critic: non-JSON reply on round %d, treating as advisory pass" % round_i)
         return {"pass": True, "scores": {}, "issues": [], "rewrite_instructions": ""}
     dims = ("plot_and_twist", "setting_fidelity", "one_moment_per_still", "pov_and_wardrobe", "frame1_staging", "style_harmony",
-            "place_and_light", "turn_and_shots", "viewer_test") + (("dreamer_answers",) if answers else ())
+            "place_and_light", "turn_and_shots", "viewer_test") + (("dreamer_answers",) if answers else ()) + (("real_place",) if spot else ())
     raw_scores = raw.get("scores") if isinstance(raw.get("scores"), dict) else {}
     scores = {}
     for k in dims:
@@ -1355,6 +1446,8 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
 
         try:
             plan = normalize(parse_storyboard(content, base))
+            if not spot:
+                plan.pop("real_place", None)  # nobody asked for it
             plan["style"], plan["people"] = style, people
         except (PipelineError, ValueError) as e:
             last_err = str(e)
@@ -1472,11 +1565,12 @@ def still_reference(plan, i, no_ref=()):
     return None, None
 
 
-def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None):
-    """The pictures that go along with the prompt of still i, at most MAX_GUIDES, each with one job:
+def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None, photo=False):
+    """The pictures that go along with the prompt of still i, at most MAX_GUIDES and the photo, each with one job:
       {"for": "draft", "id": "still3-try1"}        a first draft with one mistake; everything else in it stays
       {"for": "flow" | "place", "id": "still2"}    see still_reference
       {"for": "look", "id": "still1", "names": []} the people and things (from "fixed") to take over from that picture
+      {"for": "photo", "id": "place-photo"}        the dreamer's own photo of the real place, for the stills that are set there
     drawn: ids of the stills that are already there (default: all earlier ones). A redrawn still can also look at a later one.
     edit: {"draft": file name without .jpg, "names": [...]} to repair a draft instead of drawing the still again."""
     stills = plan["stills"]
@@ -1491,8 +1585,9 @@ def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None):
         if ref and ref_id in ready:
             guides.append({"for": ref, "id": ref_id})
             need = [n for n in need if n not in _shows(plan, ref_id)]  # this picture already shows them
+    real = [{"for": "photo", "id": PHOTO}] if photo and not edit and place_marks(plan, still["id"]) else []
     if still["id"] in no_look:
-        return guides
+        return guides + real
     used = {g["id"] for g in guides}
     while need and len(guides) < MAX_GUIDES:
         # The picture that shows most of what is still missing; the earliest one when two show as much.
@@ -1503,11 +1598,11 @@ def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None):
         guides.append({"for": "look", "id": best, "names": names})
         used.add(best)
         need = [n for n in need if n not in names]
-    return guides
+    return guides + real
 
 
 def guide_note(g):
-    return {"draft": "repaired from %s", "flow": "runs on from %s", "place": "same place as %s"}[g["for"]] % g["id"] if g["for"] != "look" \
+    return {"draft": "repaired from %s", "flow": "runs on from %s", "place": "same place as %s", "photo": "the real place as in %s"}[g["for"]] % g["id"] if g["for"] != "look" \
         else "%s as in %s" % (" + ".join(g["names"]), g["id"])
 
 
@@ -1529,6 +1624,11 @@ GUIDE_TEXT = {
                  "camera position, its angle or its framing: this picture is taken from the new spot named above, so the background is a "
                  "different part of the place, or the same part from another side and distance. Take the state of the place, the people, the time "
                  "of day and the light only from this prompt, not from this image."),
+    "photo": ("is a photo of the real place, taken by the dreamer. This picture is set in that very place, and whoever knows it must recognise it at "
+              "once: take over the ground, the buildings or walls, the windows, doors, stairs, railings, lamps, trees and big things, with their "
+              "shape, material, colours and where they stand to each other. This prompt decides everything else: the camera position and the framing, "
+              "the art style, the light, the weather, the time of day, and whatever the dream changed. Take no person, animal or car from the photo, "
+              "and nothing that is written in it."),
     "look": ("is another scene of the same film. Take only this from it: %s. Each of them is the very same one here: the same shape, parts, "
              "material, colours and size, and for a person the same face, hair and clothes, unless this prompt says that they have changed. "
              "Draw them from the side, at the distance and in "
@@ -1553,6 +1653,9 @@ def still_text(plan, i, guides=()):
     text = still["prompt"]
     if fixed_lines(plan, still):
         text += "\n\nThese always look exactly like this:\n" + "\n".join(fixed_lines(plan, still))
+    if place_marks(plan, still["id"]):
+        text += "\n\nThis is a real place, and people who know it must recognise it%s. Show what can be seen of it from this view, exactly like this:\n%s" % (
+            ": " + plan["real_place"]["name"] if plan["real_place"]["name"] else "", "\n".join(place_marks(plan, still["id"])))
     if plan.get("look"):  # keeps lens, colour grade and texture cohesive across scene jumps without pixel bleed
         text += "\n\nConsistent visual look across all scenes: " + plan["look"]
     if plan.get("style"):  # the dreamer's film style, word for word, so the picture can't drift back to photoreal
@@ -1620,7 +1723,7 @@ def seen_before(plan, still):
     return sorted(out.items())
 
 
-def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=print):
+def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=print, photo=None):
     """Gate 2: inspect all rendered stills with Gemini multimodal vision (~0.02 CNY) before video generation."""
     worst_cny = 0.10
     if ledger.counted + worst_cny + planned(later) > ledger.cap + 1e-9:
@@ -1638,11 +1741,20 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
             brief.append("Roll call of %s: %s." % (s["id"], ", ".join(s["shows"])))
         if (plan.get("strongest") or {}).get("still") == s["id"]:
             brief.append("The strongest sentence of the dream, in %s: \"%s\". What fills the picture: %s" % (s["id"], plan["strongest"]["words"], plan["strongest"]["seen"] or "the thing itself"))
+        if place_marks(plan, s["id"]):
+            brief.append("%s is set in a real place%s. What it is recognised by:\n%s\nIt is defect 3 when this image shows another kind of place, or none of these things although its view should show them."
+                         % (s["id"], ": " + plan["real_place"]["name"] if plan["real_place"]["name"] else "", "\n".join(place_marks(plan, s["id"]))))
         if s.get("same_place_as"):
             brief.append("%s shows the same place as %s: compare these two images." % (s["id"], s["same_place_as"]))
         for other, names in seen_before(plan, s):
             brief.append("%s shows again what %s shows: %s. Compare them in these two images." % (s["id"], other, ", ".join(names)))
+    there = [s["id"] for s in plan["stills"] if photo and place_marks(plan, s["id"])]
+    if there:
+        brief.append("The dreamer's own photo of the real place comes first. %s must show that very place, seen from anywhere: it is defect 3 when somebody who knows "
+                     "the place would not recognise it. Another view, style, light, weather or time of day, and what the dream changed, are right." % ", ".join(there))
     user_parts = [{"text": "\n\n".join(brief)}]
+    if there:
+        user_parts += [{"text": "Photo of the real place:"}, {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(read_bytes(photo)).decode()}}]
 
     with tempfile.TemporaryDirectory() as td:
         for s in plan["stills"]:
@@ -1726,7 +1838,7 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
     return {"pass": all_ok, "stills": norm_stills}
 
 
-def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", max_redraws=None):
+def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", max_redraws=None, photo=None):
     key = read_key("GEMINI_KEY_FILE", "~/.config/gemini/key")
     os.makedirs(os.path.join(out, "stills"), exist_ok=True)
     done = state.setdefault("stills_done", {})
@@ -1754,13 +1866,13 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
             if edit and not os.path.isfile(picture(edit["draft"])):
                 edit = None
             drawn = {x["id"] for x in plan["stills"] if x["id"] in done and os.path.isfile(picture(x["id"]))}
-            guides = still_guides(plan, i, no_ref, no_look, drawn, edit)
+            guides = still_guides(plan, i, no_ref, no_look, drawn, edit, photo=bool(photo))
             left = len(todo_indices) - pos - 1
             worst = BANANA_WORST_USD * FX_CNY_PER_USD
             ledger.check("still %s" % s["id"], worst, r2(left * BANANA_PLAN_USD * FX_CNY_PER_USD + planned(later)))
             parts = [{"type": "text", "text": still_text(plan, i, guides)}]
             for g in guides:
-                parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(picture(g["id"]))).decode()})
+                parts.append({"type": "image", "mime_type": "image/jpeg", "data": base64.b64encode(read_bytes(photo if g["for"] == "photo" else picture(g["id"]))).decode()})
             body = {"model": BANANA_MODEL, "input": parts,
                     "response_format": {"type": "image", "aspect_ratio": "16:9", "image_size": "2K"}}
             t0 = time.time()
@@ -1802,7 +1914,7 @@ def run_stills(plan, out, ledger, state, save, log=print, after=None, dream="", 
         if not drew_any and state.get("stills_critic_done"):
             return
 
-        vrev = critique_stills(dream or state.get("dream", ""), plan, out, key, ledger, later, round_idx + 1, log=log)
+        vrev = critique_stills(dream or state.get("dream", ""), plan, out, key, ledger, later, round_idx + 1, log=log, photo=photo)
         if not vrev.get("skipped"):
             # One big question misses another house or room, so the pictures are also compared two by two, without the story.
             import filmcheck
@@ -1911,7 +2023,7 @@ def storyboard_summary(plan, state=None):
     place, it has only the dream's own words: the director knows what is private, and its descriptions could give it away."""
     plan = plan or {}
     state = state or {}
-    private = bool(plan.get("felt") or state.get("answers") or state.get("spot"))
+    private = bool(plan.get("felt") or plan.get("real_place") or state.get("answers") or state.get("spot"))
     shots = plan.get("shots") or []
     clips = plan.get("clips") or []
     stills = plan.get("stills") or []
@@ -2182,6 +2294,7 @@ def film_text(plan, leg=None):
     if leg:
         seen = _shows(plan, leg["first_still"]) + _shows(plan, leg["last_still"])
         fix, fixed = leg.get("fix"), [f for f in fixed if f["name"] in seen]
+    marks = place_marks(plan, *([leg["first_still"], leg["last_still"]] if leg else [s["id"] for s in plan["stills"]]))
     if fix:
         lines.append("This must be right: " + fix)
     if plan.get("style"):
@@ -2193,6 +2306,8 @@ def film_text(plan, leg=None):
         lines.append("Look: " + plan["look"])
     if plan["world"]:
         lines.append("Keep the same: " + plan["world"])
+    if marks:
+        lines.append("The place looks exactly like this, whenever it is in view:\n" + "\n".join(marks))
     if fixed:
         lines.append("Always look exactly like this, whenever they are in view:\n" + "\n".join("- %s: %s" % (f["name"], f["look"]) for f in fixed))
     return "\n\n".join([leg["prompt"] if leg else plan["film_prompt"], "\n".join(lines)]).strip()
@@ -2471,14 +2586,16 @@ def run_join(plan, out, name, log=print):
 # ---------- the whole run ----------
 def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips", "join", "check"), place=None, retry_failed=False,
         style=None, people=None, choices=None, note=None, max_director_rounds=None, max_still_redraws=None, answers=None, brief=None,
-        spot=None, redo=()):
+        spot=None, redo=(), photo=None):
     """place: where the dreamer lives, e.g. "Havana, Cuba" (director rule 1a). retry_failed: make failed clips again, and
     clips that the film check found broken (each one once). redo: ids of finished clips to make again (paid).
     style / people: ids from data/film-options.json, or None / "auto" (director rules 9a and 9b).
     choices: {"place", "tone", "voice", "age", "gender", "job": id} from the same file (rule 9c).
     answers: the dreamer's answers, [{"id", "q", "a"}] (rule 9e). A finished storyboard keeps the ones it was made with.
     brief: the notes the director made while it asked its questions on the website.
-    spot: the real place in the dreamer's own words, {"name", "look"} (rule 9f). Kept like the answers."""
+    spot: the real place in the dreamer's own words, {"name", "look"} (rule 9f). Kept like the answers.
+    photo: a JPEG file, the dreamer's own photo of that place. The director gets what it shows in words, the image model
+    gets the photo. It is private, so no copy of it is made in the folder of the film."""
     style, people, choices = pick_option("styles", style), pick_option("people", people), pick_choices(choices)
     out = os.path.join(root, name)
     os.makedirs(out, exist_ok=True)
@@ -2513,12 +2630,17 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
                 state["answers"] = clean_answers(answers) or None
                 state["brief"] = (str(brief or "").strip()[:MAX_BRIEF_CHARS] or None) if state["answers"] else None
                 state["spot"] = clean_spot(spot)
+                seen = photo_marks(photo, ledger, log) if photo else None
+                if seen:
+                    state["spot"] = dict(state["spot"] or {}, photo=seen)
                 plan = run_director(dream, out, ledger, log, place=state.get("place"), style=style, people=people,
                                     choices=choices, after=set(steps) & {"stills", "clips"},
                                     max_rounds=max_director_rounds, note=state.get("note"), reviews_out=revs, answers=state["answers"],
                                     brief=state["brief"], spot=state["spot"])
                 if state["answers"] or state["spot"]:
                     plan["title"] = public_title(dream, ledger, set(steps) & {"stills", "clips"}, log)
+                if seen and plan.get("real_place"):
+                    plan["real_place"]["photo"] = True
                 state["plan"] = apply_choices(plan, style, people, choices)
                 save()
                 with open(os.path.join(out, "director.json"), "w", encoding="utf-8") as f:
@@ -2528,7 +2650,7 @@ def run(dream, name, root, cap, log=print, steps=("director", "stills", "clips",
         plan = state.get("plan")
         if plan and "stills" in steps:
             run_stills(plan, out, ledger, state, save, log, after=set(steps) & {"clips"},
-                       dream=dream, max_redraws=max_still_redraws)
+                       dream=dream, max_redraws=max_still_redraws, photo=photo if (plan.get("real_place") or {}).get("photo") else None)
         if plan and "clips" in steps:
             if redo or (retry_failed and state.get("film_check")):
                 import filmcheck
