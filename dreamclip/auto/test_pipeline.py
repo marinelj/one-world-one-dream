@@ -1484,7 +1484,7 @@ class OneShot(unittest.TestCase):
 
     def test_what_happens_in_the_scene_counts_and_the_critic_judges_the_actions(self):
         audit = lambda item, clip="0-2 s: walking on.": [x for x in pipeline.audit_storyboard(pipeline.normalize(dict(
-            ONE_SHOT_PLAN, coverage=ONE_SHOT_PLAN["coverage"] + [{"item": item, "still": "still1"}],
+            ONE_SHOT_PLAN, dream_language="en", coverage=ONE_SHOT_PLAN["coverage"] + [{"item": item, "still": "still1"}],
             clips=[dict(ONE_SHOT_PLAN["clips"][0], prompt=clip)] + ONE_SHOT_PLAN["clips"][1:])), "I was running from the man and that was the end.") if x.startswith("S2") and item in x]
         self.assertIn("never mentions it", audit("purple umbrella")[0])
         self.assertEqual(audit("purple umbrella", "0-2 s: an umbrella opens at the edge of the view."), [])  # it comes a second later
