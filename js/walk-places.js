@@ -61,8 +61,8 @@
       forest(b, g, len, P) {
         const h = A.land(len, { flat: 1.4, soft: 7, amp: 2.2, rise: 3.2, bump: .5 }), L = A.ground(g, len, h, { base: 'forest', path: 'needles', rock: 'mossrock', pathW: .75, m: [2.6, 2.2, 3.4], tint: ['#4b5a2a', '#6d5a34'], tintK: .22, dens: (x, z) => smooth(.50, .66, A.fbm(x * .14 + 3, z * .14, 3)) });
         A.grass(g, L, { tall: .34, dry: .12, n: .8, a: '#4c7a2a', b: '#7d9a3c', root: '#18260c' });
-        const list = grove(g, h, len, { n: 92, x0: 2.3, x1: 40, kinds: [['big', 5, .55, 1.0], ['firA', 3, 1.5, 2.6], ['firB', 3, 1.4, 2.5], ['small', 2, .7, 1.2]], gap: 2.7, over: 30, z0: 24, pull: 1.1 });
-        woods(g, h, len, { n: 1700, r0: 36, r1: 120, kinds: [0, 0, 2, 3], clump: 0, s0: 1, s1: 1.6 });
+        const list = grove(g, h, len, { n: 80, x0: 2.3, x1: 34, kinds: [['big', 2.4, .55, 1.0], ['firA', 4, 1.5, 2.6], ['firB', 4, 1.4, 2.5], ['small', 3, .8, 1.4]], gap: 2.7, over: 30, z0: 24, pull: 1.1 });
+        woods(g, h, len, { n: 1700, r0: 32, r1: 120, kinds: [0, 0, 2, 3], clump: 0, s0: 1, s1: 1.6 });
         litter(g, h, len, [['fern_02', 90, 1.5, 15, .8, 1.7], ['rock_moss_set_01', 14, 1.9, 16, .5, 1.3], ['rock_moss_set_02', 14, 1.9, 16, .5, 1.3], ['tree_stump_01', 5, 2.2, 12, .7, 1.2], ['dead_tree_trunk_02', 5, 3.2, 14, .7, 1.2, { sink: .05 }], ['shrub_04', 22, 2.4, 18, .7, 1.3], ['namaqualand_boulder_05', 6, 4, 18, .6, 1.6, { sink: .15 }]]);
         P.look = k => { k.atm = [k.atm[0], Math.max(k.atm[1], .006) * .9, 2.2, k.atm[3]]; k.fog = Math.max(k.fog * 1.2, .0062); k.hs.multiplyScalar(k.night ? 3.4 : 1.7); k.hg.multiplyScalar(k.night ? 3.2 : 1.6); k.sun.multiplyScalar(k.night ? 1.9 : 1.35); if (k.night) k.haze.multiplyScalar(1.35); k.expo *= k.night ? 1.3 : 1.12; }; P.az = .34; P.elev = b.time === 'night' ? .62 : null; P.shafts = 1.7; P.speed = 3.2;
       },

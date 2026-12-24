@@ -433,12 +433,15 @@
     }
     function woodMat(src) { if (woodMats[src.uuid]) return woodMats[src.uuid]; src.envMapIntensity = .3; return (woodMats[src.uuid] = src); }
     /* list: {kind: big|small|firA|firB, x, y, z, s (height factor), ry, bare} */
+    // trees stand in patches of 24 m, so patches behind you or outside the sun's shadow picture are not drawn
+    const patchOf = (geo, arr) => { if (!geo.boundingSphere) geo.computeBoundingSphere(); const b = geo.boundingSphere, c = new T3.BufferGeometry(), box = new T3.Box3(), v = new T3.Vector3(); c.index = geo.index; c.attributes = geo.attributes; c.groups = geo.groups; let far = 0;
+      arr.forEach(t => box.expandByPoint(v.set(t.x, t.y || 0, t.z))); const mid = box.getCenter(new T3.Vector3()); arr.forEach(t => { const s = t.s * Math.max(1, t.sy || 1); far = Math.max(far, v.set(t.x, t.y || 0, t.z).distanceTo(mid) + (b.center.length() + b.radius) * s); }); c.boundingSphere = new T3.Sphere(mid, far); return c; };
     A.trees = function (g, list, opt) {
-      opt = opt || {}; const by = {}; list.forEach(t => { const k = t.kind + (t.bare ? '-' : ''); (by[k] = by[k] || []).push(t); });
-      Object.keys(by).forEach(k => { const id = TREE[k.replace('-', '')].id; if (!models[id]) return; const bare = /-$/.test(k), arr = by[k], m4 = new T3.Matrix4(), q = new T3.Quaternion(), e = new T3.Euler();
-        models[id].parts.forEach(p => { const leaf = p.name === 'leaf'; if (leaf && bare) return; const im = new T3.InstancedMesh(p.geo, leaf ? leafMat(id, opt.tint || '#ffffff') : woodMat(p.mat), arr.length);
+      opt = opt || {}; const by = {}; list.forEach(t => { const k = t.kind + (t.bare ? '-' : '') + '|' + (t.x < 0 ? 0 : 1) + Math.floor(t.z / 24); (by[k] = by[k] || []).push(t); });
+      Object.keys(by).forEach(k => { const id = TREE[k.split(/[-|]/)[0]].id; if (!models[id]) return; const bare = k.split('|')[0].endsWith('-'), arr = by[k], m4 = new T3.Matrix4(), q = new T3.Quaternion(), e = new T3.Euler();
+        models[id].parts.forEach(p => { const leaf = p.name === 'leaf'; if (leaf && bare) return; const im = new T3.InstancedMesh(patchOf(p.geo, arr), leaf ? leafMat(id, opt.tint || '#ffffff') : woodMat(p.mat), arr.length);
           arr.forEach((t, i) => { e.set(t.rx || 0, t.ry || 0, t.rz || 0); q.setFromEuler(e); m4.compose(new T3.Vector3(t.x, t.y || 0, t.z), q, new T3.Vector3(t.s, t.s * (t.sy || 1), t.s)); im.setMatrixAt(i, m4); });
-          im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.userData.shared = 1; g.add(im); }); });
+          im.castShadow = true; im.receiveShadow = true; im.userData.shared = 1; g.add(im); }); });
     };
     /* Far trees and forests on the hills. list: {k (0 big, 1 small, 2 / 3 fir), x, y, z, s} */
     A.farTrees = function (g, list, opt) {
