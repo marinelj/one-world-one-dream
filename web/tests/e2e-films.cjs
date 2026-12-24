@@ -283,6 +283,10 @@ const qwenServer = http.createServer((req, res) => {
   assert.match(dialogs[0] || '', /Also: [^\n]*中文 \(Chinese\), [^\n]*45/);
   await snap('films-2-in-line.png');
 
+  // The dreamer's own photo of the place (e2e-spot.cjs adds one by hand): the worker fetches it for the drawing.
+  const uid = await page.evaluate(() => Store.state.uid);
+  await page.evaluate(i => Store.saveSpot(i, { pano: null, heading: 0, pitch: 0, fov: 90, name: 'My old forest', look: '', shared: false, photo: new Blob([new Uint8Array(1234)], { type: 'image/jpeg' }) }), id);
+
   step('4a worker finishes Phase 1 (5 key stills); Gate 3 review card appears with 5 loaded stills & scene summaries');
   const out1 = worker();
   console.log(' worker phase 1:', out1.trim().split('\n').slice(-2).join(' | '));
@@ -291,6 +295,9 @@ const qwenServer = http.createServer((req, res) => {
   assert.match(out1, /5 key stills ready for Gate 3 confirmation/);
   const told = fs.readFileSync(path.join(WORK, row.data.id, 'director-message.txt'), 'utf8');
   assert.match(told, /Film style: Stylised hand-painted 3D adventure look: /);
+  assert.match(told, /They call it: "My old forest"\nWhat the dreamer's own photo of the place shows:\n- a test mark from a photo of 1234 bytes\n/);
+  assert.equal(fs.existsSync(path.join(WORK, row.data.id, 'place-photo.jpg')), false, 'the film computer keeps no copy of the photo');
+  assert.equal((await admin.storage.from('place-photos').list(uid)).data.length, 1);
   assert.match(told, /People in the film look like East Asian people/);
   assert.match(out1, /choices age,place,voice/);
   assert.match(told, /\n- Voices: Every voice in the film is in Chinese/);

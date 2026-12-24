@@ -41,10 +41,21 @@ async function closeOpenPayments(admin: NonNullable<ReturnType<typeof createAdmi
   return true;
 }
 
+/** The photos of places this person added (supabase/migrations/20261224190000_place_photos.sql), all in one folder. */
+async function placePhotos(admin: NonNullable<ReturnType<typeof createAdminClient>>, userId: string): Promise<string[]> {
+  const paths: string[] = [];
+  for (;;) {
+    const { data } = await admin.storage.from('place-photos').list(userId, { limit: 1000, offset: paths.length });
+    paths.push(...(data ?? []).map(f => `${userId}/${f.name}`));
+    if ((data ?? []).length < 1000) return paths;
+  }
+}
+
 /**
  * Deletes an account and everything that belongs to it. The database does most of it: every table points at the
  * account with "on delete cascade" (dreams, films, likes, comments, messages, links, choices, credits, orders).
- * The film files are removed right after; if that fails, the film worker removes them later (Worker.sweep).
+ * The film files and the photos of places are removed right after; if that fails, the film worker removes them later
+ * (Worker.sweep).
  */
 export async function deleteAccount(userId: string): Promise<DeleteResult> {
   const admin = createAdminClient();
@@ -54,6 +65,7 @@ export async function deleteAccount(userId: string): Promise<DeleteResult> {
 
     const { data: films, error: filmsError } = await admin.from('dream_films').select('id').eq('user_id', userId);
     if (filmsError) throw filmsError;
+    const photos = await placePhotos(admin, userId);
 
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) throw error;
@@ -62,6 +74,10 @@ export async function deleteAccount(userId: string): Promise<DeleteResult> {
     for (let i = 0; i < paths.length; i += 1000) {
       const { error: filesError } = await admin.storage.from('films').remove(paths.slice(i, i + 1000));
       if (filesError) console.error('delete account: film files left for the worker to remove', filesError.message);
+    }
+    for (let i = 0; i < photos.length; i += 1000) {
+      const { error: filesError } = await admin.storage.from('place-photos').remove(photos.slice(i, i + 1000));
+      if (filesError) console.error('delete account: photos of places left for the worker to remove', filesError.message);
     }
     return 'deleted';
   } catch (e) {

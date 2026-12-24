@@ -127,6 +127,16 @@ export default async function SetupPage() {
     );
   }
 
+  // The dreamer's own photo of that place.
+  if (hasSupabase && tablesOk) {
+    const { error: photoError } = await createAdminClient()?.from('dream_spots').select('photo', { head: true }).limit(1) ?? { error: null };
+    checks.push(
+      photoError
+        ? { state: 'wait', title: 'Photos of places are off (optional)', detail: <>Run <code>supabase/migrations/20261224190000_place_photos.sql</code> in the Supabase SQL Editor.</> }
+        : { state: 'yes', title: 'Photos of places are on', detail: 'Dreamers can add their own photo of the place of a dream, and the film is drawn after it.' }
+    );
+  }
+
   // Dream packs (Stripe): the 4th SQL file, the two keys, and test or live mode.
   if (hasSupabase && tablesOk) {
     const supabase = await createClient();

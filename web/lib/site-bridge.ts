@@ -87,11 +87,14 @@ type GameState = {
   filmAnswersReady: boolean;
   /** The exact places of your own dreams, by dream id. Null: the database can't keep them yet, so nobody is asked. */
   spots: Record<string, Spot> | null;
+  /** True when the database can keep a photo of a place: only then does the site ask for one. */
+  placePhotosReady: boolean;
 };
 
 /** The exact place of a dream in Google Street View (js/spot.js, supabase/migrations/20261224130000_dream_spots.sql).
- *  look (how it looked in the dream) and shared are only on your own dreams. */
-export type Spot = { pano: string; heading: number; pitch: number; fov: number; name: string; look?: string; shared?: boolean };
+ *  look (how it looked in the dream), shared and photo are only on your own dreams. pano is null for a place that only has
+ *  a photo. photo: true = saved, a Blob = to be saved (20261224190000_place_photos.sql). */
+export type Spot = { pano: string | null; heading: number; pitch: number; fov: number; name: string; look?: string; shared?: boolean; photo?: boolean | Blob };
 
 export type FilmPicks = { dreamId: string; picks: Record<string, string>; answers?: FilmAnswer[]; asked?: FilmQuestion[]; at: string };
 /** One question the film director (Qwen) asked about this dream: lib/director-questions.ts. */
@@ -124,7 +127,10 @@ const MAX_ANSWERS = 3;
 const MAX_ANSWER_CHARS = 240;
 const MAX_QUESTION_CHARS = 200;
 const FILM_BUCKET = 'films';
-const SPOT_COLUMNS = 'dream_id,pano,heading,pitch,fov,name,look,shared';
+const PHOTO_BUCKET = 'place-photos';
+/** Before supabase/migrations/20261224190000_place_photos.sql has run, dream_spots has no photo column. */
+const SPOT_COLUMNS_OLD = 'dream_id,pano,heading,pitch,fov,name,look,shared';
+const SPOT_COLUMNS = SPOT_COLUMNS_OLD + ',photo';
 
 /** An error the game can show as it is (the game reads `userMessage`). */
 class SiteError extends Error {
@@ -239,6 +245,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
   let mapsKey: Promise<string> | undefined;
   /** Places that others share with their public dreams, asked once per dream. */
   const sharedSpots = new Map<string, Promise<Spot | null>>();
+  const photoUrls = new Map<string, Promise<string>>();
   /** The last save of a dreamer's answers. Each save waits for the one before it, so an older text never wins. */
   let answersSaving: Promise<void> = Promise.resolve();
 
@@ -370,10 +377,22 @@ export function makeSiteBridge(sb: SupabaseClient) {
   /** The exact places of your own dreams. An error means the migration has not run: then nobody is asked for one. */
   async function loadSpots() {
     if (!state || !state.account) return;
-    const { data, error } = await sb.from('dream_spots').select(SPOT_COLUMNS).limit(2000);
+    const read = (columns: string) => sb.from('dream_spots').select(columns).limit(2000).returns<(Spot & { dream_id: string })[]>();
+    let { data, error } = await read(SPOT_COLUMNS);
+    state.placePhotosReady = !error;
+    if (error?.code === '42703') ({ data, error } = await read(SPOT_COLUMNS_OLD));
     if (error) return console.warn('OneDream: no saved places', error.message);
-    state.spots = Object.fromEntries((data || []).map(({ dream_id, ...spot }) => [dream_id, spot as Spot]));
+    state.spots = Object.fromEntries((data || []).map(({ dream_id, ...spot }) => [dream_id, spot]));
   }
+
+  /** Takes the photo of a place out of the private storage. Throws when it is still there. */
+  async function dropPhoto(dreamId: string) {
+    if (!state?.spots?.[dreamId]?.photo) return;
+    const { error } = await sb.storage.from(PHOTO_BUCKET).remove([photoPath(dreamId)]);
+    if (error) throw new SiteError('photo', 'The photo of the place could not be deleted, so nothing was changed. Please try again.');
+    photoUrls.delete(dreamId);
+  }
+  const photoPath = (dreamId: string) => `${state!.uid}/${dreamId}.jpg`;
 
   async function savePicksNow() {
     clearTimeout(picksTimer);
@@ -486,6 +505,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
     s.filmPicks = [];
     s.filmAnswersReady = false;
     s.spots = null;
+    s.placePhotosReady = false;
     s.account = await loadAccount();
     s.uid = s.account ? s.account.id : 'guest';
     s.nick = s.account ? s.account.name : 'Guest';
@@ -538,6 +558,7 @@ export function makeSiteBridge(sb: SupabaseClient) {
       },
       async deleteDream(id: string) {
         me();
+        await dropPhoto(id); // first: the database can't delete a file, and without the dream nobody would find it
         const { error } = await sb.from('dreams').delete().eq('id', id);
         explain(error);
         await Promise.all([refresh('dreams', 'comments', 'links', 'likes'), refreshFilms()]);
@@ -661,15 +682,30 @@ export function makeSiteBridge(sb: SupabaseClient) {
           .catch(() => '');
         return mapsKey;
       },
-      /** Keep the exact place of one of your dreams; null takes it away. */
+      /** Keep the exact place of one of your dreams, with its photo; null takes both away. */
       async saveSpot(dreamId: string, spot: Spot | null) {
         me();
+        const { photo, ...place } = spot || {};
+        if (photo instanceof Blob) {
+          const { error } = await sb.storage.from(PHOTO_BUCKET).upload(photoPath(dreamId), photo, { contentType: 'image/jpeg', cacheControl: '0', upsert: true });
+          if (error) throw new SiteError('photo', 'The photo did not save. Please try again, or keep the place without it.');
+          photoUrls.delete(dreamId);
+        } else if (!photo) await dropPhoto(dreamId);
         const { error } = spot
-          ? await sb.from('dream_spots').upsert({ ...spot, name: plainText(spot.name).trim(), look: plainText(spot.look || '').trim(), dream_id: dreamId })
+          ? await sb.from('dream_spots').upsert({ ...place, ...(s.placePhotosReady ? { photo: !!photo } : {}), name: plainText(spot.name).trim(), look: plainText(spot.look || '').trim(), dream_id: dreamId })
           : await sb.from('dream_spots').delete().eq('dream_id', dreamId);
         explain(error);
         await loadSpots();
         emit();
+      },
+      /** Your own photo of a place, to show it to you. */
+      spotPhoto(dreamId: string): Promise<string> {
+        let p = photoUrls.get(dreamId);
+        if (!p) {
+          p = sb.storage.from(PHOTO_BUCKET).download(photoPath(dreamId), {}, { cache: 'no-store' }).then(r => (r.data ? URL.createObjectURL(r.data) : ''));
+          photoUrls.set(dreamId, p);
+        }
+        return p;
       },
       /** The place somebody shares with their public dream, or null. */
       sharedSpot(dreamId: string): Promise<Spot | null> {
