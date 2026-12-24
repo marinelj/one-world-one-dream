@@ -1700,6 +1700,10 @@ class ViewerTest(unittest.TestCase):
         self.assertTrue(any("nobody can see both" in x for x in self.issues(plan)))
         plan["stills"][2]["prompt"] = "Looking back over the shoulder at the dog. No hands hold anything in the picture."
         self.assertEqual(self.issues(plan), [])
+        plan["clips"][2]["prompt"] = "0-2 s: the view looks back over the shoulder: the dog gains; the bag swings in the right hand. 2-4 s: the view runs on."
+        self.assertTrue(any("at the same time" in x for x in self.issues(plan)))
+        plan["clips"][2]["prompt"] = "0-2 s: a glance back over the shoulder, the dog gains, then the view snaps ahead, the bag in the right hand. 2-4 s: the view runs on."
+        self.assertEqual(self.issues(plan), [])
 
     def test_the_roll_call(self):
         plan = self.plan(fixed=[{"name": "white van", "look": "a dented white delivery van"}, {"name": "coach", "look": "a man of sixty in a red tracksuit"}, {"name": "bench", "look": "grey wood"}])

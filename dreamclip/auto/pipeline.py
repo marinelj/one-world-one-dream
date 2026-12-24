@@ -867,6 +867,9 @@ _LOOKS = re.compile(r"(?:the|and|other|white|black|grey|gray|red|blue|green|yell
 _VEHICLE = re.compile(r"\b(?:cars?|vans?|trucks?|lorr(?:y|ies)|bus(?:es)?|trams?|taxis?|cabs?|bikes?|bicycles?|motorbikes?|boats?|ships?|ferr(?:y|ies)|planes?|helicopters?|trains?|carts?|wagons?|ambulances?)\b", re.I)
 
 
+_TURNS_AWAY = re.compile(r"\b(?:turn\w*|swing\w*|swung|whip\w*|snap\w*) (?:\w+ ){0,2}(?:away|round|around|ahead|forward)\b|\bleav\w+ (?:\w+ ){1,3}behind\b", re.I)
+
+
 def comes_and_goes(plan, fixed):
     """True for a person, an animal or a vehicle: when one of them is there in one second and not in the next, the viewer asks where it went."""
     import filmcheck
@@ -915,6 +918,14 @@ def audit_viewer(plan, dream, told=""):
     for s in plan.get("stills") or []:
         if _GLANCE_BACK.search("%s %s" % (s.get("view") or "", s["prompt"])) and _HOLDS.search(s["prompt"]) and not _ABSENT.search(s["prompt"][:_HOLDS.search(s["prompt"]).end()]):
             out.append("S10: %s looks back over the shoulder and shows hands that hold something; nobody can see both at once (rule 3a)." % s["id"])
+    for c in clips.values():
+        for beat in re.split(r"\b\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*s\s*:", c.get("prompt") or ""):
+            back = _GLANCE_BACK.search(beat)
+            ahead = re.split(r"\b(?:ahead|forward|then)\b", beat[back.end():])[0] if back else ""
+            hand = re.search(r"\bhands?\b", ahead, re.I)
+            if hand and not _ABSENT.search(ahead[:hand.end()]):
+                out.append("S10: in %s the view looks back over the shoulder and sees the dreamer's own hand at the same time; the hands and what they carry are in front (rule 3a)." % c["id"])
+                break
     alive = [f["name"] for f in plan.get("fixed") or [] if comes_and_goes(plan, f)]
     stills = plan.get("stills") or []
     for a, b, c in zip(stills, stills[1:], plan.get("clips") or []):
@@ -923,7 +934,7 @@ def audit_viewer(plan, dream, told=""):
                 continue
             words = [w for w in re.findall(r"[^\W\d_]{3,}", name.lower()) if w not in _STOPWORDS and not _LOOKS.match(w)]
             scene = text(c).lower()
-            if words and not any(w in scene or w.rstrip("s") in scene for w in words) and not re.search(r"\b(?:turn\w*|swing\w*|swung) (?:\w+ )?(?:away|round|around)\b", scene):
+            if words and not any(w in scene or w.rstrip("s") in scene for w in words) and not _TURNS_AWAY.search(scene):
                 gone = name in (a.get("shows") or [])
                 out.append("S10: %s is in %s and not in %s, but %s never says how they %s (rule 14d)." % (name, a["id"] if gone else b["id"], b["id"] if gone else a["id"], c["id"], "leave" if gone else "come"))
     return out
