@@ -20,6 +20,7 @@ export default function PrivacyPage() {
           <li><b>What you do here:</b> likes, comments, messages, connections, and which dreams you open. We use this to find people who had the same dream.</li>
           <li><b>Film choices:</b> such as the style and how the people in the film look. Other people cannot see how you asked the people to look.</li>
           <li><b>Your talk with the film director:</b> the questions our AI director asks about a dream, what you answer, and the notes and the storyboard it makes for the film. Other people cannot read any of it, but the film may show what you told us. It is deleted with the dream.</li>
+          <li><b>The exact place of a dream, only if you point it out:</b> Google&apos;s number for that Street View picture, the direction you looked in, what you call the place, and how it looked in your dream. We never keep the picture, the address or the coordinates. It is deleted with the dream.</li>
           <li><b>Payments, if you buy dreams:</b> the pack, the price and Stripe&apos;s payment number. We never see your card number.</li>
         </ul>
 
@@ -27,6 +28,7 @@ export default function PrivacyPage() {
         <ul className="plain">
           <li><b>A private dream:</b> only you.</li>
           <li><b>A public dream:</b> everyone. They see its words, its city, your dream name, the sleep signs, its film if it has one, and your age range, gender and work if you filled them in.</li>
+          <li><b>The exact place of a dream:</b> only you. If you tick &quot;let everyone stand here too&quot; and the dream is public, everyone can stand there and read what you call it, but never how it looked in your dream. Don&apos;t share a home.</li>
           <li><b>A comment:</b> everyone who can see that dream.</li>
           <li><b>A message:</b> you and the person you wrote to.</li>
           <li><b>We, who run the site,</b> can open the database when we need to fix a problem or stop abuse.</li>
@@ -39,12 +41,13 @@ export default function PrivacyPage() {
           <li><b>Stripe</b> takes payments and gets your email when you buy.</li>
           <li><b>Google</b> or <b>Apple</b> tells us your email if you use their sign-in button.</li>
         </ul>
+        <p><b>Only when you open the map or Street View</b>, your browser loads them from <b>Google Maps</b>. Google then sees your internet address, what you search and where you look. We don&apos;t tell Google who you are or what you dreamt. This site includes Google Maps features and content; when you use them, the <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener">Google Maps/Google Earth Additional Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a> apply.</p>
         <p><b>Only when you tap the button for the director&apos;s first question</b>, that dream&apos;s words and then your answers can go to Qwen, an AI by <b>Alibaba Cloud</b> (Beijing, China), which writes the next question.</p>
-        <p><b>Only when you ask for a film</b>, we send that dream&apos;s words, its city, your film choices, your answers and the director&apos;s notes to <b>Alibaba Cloud</b> (Beijing, China), which writes the storyboard and makes the video, and the dream&apos;s words, the picture descriptions and the finished film to <b>Google</b> (Gemini), which draws the pictures and checks the result. The descriptions can use what you answered. We don&apos;t send your email or your dream name. If you never tap one of these two buttons, neither company gets your dream.</p>
+        <p><b>Only when you ask for a film</b>, we send that dream&apos;s words, its city, your film choices, your answers, the director&apos;s notes, and what you call the exact place and how it looked in your dream to <b>Alibaba Cloud</b> (Beijing, China), which writes the storyboard and makes the video, and the dream&apos;s words, the picture descriptions and the finished film to <b>Google</b> (Gemini), which draws the pictures and checks the result. The descriptions can use what you answered and what you told us about the place. The Street View picture is never sent to them. We don&apos;t send your email or your dream name. If you never ask for a question or a film, neither company gets your dream.</p>
         <p>We don&apos;t sell your data, and we don&apos;t show ads.</p>
 
         <h2>In your browser</h2>
-        <p>One cookie keeps you signed in. Your browser also keeps your language, your choices and a dream you have not posted yet. There are no advertising or tracking cookies.</p>
+        <p>One cookie keeps you signed in. Your browser also keeps your language, your choices and a dream you have not posted yet. We set no advertising or tracking cookies. Google may set its own while you use its map.</p>
 
         <h2>How long, and how to delete</h2>
         <ul className="plain">

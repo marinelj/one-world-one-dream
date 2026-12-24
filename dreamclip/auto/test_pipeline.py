@@ -1347,6 +1347,24 @@ class Run(unittest.TestCase):
             self.assertNotIn(word, public)
         self.assertIn("Alguien sin cara me perseguía", public)  # the dream's own words are still there
 
+    def test_the_real_place_reaches_the_director_and_the_critic_and_never_gets_public(self):
+        spot = {"name": "Lycée Ernesto", "look": "the same street, but under water", "pano": "CAoSabc"}
+        Fake.qwen_replies = [dict(GOOD_PLAN, title="Under water at Lycée Ernesto")]
+        st = pipeline.run(DREAM, "spot", self.root, 99, log=quiet, steps=("director",), spot=spot)
+        self.assertEqual(st["spot"], {"name": "Lycée Ernesto", "look": "the same street, but under water"})  # nothing of Google's
+        sent = lambda kind: [b["messages"][1]["content"] for k, b in Fake.log if k == kind]
+        for text in sent("qwen") + sent("qwen-critic"):
+            self.assertIn('(rule 9f, private), in the dreamer\'s own words:\n- They call it: "Lycée Ernesto"\n- How it looked in the dream: "the same street, but under water"\n', text)
+            self.assertNotIn("CAoSabc", text)
+        self.assertNotIn("Ernesto", json.dumps(sent("qwen-title"), ensure_ascii=False))
+        self.assertEqual(st["plan"]["title"], "Running from no face")
+        st["plan"]["shots"][0]["picture"] = "The gate of Lycée Ernesto"
+        self.assertNotIn("Ernesto", json.dumps(pipeline.storyboard_summary(st["plan"], st), ensure_ascii=False))
+
+    def test_without_a_place_nothing_changes(self):
+        self.assertIsNone(pipeline.clean_spot({"name": " ", "look": None}))
+        self.assertNotIn("real place", pipeline.director_message(DREAM))
+
     def test_a_title_that_can_not_be_made_does_not_stop_the_film(self):
         good, Fake.title_reply = Fake.title_reply, "sorry"
         try:

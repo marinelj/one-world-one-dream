@@ -45,5 +45,25 @@ class Answers(unittest.TestCase):
             self.ask(FakeDb(broken=(0, "curl error 28")))
 
 
+class Spot(unittest.TestCase):
+    """The real place the dreamer pointed out (dream_spots): only their words, and films work without the table."""
+    def ask(self, *reply):
+        db = FakeDb(broken=reply)
+        return worker.Worker(db, "", 0, 0, "test").dream_spot("d 1&x"), db.asked
+
+    def test_reads_only_the_dreamers_words(self):
+        spot, asked = self.ask(200, [{"name": " My *old* school ", "look": ""}])
+        self.assertEqual(spot, {"name": "My old school", "look": ""})
+        self.assertEqual(asked, ["/rest/v1/dream_spots?select=name,look&dream_id=eq.d%201%26x"])
+
+    def test_no_place_no_words_or_no_table_is_no_problem(self):
+        for reply in ((200, []), (200, [{"name": "", "look": ""}]), (404, {"code": "PGRST205", "message": "Could not find the table"})):
+            self.assertIsNone(self.ask(*reply)[0])
+
+    def test_a_failed_read_stops_before_money_is_spent(self):
+        with self.assertRaises(RuntimeError):
+            self.ask(0, "curl error 28")
+
+
 if __name__ == "__main__":
     unittest.main()

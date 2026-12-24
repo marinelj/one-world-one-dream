@@ -331,3 +331,31 @@ card numbers on a free site); keep it that way.
     Worker `onedream` > Settings > **Domains & Routes** > Add > Custom domain.
 51. **After a week on Cloudflare:** delete the Vercel project (vercel.com > `onedream` > Settings > Advanced > Delete)
     and its token (Account Settings > Tokens). Later, delete the Cloudflare token too if no more setup is planned.
+
+## L. The exact place in Google Street View (10 minutes, needs a card on file, made to stay at $0)
+
+Dreamers can point to the exact place of a dream. The button stays hidden until steps 52 to 55 are done.
+
+**Cost** (Google's price list, 24 Dec 2026): each time somebody opens the map to choose a place is 1 map load: the first 10,000
+a month are free, then $7 for 1,000. Each search in that map: also 10,000 a month free, then $5 for 1,000. Looking at a saved
+place is free without a limit. Google wants a billing account with a card anyway.
+
+**Where it can't be used:** Google does not let any site offer its maps in mainland China (also Vietnam, Cuba, Iran, North Korea,
+Syria). Visitors there don't see the button; everything else works. Remember this if you buy a domain for China (part D).
+
+52. **Switch on 3 Google services.** Use the Google account and project that already pay for the film pictures. Open each link,
+    check the project name at the top, press **Enable**:
+    [Maps JavaScript API](https://console.cloud.google.com/apis/library/maps-backend.googleapis.com),
+    [Maps Embed API](https://console.cloud.google.com/apis/library/maps-embed-backend.googleapis.com),
+    [Geocoding API](https://console.cloud.google.com/apis/library/geocoding-backend.googleapis.com).
+53. **Make a new key, only for this.** [Keys & Credentials](https://console.cloud.google.com/google/maps-apis/credentials) >
+    **Create credentials** > **API key**. Never use the key of the film pictures here: visitors' browsers can see this one.
+    - **API restrictions:** only the 3 services above.
+    - **Application restrictions:** Websites > add `https://onedream.topsecret-jia.workers.dev/*` (and your own domain later).
+    - Then limit the use: [Quotas](https://console.cloud.google.com/google/maps-apis/quotas) > Maps JavaScript API > if there is a row
+      for map loads **per day**, set it to `320`; Geocoding API > requests **per day** > `320`. That keeps both under 10,000 a month.
+      No such row? Then set a [budget alert](https://console.cloud.google.com/billing/budgets) of $1.
+54. **Give it to the site.** Cloudflare > Workers & Pages > `onedream` > Settings > **Variables and Secrets** > Add > type **Secret**,
+    name `GOOGLE_MAPS_KEY`, paste the key > **Deploy**. `/setup` then says "Street View is on".
+55. **Claude runs the SQL file** `supabase/migrations/20261224130000_dream_spots.sql` from the Air (or you paste it into Supabase >
+    SQL Editor > Run). Until then the button stays hidden.
