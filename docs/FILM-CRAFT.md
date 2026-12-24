@@ -13,14 +13,18 @@ dream's own words win.
 |---|---|---|---|
 | F1 | **One turning point.** Find the moment after which the dream is not the same, and build towards it | A 20-second film has room for one change | The storyboard must fill in `turn`: what changes, the picture before it and the picture after it. Without it, the free check sends the storyboard back |
 | 4b | **One story.** Each scene causes the next one ("so", "but"), never only "and then" | Without a cause between them, pictures are a slide show | The storyboard must tell its `story` in 2-4 sentences. The dream's own linking actions (I climb in, I follow them, I run back) must happen on screen |
-| 10b, 13 | **One unbroken shot, and a way from each picture to the next.** No cuts | The viewer travels through the dream. Where the video model finds no way between two pictures, it melts one into the other, and people fade in like ghosts | Every scene has a `link`: one movement into the next picture. The free check sends back a missing link, a cut and a "dissolve". A person who waits at a place already stands there in its first picture |
+| 10b, 13 | **One unbroken shot, and a way from each picture to the next.** No cuts | The viewer travels through the dream. Where the video model finds no way between two pictures, it cuts, or melts one into the other, and people fade in like ghosts | Every scene has a `link`: one movement into the next picture. The free check sends back a missing link, a cut and a "dissolve". The film is made in 5 legs, see "Five legs, one shot" |
+| 2a | **What the dreamer does is seen.** Each strong action gets its own seconds | A picture that shows an action as already done loses the most exciting second of the dream | The dreamer's actions are part of `coverage`, and the critic goes through the verbs of the dream one by one |
+| 3c | **Carried.** When something carries the dreamer, a part of it is close in the lower picture and the ground is far below | A head that floats beside the view carries nobody | The still says from where the dreamer sits, and what is under them |
+| 7 | **No invented lines.** When the dream only says that somebody shouts, the words can't be understood | An invented line gives a reason that the dreamer does not have | Director rule 7: voice and face show it |
 | F2 | **One shot, one job.** Each picture gives one new fact or feeling | A shot that repeats the last one is lost time | Each picture has a `job`. Two pictures with the same job are sent back |
-| F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture. A thing that is left behind must be visible where it was left |
+| F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture. A thing that is left behind must be visible where it was left. A **discovery is held back**: no earlier picture shows it, and none shows its place empty |
 | F4 | **Distance is emotion.** Wide for a place, a crowd or loneliness; close for a feeling or a threat | Shot size sets how near we feel to a person ([source](https://studiobinder.com/blog/ultimate-guide-to-camera-shots/)), and very close can feel like an invasion ([source](https://faculty.salisbury.edu/~axsharma/mywebs/efp/gramtv.html)) | Each picture has a `size`, and a film needs at least two sizes |
+| F4a | **The view travels**, also in one place | Five pictures with the same house in the same corner are a photo with changing people | Each picture has a `view`: from where, to where, up or down. Only "before" and "after" may share one |
 | F5 | **One fixed list.** Describe each face, outfit, house and object once, then repeat the same words. Only the look, never an action | The models remember nothing between two shots | `fixed` holds the list. The code, not the director, copies the exact words into each picture and clip that shows them, and gives the image model the earlier picture that shows them (see "Guide pictures") |
 | F5a | **A house has an outside.** From the beach or from its own deck, it is the same house | Words like "white beach house" fit a mansion and a cottage | The outside of a house has its own entry in `fixed`, and every picture that shows it names it in `shows` |
 | F6 | **Light follows the feeling.** Change it when the mood changes, never at random | Colour and light are how a film dream often tells us that something is off ([study](https://link.springer.com/article/10.1023/A%3A1022138301774)) | Each picture has its own `light`. It wins over the light in the film style, but stays inside a light the dreamer chose |
-| F7 | **Movement carries the viewer.** A scene ends with a movement or a look that leads into the next one | The eye follows it ([source](https://www.studiobinder.com/blog/match-cuts-types-of-cuts/)) | The last beat of a scene is its `link`. There are no cuts since 23 Dec 2026 |
+| F7 | **Movement carries the viewer.** A scene ends with a movement or a look that leads into the next one | The eye follows it ([source](https://www.studiobinder.com/blog/match-cuts-types-of-cuts/)) | The last beat of a scene is its `link`. There are no cuts since 23 Dec 2026. When the same person is in two pictures in two different places, the view first turns away until a wall or darkness fills it |
 | F8 | **Sound carries the mood.** Near silence for eerie moments | What we hear tells us how to feel about what we see | Each clip has its own `sound`, so party noise no longer plays in the empty house |
 | F9 | **Dreams stay a little wrong.** Keep the strange details, never explain them | It is what makes it a dream and not a story | The director may not explain or add strangeness, and both checkers are told that it is not a mistake |
 | F10 | **Rhythm.** Shorter shots while the tension grows, the longest one for the change | The viewer needs time to see what is different | Clips last 3 seconds or more. The free check sends the storyboard back when the "after" is not the longest clip |
@@ -85,6 +89,34 @@ says what to take from each of them, and to take nothing else (`still_guides` in
 The place comes first. Then the code picks the picture that shows most of what is still missing. A guide costs about
 0.012 CNY.
 
+## Five legs, one shot
+
+Until 24 December 2026 HappyWan got all 5 pictures at once and made one video of 20 seconds. That works when the views are near each other.
+In the first film whose views really travel (rule F4a) it cut 4 times. So a film is now made in 5 legs: leg k starts **exactly** on
+picture k and ends **exactly** on picture k+1 (`video_clips`, `LEGS_SYSTEM` in `pipeline.py`).
+
+- **Same price** (0.30 CNY a second, 6.00 CNY a film), and one bad leg costs about 1 CNY to make again, not 6.
+- **No seam:** the picture where two legs meet is shown once, and their sounds overlap for 0.2 seconds (`join_filter_graph`).
+- **The text of each leg is written after the pictures are drawn.** The picture check says what each picture really shows (`really_drawn`),
+  and everything that differs between the first and the last picture of a leg must happen in it.
+- **Nobody is simply there.** When the first picture already shows the place without the person, the text says where they come from.
+
+Seen in two films with legs (10 legs): 9 were right at the first try, 1 blended two rooms and was right at the second try.
+
+## Our film against the plain video model
+
+24 December 2026, one dream from a public forum, the same model (HappyWan), length and size. One film was made by our film maker (with
+answers played by an AI), the other from the dream text alone. Two Gemini models compared them blind, in both orders:
+
+| What the judge knew | Our film chosen | Plain model chosen |
+|---|---|---|
+| Only the dream text | 0 of 4 | **4 of 4** |
+| The dream text and the dreamer's 3 answers | **3 of 4** | 1 of 4 |
+
+- **The plain model is good at telling the events.** It showed an action that our storyboard had lost. That is why rule 2a now asks for it.
+- **It can't know what the dreamer did not write:** it invented a stranger for the dreamer, another street and another animal, and it cut 3 times.
+- **So the answers are our edge**, together with the dreamer's own eyes. This is one dream and a machine as the judge, so it is a hint and not a proof.
+
 ## Where normal film rules do not fit these AI models
 
 - **Starting the next scene's sound early (a "J-cut").** An editor has extra sound before each picture. HappyWan makes
@@ -110,7 +142,9 @@ The place comes first. Then the code picks the picture that shows most of what i
    and is nothing impossible or suddenly different? The code tells it which people, houses and objects to compare in which
    pictures. One wrong thing is repaired from the picture's own first draft. If that does not work, or if more is wrong, the
    picture is drawn again from the start. After that, the pictures are compared two by two (the same room, the same house,
-   the same armchair) by a Gemini that does not know the story, about 0.01 CNY for each pair.
+   the same armchair) by a Gemini that does not know the story, about 0.01 CNY for each pair. Ground, water and sky are not compared as
+   things. Before a difference counts, one more question asks if the story makes it (a hole that is dug): without it, good pictures were
+   paid for again.
 4. **The dreamer**, who sees the 5 pictures before the video is made.
 5. **Film check** (`filmcheck.py`), when the film is finished:
    - **Measured, free:** frozen parts, black or white parts, speckles in a scene change, a picture that never appears, a

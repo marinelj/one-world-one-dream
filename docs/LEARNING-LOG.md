@@ -697,3 +697,26 @@ Vercel, GitHub.
      search and the embedded view can't.
 - **Proof:** `js/spot.js`, `web/tests/e2e-spot.cjs`, `web/tests/spots.test.mjs`. **Not proven yet:** that the real film director uses the
   place well (rule 9f). The next storyboard of a dream with a place shows it.
+
+#### 2026-12-24: Three real dreams, and an honest race against the plain model
+- **What happened:** we filmed three real dreams that three people had posted on the open internet (their texts and films stay out of this
+  repo). The director asked its 3 questions, an AI played the dreamer. After each film the faults became rules for the next one. Then the same video
+  model got one of the dreams as plain text, without us. All of it cost 49.65 CNY at list prices, storyboards and tests included.
+- **Lesson:**
+  1. **Know what the plain model can do before you say what you are better at.** It told the events of the dream very well, and even showed an
+     action that our storyboard had lost. Two blind judges who knew only the dream text chose it 4 times out of 4.
+  2. **The answers are our edge.** When the judges also knew the dreamer's 3 answers, they chose our film 3 times out of 4. The plain model
+     can't show what nobody told it. So the questions are the product, and the pipeline is how the answers get on the screen.
+  3. **Pictures that travel need legs.** With all 5 pictures as keyframes of one video, the model cut 4 times. With 5 videos, each from one picture to
+     the next one, there was no cut in 2 films, for the same price, and a bad part costs 1 CNY to make again instead of 6.
+  4. **Write the text for the video after the pictures are drawn, from what is really in them.** The plan said "the hands come later", the
+     picture already had the hands. A text that follows the plan then forbids what the last frame shows.
+  5. **A checker needs to know the story before it calls a change a mistake.** "The hole looks different" was right, because the dream digs it.
+     Three false alarms cost 1.1 CNY for new pictures.
+  6. **A film that shows its last picture in the first second has nothing left to tell.** Hold a discovery back, and don't show its place empty either.
+  7. **Don't test a rule with its own example.** The first test of the new rule about actions passed, but the rule quoted that very action. We
+     took a neutral example and tested again.
+  8. **Count the calls of a helper, not only the money.** Asking the helper on the other computer for every small look used up its weekly limit
+     in the middle of the job. Now one call does several steps.
+- **Proof:** `class Legs` in `test_pipeline.py`, `test_gate2_keeps_a_difference_that_the_story_makes` in `test_filmcheck.py`, the table in
+  `docs/FILM-CRAFT.md`. **Not proven:** real dreamers have not judged any of this, and the race was run with one dream only.

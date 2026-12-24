@@ -6,9 +6,10 @@ Two parts:
              that never appears, a written cut that never comes, a jump that nobody asked for.
   look()     a paid look by Gemini (about 0.2 CNY): wrong rooms, houses or things that change, missing moments of the dream.
 
-A one-shot film (one video through all the pictures) is looked at scene by scene with the times of the storyboard. In it, every
-cut is wrong, and so is a picture that melts into the next one. Making one scene again means making the whole film again
-(6.00 CNY), so nothing does that by itself: the owner decides (make_dream.py --redo-clip film).
+In a one-shot film every cut is wrong, and so is a picture that melts into the next one. Its legs are clips like any other: one of
+them can be made again alone (about 1.20 CNY). A one-shot film without legs (started on 23 or 24 Dec 2026) is one video, looked at
+with the times of the storyboard; making one scene again means making the whole film again (6.00 CNY), so nothing does that by
+itself: the owner decides (make_dream.py --redo-clip film).
 
 Nothing here makes or changes a film. The result says what is wrong, where, and which step can repair it:
   "join"  join the clips again (free; run_join does it by itself)
@@ -128,7 +129,7 @@ def timeline(plan, out, seconds):
     """[{"id", "start", "full", "end"}]: when each clip starts, when its first picture is fully there (after a blend), and
     when it ends. A join that fell back to plain cuts is recognised by the film's length. Returns (timeline, planned length)."""
     clips = plan["clips"]
-    if plan.get("one_shot"):  # one video: its scenes begin when the storyboard says
+    if pipeline.one_video(plan):  # its scenes begin when the storyboard says
         times, at = [], 0.0
         for c in clips:
             times.append({"id": c["id"], "start": round(at, 3), "full": round(at, 3), "end": round(at + c["duration"], 3)})
@@ -137,12 +138,14 @@ def timeline(plan, out, seconds):
         times[-1]["end"] = round(max(length, times[-1]["start"] + 0.5), 3)
         return times, length
     durations = [pipeline.probe_duration(clip_file(out, c), c["duration"]) for c in clips]
+    if plan.get("legs"):  # the first frame of a leg is the last one of the leg before it, and is shown once
+        durations = durations[:1] + [d - 1.0 / FPS for d in durations[1:]]
     blended, plain = [], []
     for times, transitions in ((blended, pipeline.join_transitions(plan)), (plain, [("cut", 0.0)] * (len(clips) - 1))):
         end = 0.0
         for i, d in enumerate(durations):
             td = 0.0
-            if i and transitions[i - 1][0] != "cut":
+            if i and transitions[i - 1][0] not in ("cut", "leg"):
                 td = max(0.05, min(float(transitions[i - 1][1]), end * 0.4, d * 0.4))
             start = max(0.0, end - td)
             end = start + d
@@ -157,7 +160,7 @@ def clip_file(out, c):
 
 def made_as(plan, c):
     """The video file that this scene is in: its own clip, or the one video of a one-shot film."""
-    return {"id": pipeline.FILM_ID} if plan.get("one_shot") else c
+    return {"id": pipeline.FILM_ID} if pipeline.one_video(plan) else c
 
 
 def melts(frames):
@@ -259,7 +262,7 @@ def _measure(film, info, plan, out):
         if pic is None:
             continue
         first = int(x["start"] * FPS)
-        if plan.get("one_shot"):  # the shot passes through the picture somewhere near its time, maybe from another angle: a hint
+        if pipeline.one_video(plan):  # the shot passes through the picture somewhere near its time, maybe from another angle: a hint
             if max([likeness(f, pic) for f in frames[max(0, first - 2 * FPS):int((x["end"] + 2) * FPS):3]] or [0.0]) < SAME_PICTURE:
                 found.append(problem("passed_by", x["id"], x["start"], "the film never quite reaches the picture %s" % c["first_still"], "clip"))
             continue
@@ -272,7 +275,7 @@ def _measure(film, info, plan, out):
     # Cuts: the ones between clips are ours. Inside a clip, only a written cut may come, and it must come.
     cuts = jumps(frames)
     if plan.get("one_shot"):
-        dark = lambda t: any(empty[max(0, int(t * FPS) - 4):int(t * FPS) + 5])  # the dreamer's eyes close and open
+        dark = lambda t: any(empty[max(0, int(t * FPS) - 8):int(t * FPS) + 9])  # the dreamer's eyes close and open, or the view turns out of the dark
         found += [problem("jump", clip_at(times, t), t, "the film cuts, but it should be one unbroken shot", "clip") for t in cuts if not dark(t)]
         found += [problem("melt", clip_at(times, a), a, "one picture melts into another one, or somebody fades in like a ghost", "clip", b) for a, b in melts(frames)]
         return _with_sound(film, info, seconds, times, cuts, found)
@@ -336,6 +339,15 @@ COMPARE = """You compare two pictures. You know nothing about where they come fr
 4. "same": "yes" if it can be the very same one, "no" if it must be another one, "unclear" if too little of it is visible in one of the images.
 Reply with one JSON object only: {"first":"","second":"","differences":[],"same":"yes"}"""
 
+# Asked only when the two pictures differ, without the pictures: the comparer does not know the story, so it can't know that a
+# well which is only a line in picture 1 is dug out in picture 3 because the dream says so.
+WANTED = """A film goes through these scenes, in this order:
+%s
+
+Somebody who does not know the story compared "%s" in the pictures of %s and %s, and found this difference: %s
+Is this difference what the story does to it between these two scenes (it is dug, opened, built, broken, cleaned, filled, emptied, grown, wet, dirty, put on or taken off, as the texts say), or is it a mistake (the texts don't ask for it: another shape, material, colour, number of floors, another object)?
+Reply with one JSON object only, "why" in at most 25 words: {"why":"","wanted":"yes|no"}"""
+
 WITNESS = """These images are from one short view of a silent film, in the right order. You know nothing about its story, so write only what you see, and do not guess why.
 - "place": indoors or outdoors, what kind of place, and its fixed parts (floor or ground, walls, windows and doors, stairs, big furniture).
 - "people": how many you can count, about how old, what they wear, and what each of them does. "nobody" if there is nobody.
@@ -361,6 +373,9 @@ Reply with one JSON object only, with one entry for every moment:
 {"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}]}"""
 
 LOOK_KINDS = {"wrong_place": "another place", "changed": "it changed", "against": "not what was planned", "missing_moment": "missing"}
+# The last word counts: a "beach house" and a "street lamp" are things.
+_GROUND = re.compile(r"\b(?:slopes?|hills?|hillsides?|mountains?|ground|floor|fields?|roads?|streets?|alleys?|alleyways?|paths?|pavement|gardens?|yards?|lawn|"
+                     r"beach|sand|sea|ocean|water|lake|river|sky|forest|woods|desert|snow|grass)$", re.I)
 _PERSON = re.compile(r"\b(?:m[ae]n|wom[ae]n|boys?|girls?|persons?|people|child|children|teenagers?|adults?|male|female|years? old|(?:early|mid|late)[- ](?:teens|\w+ties)|hair|beard|faces?|clothes)\b", re.I)
 
 
@@ -445,6 +460,12 @@ def is_person(fixed):
     return bool(_PERSON.search(fixed.get("look") or ""))
 
 
+def is_ground(fixed):
+    """Ground, water and sky belong to the place. They are not things that must look the same in another picture: a hole that is dug
+    into a slope, or its fence posts in another order, made "another slope" (24 Dec 2026, three false alarms and 1.1 CNY of new pictures)."""
+    return bool(_GROUND.search(re.split(r",| with | of | in | at | on ", fixed.get("name") or "")[0].strip()))
+
+
 def thing_words(name):
     return '"%s". If there are several of them, take the one that is most like the one in the other image' % name
 
@@ -475,7 +496,7 @@ def compare_pairs(asker, pairs):
 def picture_pairs(plan):
     """[(earlier still, later still, thing or None for the place)]: what must look the same in two pictures. People are
     left out: someone who does not know the story can't tell who is who."""
-    things = {f["name"] for f in plan.get("fixed") or [] if not is_person(f)}
+    things = {f["name"] for f in plan.get("fixed") or [] if not is_person(f) and not is_ground(f)}
     out = []
     for s in plan["stills"]:
         if s.get("same_place_as"):
@@ -499,13 +520,28 @@ def compare_stills(plan, out, ledger, room_for=0.0, log=print):
             if not pipeline.to_jpeg(src, small[sid], 1024):
                 small[sid] = src
         answers = compare_pairs(asker, [(small[a], small[b], n) for a, b, n in pairs])
+        story = wanted_by_story(asker, plan, [(p, x) for p, x in zip(pairs, answers) if x and x.get("same") == "no"])
     wrong = {}
     for (a, b, n), got in zip(pairs, answers):
         if got and got.get("same") == "no":
+            if (a, b, n) in story:
+                log("stills critic: %s differs in %s and %s, but the story asks for it (%s)" % (n or "the place", a, b, story[a, b, n]))
+                continue
             wrong.setdefault(b, []).append({"other": a, "thing": n, "what": differences(got), "first": str(got.get("first") or "").strip()})
     log("stills critic: %d pair(s) compared, %s" % (sum(1 for x in answers if x), "all the same" if not wrong else "different: " + ", ".join(
         "%s in %s and %s" % (w["thing"] or "the place", w["other"], b) for b, ws in sorted(wrong.items()) for w in ws)))
     return wrong
+
+
+def wanted_by_story(asker, plan, found):
+    """{pair: why} of the differences that the story itself makes. found: [((earlier still, later still, thing or None), answer)].
+    Without this question a well that is dug in the dream was "another well", and three good pictures were paid for again
+    (24 Dec 2026). Costs about 0.005 CNY a difference; no answer means that the difference counts."""
+    if not found:
+        return {}
+    scenes = "\n".join("%s: %s" % (s["id"], s["prompt"].split("\n\nVisual quality fix")[0]) for s in plan["stills"])
+    got = asker.ask_all([(WANTED % (scenes, n or "the place", a, b, differences(x)), []) for (a, b, n), x in found])
+    return {p: str(g.get("why") or "").strip() for (p, _), g in zip(found, got) if g and str(g.get("wanted") or "").strip().lower() == "yes"}
 
 
 def differences(got):
@@ -583,7 +619,7 @@ def film_pairs(plan, all_views):
     clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
     still = {s["id"]: s for s in plan["stills"]}
     prompt = {c["id"]: c.get("prompt") or "" for c in plan["clips"]}
-    things = [f["name"] for f in plan.get("fixed") or [] if not is_person(f)]
+    things = [f["name"] for f in plan.get("fixed") or [] if not is_person(f) and not is_ground(f)]
     start = lambda v: view_times(v[1], v[2])[0]
     end = lambda v: view_times(v[1], v[2])[-1]
     out = []
@@ -773,7 +809,7 @@ def in_words(res, only_broken=False):
 def broken_clips(state):
     """The clips that the last check found broken and that were not made again yet."""
     before = {x["clip"] for x in state.get("clip_redone") or []}
-    if (state.get("plan") or {}).get("one_shot"):
+    if pipeline.one_video(state.get("plan") or {}):
         return []  # the whole film would be paid again, so the owner decides
     problems = (state.get("film_check") or {}).get("problems") or []
     return sorted({p["clip"] for p in problems if p["kind"] in BROKEN and p["fix"] == "clip" and p["clip"]} - before)
@@ -783,13 +819,15 @@ def correction(state, cid):
     """What the video model must get right this time, from the problems that the last check found in this clip."""
     problems = [p for p in (state.get("film_check") or {}).get("problems") or [] if p["clip"] == cid or cid == pipeline.FILM_ID]
     words = ["The picture never stands still: the camera and the people keep moving the whole time."] if any(p["kind"] == "frozen" for p in problems) else []
+    if any(p["kind"] in ("jump", "melt") for p in problems):
+        words.append("One unbroken camera move, without any cut or blend: every step of the way from the first frame to the last frame is seen.")
     return " ".join(words + [p["prompt_fix"] for p in problems if p.get("prompt_fix")])
 
 
 def repair_words(plan, p):
     if p["fix"] == "join":
         return "join again, free"
-    if plan.get("one_shot"):
+    if pipeline.one_video(plan):
         return "make the whole film again, %.2f CNY" % (sum(c["duration"] for c in plan["clips"]) * pipeline.VIDEO_CNY_PER_S)
     secs = next((c["duration"] for c in plan["clips"] if c["id"] == p["clip"]), None)
     return "make %s again, %.2f CNY" % (p["clip"], secs * pipeline.VIDEO_CNY_PER_S) if secs else "look at it"
