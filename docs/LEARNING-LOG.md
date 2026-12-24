@@ -682,3 +682,16 @@ Vercel, GitHub.
 - **Proof:** the same 8 dreams with the new rules: 0 of 48 questions ask for a body feeling or a measure. The answers came from a pretend
   dreamer, so real dreamers still have to show it. `web/lib/director-questions.ts`, `web/tests/questions.unit.test.mjs`, steps 1b2 to 1e
   in `web/tests/e2e-films.cjs`.
+
+#### 2026-12-24: A whole dream film from code alone
+- **What happened:** the owner asked if Claude can make a film by itself: questions, storyboard, key frames and movie. The result is
+  "The Lamps She Left On", 41 seconds, one unbroken shot, made with Blender and Python in the cloud. No picture or video AI, 0 CNY.
+- **Lesson:**
+  1. **Real 3D objects [remain consistent throughout the sequence](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#254-remain-consistent-throughout-the-sequence).**
+     Nothing melts between two places, because the camera really goes from one to the other. The door to the morning is a Ray Portal.
+  2. **One file holds the timing** (`story.py`). Picture and sound both read it, so every lamp and its note come together.
+  3. **Few samples are enough when the noise stands still:** 6 samples, a denoiser, a fixed seed and an average over 5 frames.
+     The 984 frames took 2.2 hours on 4 CPU cores.
+  4. **Where it [falls short](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#195-fall-short-of--where-it-falls-short):**
+     people made from code look like dolls, and every dream needs its own hand-built world. So this doesn't replace the film maker.
+- **Proof:** `video3d/paper-boat/`. The sound was only measured, nobody has judged it by ear yet.

@@ -1,13 +1,17 @@
 """From linear EXR to a finished picture: exposure, bloom, AgX film look, colour, vignette, grain."""
+import glob
+import importlib.util
 import os
 import numpy as np
-import bpy
+import OpenEXR
 import PyOpenColorIO as OCIO
 from scipy import ndimage
 
 import story as S
 
-_cfg = OCIO.Config.CreateFromFile(os.path.join(bpy.utils.system_resource("DATAFILES"), "colormanagement", "config.ocio"))
+# Blender's own colour rules, read without starting Blender (its threads do not survive a worker process)
+_dir = importlib.util.find_spec("bpy").submodule_search_locations[0]
+_cfg = OCIO.Config.CreateFromFile(glob.glob(os.path.join(_dir, "*", "datafiles", "colormanagement", "config.ocio"))[0])
 _lt = OCIO.LookTransform(src="Linear Rec.709", dst="AgX Base sRGB", looks="AgX - Medium High Contrast")
 try:
     _cpu = _cfg.getProcessor(_lt).getDefaultCPUProcessor()
@@ -25,14 +29,10 @@ def exposure(t):
 
 
 def read_exr(path):
-    im = bpy.data.images.load(path)
-    im.colorspace_settings.name = "Linear Rec.709"
-    w, h = im.size
-    a = np.empty(w * h * im.channels, np.float32)
-    im.pixels.foreach_get(a)
-    a = a.reshape(h, w, im.channels)[::-1, :, :3].copy()
-    bpy.data.images.remove(im)
-    return a
+    with OpenEXR.File(path) as f:
+        ch = f.channels()
+        a = ch["RGB"].pixels if "RGB" in ch else np.stack([ch[c].pixels for c in "RGB"], -1)
+    return np.asarray(a[..., :3], np.float32)
 
 
 def _half(a):

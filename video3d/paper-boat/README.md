@@ -13,7 +13,7 @@ AI, no downloaded models, textures or sounds. Cost: 0.
 | `finish.py` | Calms the last render noise, Full HD, film grain, title, fade, sound |
 
 ```bash
-pip install bpy pillow scipy opencolorio            # Blender 5.3 needs Python 3.13
+pip install bpy pillow scipy opencolorio OpenEXR            # Blender 5.3 needs Python 3.13
 python textures.py tex
 python scene.py --tex tex --out frames --samples 6  # 984 frames, 7-18 s each on 4 CPU cores; starts again where it stopped
 python sound.py sound.wav

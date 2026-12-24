@@ -8,6 +8,7 @@ after, only where nothing moves), Full HD, a little film grain, the title, and t
 import argparse
 import os
 import subprocess
+from multiprocessing import get_context
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 import numpy as np
@@ -39,14 +40,14 @@ def title(font):
     """white letters with a soft shadow, drawn once"""
     m = Image.new("L", (W, H), 0)
     d = ImageDraw.Draw(m)
-    f1, f2 = ImageFont.truetype(font, 92), ImageFont.truetype(font, 38)
-    d.text((W / 2, H * .205), TITLE, font=f1, fill=255, anchor="mm")
+    f1, f2 = ImageFont.truetype(font, 92), ImageFont.truetype(font, 50)
+    d.text((W / 2, H * .170), TITLE, font=f1, fill=255, anchor="mm")
     x = W / 2 - sum(d.textlength(c, font=f2) + 7 for c in LINE) / 2
     for c in LINE:
-        d.text((x, H * .285), c, font=f2, fill=225, anchor="lm")
+        d.text((x, H * .258), c, font=f2, fill=255, anchor="lm")
         x += d.textlength(c, font=f2) + 7
-    sh = m.filter(ImageFilter.GaussianBlur(14))
-    return np.asarray(m, np.float32)[..., None] / 255, np.asarray(sh, np.float32)[..., None] / 255
+    sh = np.asarray(m.filter(ImageFilter.GaussianBlur(14)), np.float32)[..., None] / 255
+    return np.asarray(m, np.float32)[..., None] / 255, np.clip(sh * 1.9, 0, 1)
 
 
 def one(job):
@@ -74,7 +75,7 @@ def one(job):
         a = a * (1 - .95 * u * m) + np.array([1, .97, .90], np.float32) * .95 * u * m
     lum = a.mean(-1, keepdims=True)
     g = np.random.default_rng(f).standard_normal((H, W), np.float32)
-    a = a + (ndimage.gaussian_filter(g, .8) * .030)[..., None] * (1 - .6 * lum)
+    a = a + (ndimage.gaussian_filter(g, .9) * .022)[..., None] * (1 - .6 * lum)
     k = min(t / .9, 1) * min(max((S.DUR - 1 / S.FPS - t) / 1.0, 0), 1)
     return (np.clip(a * k, 0, 1) * 255 + .5).astype(np.uint8).tobytes()
 
@@ -83,11 +84,11 @@ if __name__ == "__main__":
     A = ap.parse_args()
     a, b = [int(x) for x in A.range.split(":")]
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(S.FPS), "-i", "-",
-           "-ss", str(a / S.FPS), "-t", str((b - a) / S.FPS), "-i", A.sound, "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
+           "-ss", str(a / S.FPS), "-t", str((b - a) / S.FPS), "-i", A.sound, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-vf", "scale=out_color_matrix=bt709",
            "-c:a", "aac", "-b:a", "224k", "-movflags", "+faststart", "-shortest", A.film]
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    with ProcessPoolExecutor(A.workers) as ex:
+    with ProcessPoolExecutor(A.workers, mp_context=get_context("spawn")) as ex:
         for raw in ex.map(one, [(f, A.frames, A.font) for f in range(a, b)], chunksize=12):
             ff.stdin.write(raw)
     ff.stdin.close()
