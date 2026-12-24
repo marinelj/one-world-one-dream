@@ -42,7 +42,7 @@ changes. Cloudflare builds from GitHub (Workers Builds) on every merge to `main`
 | Build command | `npx opennextjs-cloudflare build` |
 | Deploy command | `npx opennextjs-cloudflare deploy` (other branches: `npx opennextjs-cloudflare upload`) |
 | Build variables | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
-| Worker secrets | `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `QWEN_API_KEY` (the film director's questions; without it the site asks its fixed ones) |
+| Worker secrets | `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `QWEN_API_KEY` (the film director's questions; without it the site asks its fixed ones), `GOOGLE_MAPS_KEY` (the exact place in Street View; without it the button is hidden) |
 
 `scripts/site-setup/setup_cloudflare.py` sets the variables, secrets, Stripe webhook and sign-in links (owner steps:
 `docs/OWNER-STEPS.md` part K). Try the Worker on your computer with `npm run cf:preview` (put the server values in
@@ -192,6 +192,7 @@ npm run build && npm start &                # and in another terminal:
 node tests/e2e.cjs                          # needs Playwright
 node tests/e2e-films.cjs                    # dream films in the browser, with the fake film worker
 node tests/e2e-own.cjs                      # the owner's start button while films are closed, with the fake film worker
+node tests/e2e-spot.cjs                     # the exact place in Street View, on a pretend Google (site started with GOOGLE_MAPS_KEY=test-key)
 node tests/e2e-social.cjs                   # "Continue with Google / Apple", round trip through a pretend provider
 node tests/e2e-packs.cjs                    # buy, pay, webhook, refund, against the fake Stripe
 node tests/e2e-account.cjs                  # "Delete my account" (same settings as e2e-packs)

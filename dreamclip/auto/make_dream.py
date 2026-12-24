@@ -13,6 +13,8 @@
                              recurring, age, gender, job (see --list-options; default auto)
   --answer feel="..."        what the dreamer answers to a question before the film (rule 9e); repeat it, at most 3. Ids:
                              feel, odd, known, stranger, person, where (see --list-options)
+  --spot-name "..." --spot-look "..."   the real place where the dream happened: what the dreamer calls it, and how it
+                             looked in the dream (rule 9f)
   --list-options             print every film choice (data/film-options.json) and stop
   --retry-failed             make clips again that HappyWan failed (failed tasks are not billed), and clips that the film
                              check found broken (each one once, paid)
@@ -88,7 +90,9 @@ def main(argv):
     try:
         state = pipeline.run(dream, name, root, cap, steps=steps, place=arg(argv, "--place"), retry_failed="--retry-failed" in argv,
                              style=style, people=people, choices=choices, note=arg(argv, "--note"),
-                             max_director_rounds=d_rounds, answers=answers, redo=[argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--redo-clip"])
+                             max_director_rounds=d_rounds, answers=answers,
+                             spot={"name": arg(argv, "--spot-name"), "look": arg(argv, "--spot-look")},
+                             redo=[argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "--redo-clip"])
     except pipeline.PipelineError as e:
         print("STOPPED: %s" % e)
         return 2

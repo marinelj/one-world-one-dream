@@ -3,6 +3,7 @@ import { socialProviders } from '@/lib/auth-providers';
 import { hasSupabase, secretKey, SUPABASE_URL } from '@/lib/env';
 import { qwenAccess } from '@/lib/director-questions';
 import { stripeMode, webhookSecret } from '@/lib/stripe';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import SeedButton from './SeedButton';
 
@@ -114,6 +115,17 @@ export default async function SetupPage() {
       ? { state: 'yes', title: 'The film director has its key', detail: 'It can ask its own questions about a dream, one at a time.' }
       : { state: 'wait', title: 'The film director has no key yet', detail: <>Dreamers get the fixed questions. Add the secret <code>QWEN_API_KEY</code> in Cloudflare: <code>docs/OWNER-STEPS.md</code>, step 5c.</> }
   );
+
+  // The exact place of a dream in Google Street View (js/spot.js).
+  if (hasSupabase && tablesOk) {
+    const { error: spotError } = await createAdminClient()?.from('dream_spots').select('dream_id', { head: true }).limit(1) ?? { error: null };
+    const key = Boolean(process.env.GOOGLE_MAPS_KEY);
+    checks.push(
+      key && !spotError
+        ? { state: 'yes', title: 'Street View is on', detail: 'Dreamers can point to the exact place of a dream. Visitors in countries where Google does not allow its maps, such as mainland China, do not see the button.' }
+        : { state: 'wait', title: 'Street View is off (optional)', detail: <>{spotError ? <>Run <code>supabase/migrations/20261224130000_dream_spots.sql</code> in the Supabase SQL Editor. </> : null}{key ? null : <>Add <code>GOOGLE_MAPS_KEY</code> in Cloudflare. </>}Steps: <code>docs/OWNER-STEPS.md</code>, part L.</> }
+    );
+  }
 
   // Dream packs (Stripe): the 4th SQL file, the two keys, and test or live mode.
   if (hasSupabase && tablesOk) {
