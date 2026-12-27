@@ -30,13 +30,16 @@ class Gemini:
     def __init__(self, verdict=VERDICT, same="yes", code=200, witness=WITNESS):
         self.verdict, self.same, self.code, self.witness, self.asked = verdict, same, code, witness, []
 
+    def sound(self):
+        return "0 s: waves"
+
     def __call__(self, method, url, headers=None, body=None, out_file=None, timeout=300):
         parts = body["contents"][0]["parts"]
         text = parts[0]["text"]
         kind = next(k for k in ("COMPARE", "WANTED", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
         self.asked.append((kind, text, [p["inlineData"]["mimeType"] for p in parts if "inlineData" in p]))
         answer = {"COMPARE": {"first": "wooden stairs on the right", "second": "x", "differences": ["no stairs", "another floor"], "same": self.same(text) if callable(self.same) else self.same},
-                  "WANTED": {"why": "the dream digs it", "wanted": "yes" if "a well" in text else "no"}, "WITNESS": self.witness, "LISTEN": {"heard": "0 s: waves"}, "JUDGE": self.verdict}[kind]
+                  "WANTED": {"why": "the dream digs it", "wanted": "yes" if "a well" in text else "no"}, "WITNESS": self.witness, "LISTEN": {"heard": self.sound()} if kind == "LISTEN" else None, "JUDGE": self.verdict}[kind]
         return self.code, json.dumps({"candidates": [{"content": {"parts": [{"text": answer if isinstance(answer, str) else json.dumps(answer)}]}}],
                                       "usageMetadata": {"promptTokenCount": 3000, "candidatesTokenCount": 300}})
 
@@ -164,6 +167,21 @@ class Measure(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.out, "film-check.jpg")))
         with open(os.path.join(self.out, "film-check.json"), encoding="utf-8") as f:
             self.assertEqual([m["there"] for m in json.load(f)["look"]["moments"]], ["yes", "weak", "yes"])
+
+    def test_a_line_that_nobody_heard_is_listened_to_once_more(self):
+        plan = copy.deepcopy(PLAN)
+        plan["clips"][1]["prompt"] = "0-3 s: the old man says: 'Cut it straight.'"
+        quiet, heard = Gemini(), ["0 s: waves", "1 s: Cut it straight!"]
+        quiet.sound = lambda: heard.pop(0)
+        res, g, ledger, _ = self.look(quiet, plan=plan)
+        self.assertEqual(len(g.of("LISTEN")), 2)
+        for _, text, _ in g.of("LISTEN"):
+            self.assertNotIn("straight", text)  # nobody tells the listener what to hear
+        self.assertIn("0 s: waves In the part from 3.0 to 6.0 s, heard once more, louder: 1 s: Cut it straight!", res["look"]["heard"])
+        self.assertIn("Cut it straight!", g.of("JUDGE")[0][1].split("What the witness heard")[1])
+        clear = Gemini()
+        clear.sound = lambda: "3 s: a man says, cut it straight"
+        self.assertEqual(len(self.look(clear, plan=plan)[1].of("LISTEN")), 1)  # heard the first time
 
     def test_another_room_is_named_with_its_clip_and_the_price_of_a_new_one(self):
         res, _, _, logs = self.look(Gemini(same="no"))
@@ -338,6 +356,20 @@ class OneShotFilm(unittest.TestCase):
     def test_a_cut_is_found(self):
         self.assertIn(("jump", "clip2"), self.kinds("-f", "lavfi", "-t", "4", "-i", self.MOVE, "-f", "lavfi", "-t", "5", "-i", "testsrc2=s=854x480:r=24", "-f", "lavfi", "-t", "9", "-i", "sine=frequency=400",
                                                     "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a"))
+
+    def test_a_cut_in_the_middle_of_a_movement_is_found(self):
+        """The view turns fast, and in the middle of the turn another place of the same colours stands there."""
+        side, high = filmcheck.SMALL_W, filmcheck.SMALL_H
+
+        def place(seed, x):  # blocks of 4 pixels in quiet colours; x moves the view to the side
+            grey = lambda u, v: 70 + (u * 7919 + v * 104729 + seed * 1299709) % 97
+            return [grey((i + x) // 4, y // 4) for y in range(high) for i in range(side) for _ in range(3)]
+        turn = [place(1, 2 * k) for k in range(24)]
+        self.assertEqual(filmcheck.jumps(turn), [])
+        cut = turn[:12] + [place(2, 2 * k) for k in range(12, 24)]
+        d = [filmcheck.difference(a, b) for a, b in zip(cut, cut[1:])]
+        self.assertLess(d[11], filmcheck.JUMP_TIMES * filmcheck.median(d))  # the movement hides it
+        self.assertEqual(filmcheck.jumps(cut), [0.5])
 
     def test_somebody_who_fades_in_is_found(self):
         night = self.MOVE.replace("0.05", "0.02").replace("orange", "maroon").replace("white", "green")

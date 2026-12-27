@@ -30,6 +30,10 @@ FPS = 24
 SMALL_W, SMALL_H = 64, 36                 # small copies are enough to compare pictures, and quick in plain Python
 SAME_PICTURE = 0.85                       # real films: 0.99 where the picture is, 0.32 where it is missing
 JUMP_MIN, JUMP_TIMES = 15.0, 4.0          # a scene cut changes this many grey levels, and this many times the usual movement
+# A cut in the middle of a movement changes the picture only a little more than the movement does. So the old view is first moved along with
+# the camera; what still differs then is 2.9 to 3.9 times as much as usual at the 3 cuts that were missed like this, and at most 1.7 times
+# where a view only moves fast, 2.3 where a light goes on (12 films, 27 Dec 2026).
+HIDDEN_LOOK, HIDDEN_TIMES, HIDDEN_X, HIDDEN_Y = 1.4, 2.6, 16, 6
 SPECKLES = 2.0                            # fine detail against the seconds around it: 1.2 at most in good films, 8.6 in a bad blend
 BLANK = 3.0                               # spread of the grey levels of an empty (black, white, one-colour) picture
 BLANK_S, WAKE_UP_S = 0.7, 2.0             # shorter is a normal fade; the last seconds may fade to white when the dreamer wakes
@@ -271,18 +275,39 @@ def clip_at(times, t):
     return next((x["id"] for x in reversed(times) if t >= x["start"] - 1e-6), times[0]["id"])
 
 
+def unlike(a, b):
+    """How different two frames are after the view of a was moved along with the camera (grey levels)."""
+    rows = [[[sum(f[k:k + 3]) / 3.0 for k in range(y * SMALL_W * 3, (y + 1) * SMALL_W * 3, 3)] for y in range(SMALL_H)] for f in (a, b)]
+    best = 255.0
+    for dx in range(-HIDDEN_X, HIDDEN_X + 1):
+        wide = SMALL_W - abs(dx)
+        left, right = [r[max(0, dx):max(0, dx) + wide] for r in rows[0]], [r[max(0, -dx):max(0, -dx) + wide] for r in rows[1]]
+        for dy in range(-HIDDEN_Y, HIDDEN_Y + 1):
+            pairs = list(zip(left[max(0, dy):], right[max(0, -dy):]))
+            best = min(best, sum(sum(map(abs, map(operator.sub, p, q))) for p, q in pairs) / float(wide * len(pairs)))
+    return best
+
+
 def jumps(frames):
-    """Seconds at which the picture jumps to another one."""
+    """Seconds at which the picture jumps to another one, also in the middle of a movement."""
     d = [difference(a, b) for a, b in zip(frames, frames[1:])]
-    out = []
+    out, known = [], {}
+
+    def left(i):
+        if i not in known:
+            known[i] = unlike(frames[i], frames[i + 1])
+        return known[i]
     for i, x in enumerate(d):
         near = d[max(0, i - 6):i] + d[i + 1:i + 7]
-        if x >= JUMP_MIN and x >= JUMP_TIMES * max(1.0, median(near)):
+        usual = max(1.0, median(near))
+        if x < JUMP_MIN or x < HIDDEN_LOOK * usual:
+            continue
+        if x >= JUMP_TIMES * usual or (left(i) >= JUMP_MIN and left(i) >= HIDDEN_TIMES * max(1.0, median(
+                [left(j) for j in range(max(0, i - 4), min(len(d), i + 5)) if j != i]))):
             out.append(round((i + 1) / float(FPS), 2))
     return out
 
 
-# ---------- part 1: measure (free) ----------
 def problem(kind, clip, at, what, fix, until=None):
     return dict({"kind": kind, "clip": clip, "at": round(at, 2), "what": what, "fix": fix}, **({"until": round(until, 2)} if until else {}))
 
@@ -804,6 +829,31 @@ def judge_text(dream, plan, all_views, seen, heard):
     return "\n\n".join(lines)
 
 
+def unheard(plan, heard):
+    """{clip: the lines} that are spoken in the storyboard and not in what the listener wrote down."""
+    letters = lambda x: re.sub(r"[\W_]+", "", str(x).lower())
+    lost = {c["id"]: [x for x in pipeline.spoken_lines(c.get("prompt")) if letters(x) and letters(x) not in letters(heard)] for c in plan["clips"]}
+    return {cid: lines for cid, lines in lost.items() if lines}
+
+
+def listen_again(asker, film, plan, times, heard, folder):
+    """A quiet line is easily missed in the sound of a whole film (27 Dec 2026: "shovel sounds", where an old man clearly speaks). So the part
+    where a missing line should be is heard once more, alone and louder. The listener is not told which words we hope for."""
+    lost, jobs, parts = unheard(plan, heard), [], []
+    for x in times:
+        wav = os.path.join(folder, "again-%s.wav" % x["id"])
+        if x["id"] in lost:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "%.2f" % max(0, x["start"] - 0.3), "-t", "%.2f" % (x["end"] - x["start"] + 0.6), "-i", film,
+                            "-vn", "-ac", "1", "-ar", "16000", "-af", "dynaudnorm=f=200:g=5:m=20", wav], capture_output=True)
+            if os.path.isfile(wav):
+                jobs.append((LISTEN, [("The sound:", wav)]))
+                parts.append(x)
+    for x, got in zip(parts, asker.ask_all(jobs) if jobs else []):
+        if got and str(got.get("heard") or "").strip():
+            heard += " In the part from %.1f to %.1f s, heard once more, louder: %s" % (x["start"], x["end"], str(got["heard"]).strip())
+    return heard.strip()
+
+
 def look(dream, plan, film, measured, out, ledger, log=print):
     """Ask Gemini to watch the film, in small questions. Returns our own shape or {"skipped": reason}. It never stops a film."""
     try:
@@ -812,7 +862,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
         return {"skipped": str(e)}
     all_views = views(measured["timeline"], measured["cuts"], measured["seconds"])
     pairs = film_pairs(plan, all_views)
-    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY > ledger.cap + 1e-9:
+    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1 + len(unheard(plan, ""))) + JUDGE_CNY > ledger.cap + 1e-9:
         return {"skipped": "no budget left below the cap of %.2f CNY" % ledger.cap}
     with asker, tempfile.TemporaryDirectory() as td:
         wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])})
@@ -829,6 +879,8 @@ def look(dream, plan, film, measured, out, ledger, log=print):
         compared = compare_pairs(asker, [(shot[a], shot[b], name) for a, b, _, name, _ in pairs])
         told = answers[:len(all_views)]
         heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
+        if heard:
+            heard = listen_again(asker, film, plan, measured["timeline"], heard, td)
         seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
                 for n, x in enumerate(told, 1) if x}
         verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
