@@ -30,6 +30,10 @@ FPS = 24
 SMALL_W, SMALL_H = 64, 36                 # small copies are enough to compare pictures, and quick in plain Python
 SAME_PICTURE = 0.85                       # real films: 0.99 where the picture is, 0.32 where it is missing
 JUMP_MIN, JUMP_TIMES = 15.0, 4.0          # a scene cut changes this many grey levels, and this many times the usual movement
+# A cut in the middle of a movement changes the picture only a little more than the movement does. So the old view is first moved along with
+# the camera; what still differs then is 2.9 to 3.9 times as much as usual at the 3 cuts that were missed like this, and at most 1.7 times
+# where a view only moves fast, 2.3 where a light goes on (12 films, 27 Dec 2026).
+HIDDEN_LOOK, HIDDEN_TIMES, HIDDEN_X, HIDDEN_Y = 1.4, 2.6, 16, 6
 SPECKLES = 2.0                            # fine detail against the seconds around it: 1.2 at most in good films, 8.6 in a bad blend
 BLANK = 3.0                               # spread of the grey levels of an empty (black, white, one-colour) picture
 BLANK_S, WAKE_UP_S = 0.7, 2.0             # shorter is a normal fade; the last seconds may fade to white when the dreamer wakes
@@ -45,6 +49,7 @@ CUT_NEAR_S = 1.0                          # a written cut comes at most this far
 LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
 LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
 ASK_CNY, JUDGE_CNY = 0.015, 0.05          # typical cost of one small question, and of the judge
+JUDGES = 3
 ASK_TOKENS, JUDGE_TOKENS = 900, 4500      # Gemini stops an answer here (thinking included), so a question has a highest price
 IMAGE_TOKENS = 1120                       # the most for one picture at the default resolution (Google's "media resolution" page)
 RETRY_S = 5                               # wait before the one new try when Google is busy
@@ -271,18 +276,39 @@ def clip_at(times, t):
     return next((x["id"] for x in reversed(times) if t >= x["start"] - 1e-6), times[0]["id"])
 
 
+def unlike(a, b):
+    """How different two frames are after the view of a was moved along with the camera (grey levels)."""
+    rows = [[[sum(f[k:k + 3]) / 3.0 for k in range(y * SMALL_W * 3, (y + 1) * SMALL_W * 3, 3)] for y in range(SMALL_H)] for f in (a, b)]
+    best = 255.0
+    for dx in range(-HIDDEN_X, HIDDEN_X + 1):
+        wide = SMALL_W - abs(dx)
+        left, right = [r[max(0, dx):max(0, dx) + wide] for r in rows[0]], [r[max(0, -dx):max(0, -dx) + wide] for r in rows[1]]
+        for dy in range(-HIDDEN_Y, HIDDEN_Y + 1):
+            pairs = list(zip(left[max(0, dy):], right[max(0, -dy):]))
+            best = min(best, sum(sum(map(abs, map(operator.sub, p, q))) for p, q in pairs) / float(wide * len(pairs)))
+    return best
+
+
 def jumps(frames):
-    """Seconds at which the picture jumps to another one."""
+    """Seconds at which the picture jumps to another one, also in the middle of a movement."""
     d = [difference(a, b) for a, b in zip(frames, frames[1:])]
-    out = []
+    out, known = [], {}
+
+    def left(i):
+        if i not in known:
+            known[i] = unlike(frames[i], frames[i + 1])
+        return known[i]
     for i, x in enumerate(d):
         near = d[max(0, i - 6):i] + d[i + 1:i + 7]
-        if x >= JUMP_MIN and x >= JUMP_TIMES * max(1.0, median(near)):
+        usual = max(1.0, median(near))
+        if x < JUMP_MIN or x < HIDDEN_LOOK * usual:
+            continue
+        if x >= JUMP_TIMES * usual or (left(i) >= JUMP_MIN and left(i) >= HIDDEN_TIMES * max(1.0, median(
+                [left(j) for j in range(max(0, i - 4), min(len(d), i + 5)) if j != i]))):
             out.append(round((i + 1) / float(FPS), 2))
     return out
 
 
-# ---------- part 1: measure (free) ----------
 def problem(kind, clip, at, what, fix, until=None):
     return dict({"kind": kind, "clip": clip, "at": round(at, 2), "what": what, "fix": fix}, **({"until": round(until, 2)} if until else {}))
 
@@ -467,10 +493,11 @@ In "quote", copy the exact words of the witness that show it, at most 12 words, 
 3. In "popped", list every person, animal, vehicle or big thing that, in the witness's words for one view ("change", "people"), is there in one image and not in the other, when nothing says how it came or went (walked in, drove off, a door opened, the view turned). Copy the exact words of the witness in "quote".
 
 A moment that begins with "Viewer:" asks if a stranger who never read the dream understands it. It is never "inside". It is "yes" only when the witness's words alone tell it:
+- The witness has never read the dream, so never look for the dream's own words. Ask: does the witness describe what this sentence describes? A sentence about a job, a feeling or hard work is there when the witness describes what one sees or hears of it: the work place, the slow heavy work, the arm that is thrown out, an order that is shouted ("Come on! Hurry up!" is anger and impatience).
 - (speech) the witness heard words that can be understood. Mumbling, a sigh, a shout without words or a moving mouth is "weak"; no voice at all is "no".
 - (feeling) the witness saw what the body did because of it. A look, a face, a stare, an open mouth or standing still is "weak".
 - (relation) the witness saw what the one did to the other one, and it was different with the others. A look is "weak"; seen only once is "weak".
-- (strongest) the thing itself fills the picture in good light. A few of them, a sign for it, small or in the dark is "weak".
+- (strongest) the witness, who does not know the dream, names the thing itself, and it fills the picture in good light. A few of them, small or in the dark is "weak". So is a sign for it that you only understand because you know the dream: when the witness saw flags on a field, that is not "all the houses they will build".
 Reply with one JSON object only, with one entry for every moment:
 {"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}],"popped":[{"view":1,"what":"","quote":""}]}"""
 
@@ -669,6 +696,37 @@ def add_pairs(review, wrong):
     return review
 
 
+STRANGER = """You see one picture from a film and know nothing about its story. Say what a normal viewer thinks in the first two seconds. Never guess at a hidden plan, and never be polite about it.
+Reply with one JSON object only: {"picture":"one sentence to a friend: what is this a picture of, and what are the things in it that stand out or repeat","or":"another kind of everyday thing that these things could just as well be; empty when their looks leave no doubt. Never that it is a dream, a trick, a costume or a film set"}"""
+
+
+def add_stranger(review, plan, out, ledger, room_for=0.0, log=print):
+    """Somebody who does not know the dream looks at the finished picture of its strongest sentence (about 0.02 CNY). When they take it for
+    something else, the picture is repaired. The big critic knows the dream, so it sees the real thing where a stranger sees sticks."""
+    strongest = plan.get("strongest") or {}
+    x = next((x for x in review.get("stills") or [] if x["id"] == strongest.get("still")), None)
+    if not x or not strongest.get("words") or ledger.counted + room_for + 4 * ASK_CNY > ledger.cap + 1e-9:
+        return review
+    with Asker(ledger, "still critic stranger", log) as asker, tempfile.TemporaryDirectory() as td:
+        src, small = os.path.join(out, "stills", x["id"] + ".jpg"), os.path.join(td, "x.jpg")
+        for _ in (1, 2):  # one viewer can be odd: only what a second one finds too is a fault
+            saw = asker.ask(STRANGER, [("The picture:", small if pipeline.to_jpeg(src, small, 1024) else src)])
+            got = asker.ask("%s\n\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s" % (
+                pipeline.BLIND_COMPARE_SYSTEM % ("", ""), strongest["words"], json.dumps(saw, ensure_ascii=False))) if saw else None
+            if not got or not pipeline.unclear(got):
+                break
+    if not got or not pipeline.unclear(got):
+        log("stills critic: a stranger %s" % ("reads %s right" % x["id"] if got else "could not be asked about %s" % x["id"]))
+        return review
+    said, add = pipeline.blind_words(x["id"], saw, got, strongest["words"])
+    log("stills critic: %s" % said)
+    x["repair"] = "edit" if x["repair"] == "edit" or not x["issues"] else "redraw"
+    x["pass"] = review["pass"] = False
+    x["score"], x["issues"], x["defects"] = min(x["score"], 3), x["issues"] + [said], sorted(set(x["defects"]) | {12})
+    x["prompt_fix"] = " ".join([x["prompt_fix"], add or "Show the thing itself, in its full size and shape, so that nobody can take it for anything else."]).strip()
+    return review
+
+
 # ---------- the finished film ----------
 def views(times, cuts, seconds):
     """[(clip id, start, end, after a cut)]: the film cut into its views. A view ends at a cut or where the next clip starts to show."""
@@ -773,6 +831,77 @@ def judge_text(dream, plan, all_views, seen, heard):
     return "\n\n".join(lines)
 
 
+def unheard(plan, heard):
+    """{clip: the lines} that are spoken in the storyboard and not in what the listener wrote down."""
+    letters = lambda x: re.sub(r"[\W_]+", "", str(x).lower())
+    lost = {c["id"]: [x for x in pipeline.spoken_lines(c.get("prompt")) if letters(x) and letters(x) not in letters(heard)] for c in plan["clips"]}
+    return {cid: lines for cid, lines in lost.items() if lines}
+
+
+def listen_again(asker, film, plan, times, heard, folder):
+    """A quiet line is easily missed in the sound of a whole film (27 Dec 2026: "shovel sounds", where an old man clearly speaks). So the part
+    where a missing line should be is heard once more, alone and louder. The listener is not told which words we hope for."""
+    lost, jobs, parts = unheard(plan, heard), [], []
+    for x in times:
+        wav = os.path.join(folder, "again-%s.wav" % x["id"])
+        if x["id"] in lost:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "%.2f" % max(0, x["start"] - 0.3), "-t", "%.2f" % (x["end"] - x["start"] + 0.6), "-i", film,
+                            "-vn", "-ac", "1", "-ar", "16000", "-af", "dynaudnorm=f=200:g=5:m=20", wav], capture_output=True)
+            if os.path.isfile(wav):
+                jobs.append((LISTEN, [("The sound:", wav)]))
+                parts.append(x)
+    for x, got in zip(parts, asker.ask_all(jobs) if jobs else []):
+        if got and str(got.get("heard") or "").strip():
+            heard += " In the part from %.1f to %.1f s, heard once more, louder: %s" % (x["start"], x["end"], str(got["heard"]).strip())
+    return heard.strip()
+
+
+def ask_judges(asker, text, log=print):
+    """The answers of the judges. They only read words, so on the Token Plan our own director's model judges for free, three times: with the same
+    notes one judge alone gave 8 and then 6 points, and the cheap picture model gave 2 (27 Dec 2026). Otherwise one judge, the picture model."""
+    try:
+        url, headers = pipeline.qwen_access()
+    except pipeline.PipelineError:
+        url, headers = None, {}
+    got = []
+    if url and pipeline.on_token_plan(headers):
+        def one(_):
+            try:
+                return pipeline._qwen_chat(url, headers, [{"role": "user", "content": text}], JUDGE_TOKENS, 0.1, "judge", log, json_mode=True)
+            except pipeline.PipelineError as e:
+                log("film check: a judge gave no answer (%s)" % str(e)[:160])
+        with ThreadPoolExecutor(JUDGES) as pool:
+            for x in pool.map(one, range(JUDGES)):
+                if x:
+                    u = x[1] or {}
+                    price = (u.get("prompt_tokens", 0) * pipeline.QWEN_IN_CNY_PER_M + u.get("completion_tokens", 0) * pipeline.QWEN_OUT_CNY_PER_M) / 1e6
+                    asker.ledger.add("film judge", price, {"usage": u, "seconds": x[2]}, plan=True)
+                    try:
+                        got.append(json.loads(x[0]))
+                    except ValueError:
+                        pass
+    got = [x for x in got if verdict_shape(x)]
+    if not got:
+        got = [x for x in [asker.ask(text, most=JUDGE_TOKENS)] if verdict_shape(x)]
+    return got
+
+
+def middle_verdict(results):
+    """One result out of the results of several judges: the middle answer for every moment, and only faults that more than half of them saw."""
+    if len(results) == 1:
+        return results[0]
+    rank = {"no": 0, "unknown": 1, "weak": 2, "yes": 3, "inside": 4}
+    ms = [sorted(same, key=lambda m: rank[m["there"]])[(len(same) - 1) // 2] for same in zip(*[r["moments"] for r in results])]
+    missing = {m["moment"] for m in ms if m["there"] == "no"}
+    found, count = {}, {}
+    for r in results:
+        for key, p in {(p["kind"], p["clip"], p["what"] if p["kind"] == "missing_moment" else ""): p for p in r["problems"]}.items():
+            found.setdefault(key, p)
+            count[key] = count.get(key, 0) + 1
+    problems = [p for key, p in found.items() if (p["what"] in missing if p["kind"] == "missing_moment" else count[key] * 2 > len(results))]
+    return dict(results[0], moments=ms, problems=problems)
+
+
 def look(dream, plan, film, measured, out, ledger, log=print):
     """Ask Gemini to watch the film, in small questions. Returns our own shape or {"skipped": reason}. It never stops a film."""
     try:
@@ -781,7 +910,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
         return {"skipped": str(e)}
     all_views = views(measured["timeline"], measured["cuts"], measured["seconds"])
     pairs = film_pairs(plan, all_views)
-    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1) + JUDGE_CNY > ledger.cap + 1e-9:
+    if ledger.counted + ASK_CNY * (len(all_views) + len(pairs) + 1 + len(unheard(plan, ""))) + JUDGE_CNY > ledger.cap + 1e-9:
         return {"skipped": "no budget left below the cap of %.2f CNY" % ledger.cap}
     with asker, tempfile.TemporaryDirectory() as td:
         wanted = sorted({t for v in all_views for t in view_times(v[1], v[2])})
@@ -798,12 +927,14 @@ def look(dream, plan, film, measured, out, ledger, log=print):
         compared = compare_pairs(asker, [(shot[a], shot[b], name) for a, b, _, name, _ in pairs])
         told = answers[:len(all_views)]
         heard = str((answers[len(all_views):] or [None])[0].get("heard") or "").strip() if any(answers[len(all_views):]) else ""
+        if heard:
+            heard = listen_again(asker, film, plan, measured["timeline"], heard, td)
         seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
                 for n, x in enumerate(told, 1) if x}
-        verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
-    if not verdict:
+        verdicts = ask_judges(asker, judge_text(dream, plan, all_views, seen, heard), log) if len(seen) == len(all_views) else []
+    if not verdicts:  # no answer is not a bad film
         return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}
-    res = read_verdict(plan, all_views, seen, heard, verdict)
+    res = middle_verdict([read_verdict(plan, all_views, seen, heard, x) for x in verdicts])
     for (a, b, n, name, other), got in zip(pairs, compared):
         if got and got.get("same") == "no":
             cid = all_views[n - 1][0]
@@ -836,9 +967,17 @@ def is_quote(quote, words):
     return bool(parts) and all(p.replace(" ", "") in joined or near(p) for p in parts)
 
 
+def verdict_shape(got):
+    """The judge's answer as one object with "moments", or None. Some models put it into a list, or send only the list of moments."""
+    if isinstance(got, list):
+        inside = [x for x in got if isinstance(x, dict) and isinstance(x.get("moments"), list)]
+        got = inside[0] if inside else {"moments": [x for x in got if isinstance(x, dict) and x.get("n")]}
+    return got if isinstance(got, dict) and isinstance(got.get("moments"), list) and got["moments"] else None
+
+
 def read_verdict(plan, all_views, seen, heard, verdict):
     """The judge's answer in our own shape. A moment only counts when its quote is really in the witness's words."""
-    everything = " ".join(seen.values()) + " " + heard
+    verdict, everything = verdict_shape(verdict) or {}, " ".join(seen.values()) + " " + heard
     clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
     first = {}
     for v in all_views:
@@ -923,16 +1062,19 @@ def check_film(film, plan, out, dream="", ledger=None, log=print):
 
 
 def viewer_score(res):
-    """(points out of 10, the faults): about what a viewer would say. 10, and 2 points less for each thing that a viewer would ask about:
-    a moment of the dream that can't be understood, somebody from nowhere, a cut, a view that flees backwards. A guess: it fits the three
-    films that the owner scored (3, 8 and 6 points, 24 Dec 2026), and nothing else has been tried."""
-    faults = [m["moment"] for m in (res.get("look") or {}).get("moments") or [] if m.get("viewer") and m["there"] in ("no", "weak", "unknown")]
+    """(points out of 10, the faults): about what a viewer would say. The share of the dream that a stranger can tell afterwards (weak counts
+    half, the strongest sentence counts twice), and 1 point less for each kind of break: somebody from nowhere, a cut, a melt, a view that
+    flees backwards. A guess: it fits the three films that the owner scored (3, 8 and 6 points, 24 Dec 2026), and nothing else has been tried."""
+    asked = [m for m in (res.get("look") or {}).get("moments") or [] if m.get("viewer")]
+    faults = [m["moment"] for m in asked if m["there"] in ("no", "weak", "unknown")]
+    weight = lambda m: 2 if m["moment"].startswith("Viewer: (strongest)") else 1
+    share = sum(weight(m) * {"yes": 1.0, "weak": 0.5}.get(m["there"], 0.0) for m in asked) / sum(map(weight, asked)) if asked else 1.0
     once = {}
     for p in res.get("problems") or []:
         if p["kind"] in ("pop", "backwards", "jump", "melt"):
             once.setdefault((p["kind"], p["clip"]), "%s at %.1f s" % (p["what"], p["at"]))
     faults += list(once.values())
-    return max(1, 10 - 2 * len(faults)), faults
+    return max(1, int(10 * share - len({k for k, _ in once}) + 0.5)), faults
 
 
 def in_words(res, only_broken=False):

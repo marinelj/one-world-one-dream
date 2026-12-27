@@ -20,8 +20,9 @@ dream's own words win.
 | 4c | **A feeling of somebody else is an event:** calm, the moment they notice, what the whole body does | A stare or a raised chin can't be read | `must_see`, kind "feeling". The free check sends back a feeling that is only a face |
 | 4d | **A relation is what one does to the other**, different from the others, at least twice | "It had a grudge against me" is a history, and one look has no history | `must_see`, kind "relation". The free check wants it in two scenes |
 | 7a | **Who speaks in the dream is heard.** The words come from the dream, from the dreamer's answer, or are one short line that says only what the dream tells | A film where people only mumble is empty. A line that adds a reason is wrong too | The free check wants a line in quotes when somebody speaks, and takes lines out when nobody does or when the dream says that the words were not understood. The third question asks the dreamer for the words |
-| F12 | **The strongest sentence is read in one look.** The thing itself, not a sign for it; many means to the edge of the picture; enough light; the view makes the dream's own movement (looks up) | It is the sentence that the dreamer tells first, so its picture may not need an explanation | `strongest` in the storyboard. The picture check asks if a stranger could say the sentence after two seconds |
-| 14d | **Roll call.** Whoever is in one picture and not in the next one is seen going, and whoever is new is seen coming | People who are suddenly there or gone are the first thing a viewer asks about | The free check compares `shows` of neighbouring pictures. The picture check looks for every name. The film check finds somebody who stands there from one frame to the next |
+| F12 | **The strongest sentence is read in one look.** The thing itself, not a sign for it (sticks and string are signs too); a thing that isn't made yet stands beside the one object that everybody connects with it; many means to the edge of the picture; enough light; the view makes the dream's own movement (looks up) | It is the sentence that the dreamer tells first, so its picture may not need an explanation | `strongest` in the storyboard. The blind viewer (below) reads the storyboard, and the picture check asks if a stranger could say the sentence after two seconds |
+| 14d | **Roll call.** Whoever is in one picture and not in the next one is seen going, and whoever is new is seen coming. Whoever stands at another spot is seen walking there. Whoever acted or spoke is seen walking away, or stays at the edge of the picture until the end: a view that only turns away makes them vanish | People who are suddenly there or gone are the first thing a viewer asks about | The free check compares `shows` of neighbouring pictures. The picture check looks for every name. The film check finds somebody who stands there from one frame to the next |
+| 14e | **People keep their places, and the day goes forward.** From one picture to the next, seen from the same side, the same people stand in the same order from left to right. The hour never jumps back | Every picture is the end of one part of the film and the start of the next. When two people have changed places, the video must melt one into the other | The picture model gets the order in words. The picture check compares neighbours (defects 7 and 14). When the next view is only nearer, it can be cut out of the picture before it, which costs nothing and can't be wrong |
 | 15 | **The viewer's test.** Every sentence of the dream is a question to a stranger: can you tell that this happened? | We know the story, so we see things that are not on the screen | `must_see` in the storyboard. The critic, the video text and the film check all read this one list |
 | F2 | **One shot, one job.** Each picture gives one new fact or feeling | A shot that repeats the last one is lost time | Each picture has a `job`. Two pictures with the same job are sent back |
 | F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture. A thing that is left behind must be visible where it was left. A **discovery is held back**: no earlier picture shows it, and none shows its place empty |
@@ -124,7 +125,13 @@ picture k and ends **exactly** on picture k+1 (`video_clips`, `LEGS_SYSTEM` in `
   and everything that differs between the first and the last picture of a leg must happen in it.
 - **Nobody is simply there.** When the first picture already shows the place without the person, the text says where they come from.
 
-Seen in two films with legs (10 legs): 9 were right at the first try, 1 blended two rooms and was right at the second try.
+- **The first second is the first picture.** When that picture is a wide view and the text starts close to a thing, the video jumps there.
+- **A turn to another place is quick:** half a second, the whole picture blurred to the side. A slow turn lays the two places over each other like ghosts.
+- **While a hand works, the text names what stays behind it.** With only "look down into the hole", another building stood behind the hole for 2 seconds.
+  With "the crew, the road and the van stay in the upper half all the time" the second try had no cut.
+
+Seen in three films with legs (15 legs): 10 were right at the first try. The five faults were a blend of two rooms, a jump and ghosts in one slow turn, a wrong
+background, a soft blend of 0.3 seconds, and one hidden cut in the walrus film that nobody had noticed until the check could find it (0:07.75).
 
 ## What a viewer sees and we did not
 
@@ -144,18 +151,44 @@ the automatic check had let all three pass. Every point of the owner [hit the na
 points as "weak" or "not sure", and nobody took those marks seriously. So now the check gets the dream's own words without the storyboard's idea of how to
 show them, and a "weak" is a fault.
 
-**A score like a viewer's:** start at 10 and take away 2 for each thing that a viewer would ask about (`viewer_score`). With the owner's own points it gives
-4, 8 and 6, and the owner gave 3, 8 and 6. Three films are not many, so it is only a [proxy for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1157-proxy-for--serve-as-a-proxy-for) a viewer.
+**A score like a viewer's** (`viewer_score`): how much of the dream a stranger can tell afterwards, out of 10. Something that is only weakly there counts
+half, the strongest sentence counts twice, and each kind of break (somebody from nowhere, a jump, a melt, a run backwards) takes 1 point away. Until 27 Dec
+2026 it was "10 minus 2 for each fault", and a long list of small faults always ended at 1. Counted by hand, the new score is about 3, 7 and 6 where the
+owner gave 3, 8 and 6. The judge reads the notes of a witness who saw the film. One cheap judge gave the same film 3 points and, after a repair, 2, because
+it looked for "the exact phrase" of the dream. So now three judges read the notes (free on the monthly plan), the middle answer counts, and the question says that the
+witness never read the dream. Tried twice on each film, it gives **3, 5 to 6, and 5**, and 8 for the new film 1: near the owner, but one point too strict. It is still only a
+[proxy for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1157-proxy-for--serve-as-a-proxy-for) a viewer: use its list of faults, not its number.
 
-**What is proven.** The faults are proven: the owner saw them in paid films. The repairs are not proven in a paid film yet:
+**The blind viewer** (`blind_view`). The director and the critic both know the dream, so both read it into the pictures: with the rule F12 in place, a hill of
+sticks and string still passed twice as a hill of work that is not done yet. It can [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong). So now somebody who
+doesn't know the dream gets only what the film shows, and says what it is and what else it could be. A second question compares that with the dream. The storyboard goes back, at most twice, when
 
-| Rule | Tested free with other, invented dreams | Not tested |
+- the viewer takes the strongest picture for something else, or sees only marks (sticks, string, flags) for things that are not made yet, or
+- the film names a reason, and the dreamer says that they never understood it.
+
+The answer also names one plain object that would make the picture clear, for example a small wooden cross at the head of every plot. Both questions go to
+Qwen on the monthly plan, so they cost nothing. The finished picture gets the same look once more from Gemini (`add_stranger`, about 0.02 CNY).
+
+Free test on 8 storyboards, 2 times each: the two storyboards with sticks and string were caught 7 of 8 times in two rounds, and the six others passed
+12 of 12 times. It took five versions to get there, and each taught something:
+
+1. **A question that looks for faults must also be tried on work that has none.** The first version blamed half of the good storyboards.
+2. **One viewer can be odd.** Alone, a blind viewer called 2 of 12 good pictures wrong. Now a fault counts only when a second, fresh viewer finds it too.
+3. **A writer's word is not in the picture.** "Bed-sized rectangles" was enough to pass. Such words are taken out before the blind viewer reads.
+4. **Two judges must know the same rules.** The blind viewer asked for the crosses, and the critic threw them out as "invented", round after round.
+
+**What is proven.** The faults are proven: the owner saw them in paid films. On 27 December 2026 film 1 was made again from the same dream with the same answers
+(11.76 CNY). The storyboard needed some corrections by hand, and one of five legs was paid twice. What the finished film shows:
+
+| Rule | In the new film | Still open |
 |---|---|---|
-| 7a, speech | A dream where three people say something had 1 spoken line with the old rules and has 3 now. In two dreams (nobody speaks; the words are never understood) the new director invented lines. The free check now finds all of these, but the director has not written these two again yet | If HappyWan speaks the line clearly |
-| 3a, body | The old storyboard of a chase asked for the impossible look back, the new one doesn't | If HappyWan turns round first |
-| 4c and 4d | In a dream about an angry animal, the new storyboard has the fright of the whole body and the grudge in two scenes | If the video shows them strongly enough |
-| 14d | The free check found three people without a way in or out in one storyboard, and the director repaired it | If the picture check finds a missing person every time |
-| Free alarms | In 17 finished films: the only sudden appearance was found and nothing else. Of 7 backward movements, 6 were real | More films |
+| 14d, roll call | The film crew is in the picture from the head turn to the last second | - |
+| 7a, speech | Both lines can be heard: a speech program that didn't know them wrote them down word for word | The film check missed one line at the first listening, so it now listens to that part again, louder |
+| F12, strongest sentence | A whole hill of plots with small crosses, for 5 seconds, in good light. All judges say "yes" | - |
+| 4c, a feeling is an action | She shouts, throws her arm out and drops her clipboard | - |
+| 3a, body | Not in this dream | If HappyWan turns round first in a chase |
+| 4d, relation | Not in this dream | If the video shows a grudge strongly enough |
+| Free alarms | Cuts inside a movement are found now: every cut we know of in 12 films, no false alarm (`unlike`) | A slow blend during a turn is still only seen by a person |
 
 ## Our film against the plain video model
 
@@ -203,10 +236,11 @@ answers played by an AI), the other from the dream text alone. Two Gemini models
 5. **Film check** (`filmcheck.py`), when the film is finished:
    - **Measured, free:** frozen parts, black or white parts, speckles in a scene change, a picture that never appears, a
      written cut that does not come, a wrong length, no sound. A film with such a fault never goes online by itself. Also somebody who is
-     suddenly there or gone (`pops`) and a view that moves backwards (`backwards`); these two only warn.
+     suddenly there or gone (`pops`) and a view that moves backwards (`backwards`); these two only warn. A cut in the middle of a movement
+     is found by moving the old view along with the camera first (`unlike`).
    - **Looked at, about 0.2 CNY:** one Gemini writes down what it sees in each view and what it hears, and does not know
-     the story. It also compares the places and things, two pictures at a time. A second question then compares these words
-     with the dream, and has to quote them for each moment and for each sentence that a stranger must understand (`must_see`). This part only
+     the story. A line that is spoken in the storyboard and was not heard gets a second, louder listening (`listen_again`). It also compares the places
+     and things, two pictures at a time. Three judges (`ask_judges`) then compare these words with the dream. Each one reads only words, and has to quote them for each moment and for each sentence that a stranger must understand (`must_see`). This part only
      gives hints and a score out of 10, it never stops a film.
 
 What we know so far, from the first real try (22 December 2026):
