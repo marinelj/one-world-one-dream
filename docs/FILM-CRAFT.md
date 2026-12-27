@@ -20,8 +20,8 @@ dream's own words win.
 | 4c | **A feeling of somebody else is an event:** calm, the moment they notice, what the whole body does | A stare or a raised chin can't be read | `must_see`, kind "feeling". The free check sends back a feeling that is only a face |
 | 4d | **A relation is what one does to the other**, different from the others, at least twice | "It had a grudge against me" is a history, and one look has no history | `must_see`, kind "relation". The free check wants it in two scenes |
 | 7a | **Who speaks in the dream is heard.** The words come from the dream, from the dreamer's answer, or are one short line that says only what the dream tells | A film where people only mumble is empty. A line that adds a reason is wrong too | The free check wants a line in quotes when somebody speaks, and takes lines out when nobody does or when the dream says that the words were not understood. The third question asks the dreamer for the words |
-| F12 | **The strongest sentence is read in one look.** The thing itself, not a sign for it; many means to the edge of the picture; enough light; the view makes the dream's own movement (looks up) | It is the sentence that the dreamer tells first, so its picture may not need an explanation | `strongest` in the storyboard. The picture check asks if a stranger could say the sentence after two seconds |
-| 14d | **Roll call.** Whoever is in one picture and not in the next one is seen going, and whoever is new is seen coming | People who are suddenly there or gone are the first thing a viewer asks about | The free check compares `shows` of neighbouring pictures. The picture check looks for every name. The film check finds somebody who stands there from one frame to the next |
+| F12 | **The strongest sentence is read in one look.** The thing itself, not a sign for it (sticks and string are signs too); a thing that isn't made yet stands beside the one object that everybody connects with it; many means to the edge of the picture; enough light; the view makes the dream's own movement (looks up) | It is the sentence that the dreamer tells first, so its picture may not need an explanation | `strongest` in the storyboard. The blind viewer (below) reads the storyboard, and the picture check asks if a stranger could say the sentence after two seconds |
+| 14d | **Roll call.** Whoever is in one picture and not in the next one is seen going, and whoever is new is seen coming. Whoever stands at another spot is seen walking there | People who are suddenly there or gone are the first thing a viewer asks about | The free check compares `shows` of neighbouring pictures. The picture check looks for every name. The film check finds somebody who stands there from one frame to the next |
 | 15 | **The viewer's test.** Every sentence of the dream is a question to a stranger: can you tell that this happened? | We know the story, so we see things that are not on the screen | `must_see` in the storyboard. The critic, the video text and the film check all read this one list |
 | F2 | **One shot, one job.** Each picture gives one new fact or feeling | A shot that repeats the last one is lost time | Each picture has a `job`. Two pictures with the same job are sent back |
 | F3 | **Set up, then pay off.** Show the "before" clearly, then the "after" from the same spot | We only see that something changed when everything else stayed the same | The "before" picture is given to the image model as the guide for the "after" picture. A thing that is left behind must be visible where it was left. A **discovery is held back**: no earlier picture shows it, and none shows its place empty |
@@ -144,8 +144,21 @@ the automatic check had let all three pass. Every point of the owner [hit the na
 points as "weak" or "not sure", and nobody took those marks seriously. So now the check gets the dream's own words without the storyboard's idea of how to
 show them, and a "weak" is a fault.
 
-**A score like a viewer's:** start at 10 and take away 2 for each thing that a viewer would ask about (`viewer_score`). With the owner's own points it gives
-4, 8 and 6, and the owner gave 3, 8 and 6. Three films are not many, so it is only a [proxy for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1157-proxy-for--serve-as-a-proxy-for) a viewer.
+**A score like a viewer's** (`viewer_score`): how much of the dream a stranger can tell afterwards, out of 10. Something that is only weakly there counts
+half, the strongest sentence counts twice, and each kind of break (somebody from nowhere, a jump, a melt, a run backwards) takes 1 point away. Until 27 Dec
+2026 it was "10 minus 2 for each fault", and a long list of small faults always ended at 1. Counted by hand, the new score is about 3, 7 and 6 where the
+owner gave 3, 8 and 6. Read by the free judge, it was 4 to 5, 5 to 6 and 5 to 7, so it doesn't put the films in the right order yet. It is only a
+[proxy for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1157-proxy-for--serve-as-a-proxy-for) a viewer: use its list of faults, not its number.
+
+**The blind viewer** (`blind_view`). The director and the critic both know the dream, so both read it into the pictures: with the rule F12 in place, a hill of
+sticks and string still passed twice as "all the plots left to dig". It can [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong). So now somebody who
+doesn't know the dream gets only what the film shows, and says what it is and what else it could be. A second question compares that with the dream. If the
+viewer takes the strongest picture for something else, or the film gives a reason that the dreamer never understood, the storyboard goes back, at most twice.
+Both questions go to Qwen on the monthly plan, so they cost nothing.
+
+Free test on 8 storyboards, 2 times each: both storyboards with sticks and string were caught 4 of 4 times, and the 6 others passed 12 of 12 times. The first
+version asked about the reason of every feeling, and called half of the good storyboards wrong. **A question that looks for faults must also be tried on work
+that has none.**
 
 **What is proven.** The faults are proven: the owner saw them in paid films. The repairs are not proven in a paid film yet:
 
