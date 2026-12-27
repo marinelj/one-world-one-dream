@@ -1400,7 +1400,7 @@ def blind_words(still_id, saw, got, words):
         still_id, text(saw.get("picture"), 300), " Or: \"%s\"" % other if other else "", words), "Give every one of them what makes it clear at first look, for example: %s" % add if add else ""
 # Only for a dream that says so. Asked about every feeling, the comparison called half of all right storyboards wrong.
 BLIND_REASON = """
-"reasons": the dreamer says that they did not understand why somebody felt or did something. Does the film give a reason for exactly this one thing? Copy the film's reason, and the dreamer's words. Empty list when it gives none."""
+"reasons": the dreamer says that they did not understand why somebody felt or did something. Does the film give a reason for exactly this one thing? Only words that name a reason, or a cause that the dream does not tell, count. An angry word without a reason ("Come on!") and what the dream itself tells just before are no reason. Copy the film's reason, and the dreamer's words. Empty list when it gives none."""
 _NO_WHY = re.compile(r"(?:\b(?:not|never|cannot|without)|n[\u2019']t) (?:\w+ ){0,2}?(?:know|knew|understand|understood|see|sure|knowing|understanding|tell)\b[^.!?]{0,20}\b(?:why|the reason|what for)\b|\bno idea why\b|\bfor no (?:\w+ )?reason\b|不知道为什么|不明白为什么|不懂为什么|莫名其妙|无缘无故|不知为何", re.I)
 
 
