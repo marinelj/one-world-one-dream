@@ -776,7 +776,7 @@ class Run(unittest.TestCase):
         board = json.loads(json.dumps(GOOD_PLAN))
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "the road"}
         Fake.qwen_replies = [board] * 6
-        wrong = {"named": "no", "reasons": [{"who": "the coach", "film": "we are losing the light", "dream": "he was angry"}]}
+        wrong = {"named": "no", "reasons": [{"who": "the coach", "film": "we are losing the light", "dream": "The coach got angry and I didn't understand why."}, {"who": "the old man", "film": "he wants it straight", "dream": "he gave me advice"}]}
         Fake.blind_replies = [dict(wrong, add="a cross at the head of each")] * 2
         riddle = DREAM + " The coach got angry and I didn't understand why."
         plan = pipeline.run(riddle, "blind", self.root, 12, log=quiet, steps=("director",))["plan"]
@@ -784,6 +784,7 @@ class Run(unittest.TestCase):
         asked = [b["messages"] for k, b in Fake.log if k == "qwen"][1][-1]["content"]
         for words in ("a hill with sticks", "a building site", "I was running on a road", "we are losing the light", "rule F12", "rule 7a", "a cross at the head of each"):
             self.assertIn(words, asked)
+        self.assertNotIn("he wants it straight", asked)  # the dreamer never wondered about this one
         saw = json.dumps([b["messages"] for k, b in Fake.log if k == "blind-viewer"], ensure_ascii=False)
         self.assertNotIn(DREAM[:60], saw)
         self.assertNotIn("I was running on a road", saw)  # the viewer never hears what the picture should be

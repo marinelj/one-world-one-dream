@@ -1423,7 +1423,7 @@ def blind_view(dream, plan, qwen_url, headers, ledger, later, round_i, log=print
     riddle = bool(_NO_WHY.search(dream))
     try:
         film = "\n".join("%d. %s" % (i + 1, c["prompt"]) for i, c in enumerate(plan["clips"]))
-        reasons = lambda got: [x for x in (got.get("reasons") if riddle and isinstance(got.get("reasons"), list) else []) if isinstance(x, dict) and str(x.get("film") or "").strip()]
+        reasons = lambda got: [x for x in (got.get("reasons") if riddle and isinstance(got.get("reasons"), list) else []) if isinstance(x, dict) and str(x.get("film") or "").strip() and _NO_WHY.search(str(x.get("dream") or ""))]
 
         def look():
             saw = ask(BLIND_VIEWER_SYSTEM, _HINT.sub("", "PICTURE:\n%s\n\nFILM:\n%s" % (still["prompt"], film)), "blind viewer")
