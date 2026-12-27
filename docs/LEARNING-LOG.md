@@ -787,3 +787,27 @@ Vercel, GitHub.
   5. **Picture tests find what code checks miss.** `node --check` passed while every tree had lost its leaves. Each change needs a fresh picture of a few places.
 - **Proof:** `assets/walk/CREDITS.md`, `docs/images/dream-walk/`, `js/walk-art.js`. **Not proven yet:** the speed on a real laptop and a real phone. The cloud
   machine has no graphics card, so only the triangle and draw-call counts were measured (up to 2.1 million triangles in the forest on a laptop).
+
+
+#### 2026-12-27: Whoever knows the dream can't check the picture
+- **What happened:** we made film 1 (graves on a hill) again with the lessons from the owner's scores. The rule "the strongest sentence is read in one look"
+  was already there, and the storyboard still showed a hill of sticks and string, twice. The director and the critic both know the dream, so both saw graves in it.
+- **Lesson:**
+  1. **Let somebody look who knows nothing.** A blind viewer gets only what the film shows and says what it is. "A building site" is a clear answer. It also names
+     the one object that would help, and so the hill got a small wooden cross on every plot.
+  2. **Test a fault finder on good work too.** The first version blamed half of the good storyboards. Two viewers who must agree, and one narrow question instead
+     of a wide one, brought this to 0 of 12.
+  3. **Two checks can fight.** One asked for the crosses, the other called them invented, and the director went back and forth for five rounds. A thing that one
+     check allows needs its own field, so that the other check can see it.
+  4. **A check that only knows names raises false alarms.** "The woman with the tote bag goes in" was no exit for the "library patrons". Now people are also known by their looks.
+  5. **Look at neighbouring pictures side by side before the video.** Two people had changed places, and one picture was still sunny while the next one was dusk.
+     Repairing a picture costs 0.50 CNY, and a nearer view can be cut out of the picture before it for nothing.
+  6. **The video model needs to know what stays.** "The hand digs, look down" gave a new background for 2 seconds. "The hand digs, and the crew stays in the upper half" didn't.
+     A slow turn between two places makes ghosts, a quick and blurred one doesn't.
+  7. **Measure change against movement.** The cut finder missed three real cuts, because the picture was moving anyway. Moving the old view along with the camera
+     first makes them stand out. One of them was in a film that we had called free of cuts.
+  8. **A machine's score needs a human's score next to it.** One cheap judge gave the better film fewer points. Three free judges, the middle answer and a fairer question
+     now give 3, 5 to 6, and 5 where the owner gave 3, 8 and 6.
+- **Result:** the new film keeps the crew, both spoken lines can be understood, and the hill is full of plots. 11.76 CNY, with one leg paid twice.
+- **Proof:** `blind_view`, `blames_helper`, `audit_viewer` and `LEGS_SYSTEM` in `dreamclip/auto/pipeline.py`; `unlike`, `listen_again`, `ask_judges`, `middle_verdict` and
+  `add_stranger` in `filmcheck.py`; `docs/FILM-CRAFT.md`. **Not proven yet:** a film where the new rules write everything without a correction by hand.
