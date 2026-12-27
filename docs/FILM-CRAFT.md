@@ -152,13 +152,21 @@ owner gave 3, 8 and 6. Read by the free judge, it was 4 to 5, 5 to 6 and 5 to 7,
 
 **The blind viewer** (`blind_view`). The director and the critic both know the dream, so both read it into the pictures: with the rule F12 in place, a hill of
 sticks and string still passed twice as "all the plots left to dig". It can [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong). So now somebody who
-doesn't know the dream gets only what the film shows, and says what it is and what else it could be. A second question compares that with the dream. If the
-viewer takes the strongest picture for something else, or the film gives a reason that the dreamer never understood, the storyboard goes back, at most twice.
-Both questions go to Qwen on the monthly plan, so they cost nothing.
+doesn't know the dream gets only what the film shows, and says what it is and what else it could be. A second question compares that with the dream. The storyboard goes back, at most twice, when
 
-Free test on 8 storyboards, 2 times each: both storyboards with sticks and string were caught 4 of 4 times, and the 6 others passed 12 of 12 times. The first
-version asked about the reason of every feeling, and called half of the good storyboards wrong. **A question that looks for faults must also be tried on work
-that has none.**
+- the viewer takes the strongest picture for something else, or sees only marks (sticks, string, flags) for things that are not made yet, or
+- the film names a reason, and the dreamer says that they never understood it.
+
+The answer also names one plain object that would make the picture clear, for example a small wooden cross at the head of every plot. Both questions go to
+Qwen on the monthly plan, so they cost nothing. The finished picture gets the same look once more from Gemini (`add_stranger`, about 0.02 CNY).
+
+Free test on 8 storyboards, 2 times each: the two storyboards with sticks and string were caught 7 of 8 times in two rounds, and the six others passed
+12 of 12 times. It took five versions to get there, and each taught something:
+
+1. **A question that looks for faults must also be tried on work that has none.** The first version blamed half of the good storyboards.
+2. **One viewer can be odd.** Alone, a blind viewer called 2 of 12 good pictures wrong. Now a fault counts only when a second, fresh viewer finds it too.
+3. **A writer's word is not in the picture.** "Grave-sized rectangles" was enough to pass. Such words are taken out before the blind viewer reads.
+4. **Two judges must know the same rules.** The blind viewer asked for the crosses, and the critic threw them out as "invented", round after round.
 
 **What is proven.** The faults are proven: the owner saw them in paid films. The repairs are not proven in a paid film yet:
 
