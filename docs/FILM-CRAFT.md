@@ -130,8 +130,8 @@ picture k and ends **exactly** on picture k+1 (`video_clips`, `LEGS_SYSTEM` in `
 - **While a hand works, the text names what stays behind it.** With only "look down into the hole", another building stood behind the hole for 2 seconds.
   With "the crew, the road and the van stay in the upper half all the time" the second try had no cut.
 
-Seen in three films with legs (15 legs): 11 were right at the first try. The faults were two blended places, a jump at the start, a wrong background, and one
-hidden cut in the walrus film that nobody had noticed until the check could find it (0:07.75).
+Seen in three films with legs (15 legs): 10 were right at the first try. The five faults were a blend of two rooms, a jump and ghosts in one slow turn, a wrong
+background, a soft blend of 0.3 seconds, and one hidden cut in the walrus film that nobody had noticed until the check could find it (0:07.75).
 
 ## What a viewer sees and we did not
 
