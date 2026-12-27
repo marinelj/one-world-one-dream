@@ -1,5 +1,5 @@
 """Offline tests for the finished-film check: small real videos made with ffmpeg, and fake Gemini answers. No keys, no cost."""
-import copy, json, os, shutil, subprocess, sys, tempfile, unittest
+import copy, json, os, random, shutil, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -167,6 +167,24 @@ class Measure(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.out, "film-check.jpg")))
         with open(os.path.join(self.out, "film-check.json"), encoding="utf-8") as f:
             self.assertEqual([m["there"] for m in json.load(f)["look"]["moments"]], ["yes", "weak", "yes"])
+
+    def test_three_free_judges_and_the_middle_answer(self):
+        """On the Token Plan our own model judges, three times. One judge who is too strict, or sees a ghost, changes nothing."""
+        strict = {"moments": [{"n": n, "there": "no", "view": n, "quote": ""} for n in (1, 2, 3)], "popped": [{"view": 1, "what": "a lamp", "quote": "a living room with stairs"}]}
+        answers, asked = [VERDICT, strict, VERDICT], []
+
+        def chat(url, headers, messages, *args, **kw):
+            asked.append(messages[0]["content"])
+            return json.dumps(answers.pop(0)), {"prompt_tokens": 1000, "completion_tokens": 100}, 1.0
+        with mock.patch.object(pipeline, "qwen_access", lambda: ("u", {"Authorization": "Bearer sk-sp-x"})), mock.patch.object(pipeline, "_qwen_chat", chat):
+            res, g, ledger, _ = self.look()
+        self.assertEqual((len(asked), len(g.of("JUDGE"))), (3, 0))
+        self.assertIn("Witness: place: a living room with stairs.", asked[0])
+        self.assertEqual([m["there"] for m in res["look"]["moments"]], ["yes", "weak", "yes"])
+        self.assertEqual(res["problems"], [])
+        self.assertLess(ledger.counted, ledger.total)  # the judges don't count toward the cap
+        two = [dict(filmcheck.read_verdict(PLAN, [("clip1", 0, 3, False)], {1: "x"}, "", strict)), {"moments": [dict(m, there="yes") for m in res["look"]["moments"]], "problems": []}]
+        self.assertEqual([m["there"] for m in filmcheck.middle_verdict(two)["moments"]], ["no"] * 3)  # a tie goes to the stricter one
 
     def test_a_line_that_nobody_heard_is_listened_to_once_more(self):
         plan = copy.deepcopy(PLAN)
@@ -362,7 +380,7 @@ class OneShotFilm(unittest.TestCase):
         side, high = filmcheck.SMALL_W, filmcheck.SMALL_H
 
         def place(seed, x):  # blocks of 4 pixels in quiet colours; x moves the view to the side
-            grey = lambda u, v: 70 + (u * 7919 + v * 104729 + seed * 1299709) % 97
+            grey = lambda u, v: 70 + random.Random(u * 1000 + v * 10 + seed).randrange(97)
             return [grey((i + x) // 4, y // 4) for y in range(high) for i in range(side) for _ in range(3)]
         turn = [place(1, 2 * k) for k in range(24)]
         self.assertEqual(filmcheck.jumps(turn), [])

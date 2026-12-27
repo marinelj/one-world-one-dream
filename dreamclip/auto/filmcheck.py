@@ -49,6 +49,7 @@ CUT_NEAR_S = 1.0                          # a written cut comes at most this far
 LOOK_MODEL = os.environ.get("FILM_CHECK_MODEL", "gemini-3.5-flash-lite")
 LOOK_USD = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.8-flash": (1.50, 7.50), "gemini-3.6-flash": (1.50, 7.50)}  # per M tokens in, out
 ASK_CNY, JUDGE_CNY = 0.015, 0.05          # typical cost of one small question, and of the judge
+JUDGES = 3
 ASK_TOKENS, JUDGE_TOKENS = 900, 4500      # Gemini stops an answer here (thinking included), so a question has a highest price
 IMAGE_TOKENS = 1120                       # the most for one picture at the default resolution (Google's "media resolution" page)
 RETRY_S = 5                               # wait before the one new try when Google is busy
@@ -492,6 +493,7 @@ In "quote", copy the exact words of the witness that show it, at most 12 words, 
 3. In "popped", list every person, animal, vehicle or big thing that, in the witness's words for one view ("change", "people"), is there in one image and not in the other, when nothing says how it came or went (walked in, drove off, a door opened, the view turned). Copy the exact words of the witness in "quote".
 
 A moment that begins with "Viewer:" asks if a stranger who never read the dream understands it. It is never "inside". It is "yes" only when the witness's words alone tell it:
+- The witness has never read the dream, so never look for the dream's own words. Ask: does the witness describe what this sentence describes? A sentence about a job, a feeling or hard work is there when the witness describes what one sees or hears of it: the work place, the slow heavy work, the arm that is thrown out, an order that is shouted ("Come on! Hurry up!" is anger and impatience).
 - (speech) the witness heard words that can be understood. Mumbling, a sigh, a shout without words or a moving mouth is "weak"; no voice at all is "no".
 - (feeling) the witness saw what the body did because of it. A look, a face, a stare, an open mouth or standing still is "weak".
 - (relation) the witness saw what the one did to the other one, and it was different with the others. A look is "weak"; seen only once is "weak".
@@ -854,6 +856,52 @@ def listen_again(asker, film, plan, times, heard, folder):
     return heard.strip()
 
 
+def ask_judges(asker, text, log=print):
+    """The answers of the judges. They only read words, so on the Token Plan our own director's model judges for free, three times: with the same
+    notes one judge alone gave 8 and then 6 points, and the cheap picture model gave 2 (27 Dec 2026). Otherwise one judge, the picture model."""
+    try:
+        url, headers = pipeline.qwen_access()
+    except pipeline.PipelineError:
+        url, headers = None, {}
+    got = []
+    if url and pipeline.on_token_plan(headers):
+        def one(_):
+            try:
+                return pipeline._qwen_chat(url, headers, [{"role": "user", "content": text}], JUDGE_TOKENS, 0.1, "judge", log, json_mode=True)
+            except pipeline.PipelineError as e:
+                log("film check: a judge gave no answer (%s)" % str(e)[:160])
+        with ThreadPoolExecutor(JUDGES) as pool:
+            for x in pool.map(one, range(JUDGES)):
+                if x:
+                    u = x[1] or {}
+                    price = (u.get("prompt_tokens", 0) * pipeline.QWEN_IN_CNY_PER_M + u.get("completion_tokens", 0) * pipeline.QWEN_OUT_CNY_PER_M) / 1e6
+                    asker.ledger.add("film judge", price, {"usage": u, "seconds": x[2]}, plan=True)
+                    try:
+                        got.append(json.loads(x[0]))
+                    except ValueError:
+                        pass
+    got = [x for x in got if verdict_shape(x)]
+    if not got:
+        got = [x for x in [asker.ask(text, most=JUDGE_TOKENS)] if verdict_shape(x)]
+    return got
+
+
+def middle_verdict(results):
+    """One result out of the results of several judges: the middle answer for every moment, and only faults that more than half of them saw."""
+    if len(results) == 1:
+        return results[0]
+    rank = {"no": 0, "unknown": 1, "weak": 2, "yes": 3, "inside": 4}
+    ms = [sorted(same, key=lambda m: rank[m["there"]])[(len(same) - 1) // 2] for same in zip(*[r["moments"] for r in results])]
+    missing = {m["moment"] for m in ms if m["there"] == "no"}
+    found, count = {}, {}
+    for r in results:
+        for key, p in {(p["kind"], p["clip"], p["what"] if p["kind"] == "missing_moment" else ""): p for p in r["problems"]}.items():
+            found.setdefault(key, p)
+            count[key] = count.get(key, 0) + 1
+    problems = [p for key, p in found.items() if (p["what"] in missing if p["kind"] == "missing_moment" else count[key] * 2 > len(results))]
+    return dict(results[0], moments=ms, problems=problems)
+
+
 def look(dream, plan, film, measured, out, ledger, log=print):
     """Ask Gemini to watch the film, in small questions. Returns our own shape or {"skipped": reason}. It never stops a film."""
     try:
@@ -883,10 +931,10 @@ def look(dream, plan, film, measured, out, ledger, log=print):
             heard = listen_again(asker, film, plan, measured["timeline"], heard, td)
         seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
                 for n, x in enumerate(told, 1) if x}
-        verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
-    if not verdict_shape(verdict):  # no answer is not a bad film
+        verdicts = ask_judges(asker, judge_text(dream, plan, all_views, seen, heard), log) if len(seen) == len(all_views) else []
+    if not verdicts:  # no answer is not a bad film
         return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}
-    res = read_verdict(plan, all_views, seen, heard, verdict)
+    res = middle_verdict([read_verdict(plan, all_views, seen, heard, x) for x in verdicts])
     for (a, b, n, name, other), got in zip(pairs, compared):
         if got and got.get("same") == "no":
             cid = all_views[n - 1][0]
