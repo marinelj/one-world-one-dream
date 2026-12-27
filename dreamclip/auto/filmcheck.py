@@ -686,9 +686,9 @@ def add_stranger(review, plan, out, ledger, room_for=0.0, log=print):
             saw = asker.ask(STRANGER, [("The picture:", small if pipeline.to_jpeg(src, small, 1024) else src)])
             got = asker.ask("%s\n\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s" % (
                 pipeline.BLIND_COMPARE_SYSTEM % ("", ""), strongest["words"], json.dumps(saw, ensure_ascii=False))) if saw else None
-            if not got or str(got.get("named") or "").strip().lower() != "no":
+            if not got or not pipeline.unclear(got):
                 break
-    if not got or str(got.get("named") or "").strip().lower() != "no":
+    if not got or not pipeline.unclear(got):
         log("stills critic: a stranger %s" % ("reads %s right" % x["id"] if got else "could not be asked about %s" % x["id"]))
         return review
     said, add = pipeline.blind_words(x["id"], saw, got, strongest["words"])
