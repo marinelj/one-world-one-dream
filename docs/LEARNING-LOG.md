@@ -811,3 +811,17 @@ Vercel, GitHub.
 - **Result:** the new film keeps the crew, both spoken lines can be understood, and the hill is full of plots. 11.76 CNY, with one leg paid twice.
 - **Proof:** `blind_view`, `blames_helper`, `audit_viewer` and `LEGS_SYSTEM` in `dreamclip/auto/pipeline.py`; `unlike`, `listen_again`, `ask_judges`, `middle_verdict` and
   `add_stranger` in `filmcheck.py`; `docs/FILM-CRAFT.md`. **Not proven yet:** a film where the new rules write everything without a correction by hand.
+
+#### 2026-12-27: What a place looks like, and what the dream does to it
+- **What happened:** a free test with 4 invented dreams [put the real place through its paces](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#162-put-toolmodel-through-its-paces): storyboards from before the marks against
+  storyboards with them. The marks work. But one storyboard had the mark "In the dream, water runs down every step". Every picture gets all marks, so water
+  also went into picture 1, whose own text said "dry stone". Our own rule had asked for it: "when the dream changed something, one mark says so".
+- **Lesson:**
+  1. **A text that goes into every picture may only hold what is true in every picture.** The slope and the lamps stay. Water that starts to run is part of the story.
+  2. **Read what the image model gets, not only what the director writes.** The storyboard was right, its critic gave it full marks for the place, and the
+     mistake was only in the text that the code had put together.
+  3. **Say which text wins.** The picture's own description now comes before the list of marks, so a wrong mark does less harm.
+  4. **The words of the dreamer are not enough on their own.** Two of the four dreams kept their place without marks. The canal street and the small station
+     faded from picture to picture, and only 3 of 15 pictures named their city. With marks, all 15 did.
+- **Proof:** `REAL_PLACE_ASK`, `_NO_MARK` and `audit_place` in `dreamclip/auto/pipeline.py`, `test_a_mark_is_a_part_of_the_place_and_not_an_event_of_the_dream`.
+  **Not proven yet:** a real picture. These are texts, no picture was paid for.
