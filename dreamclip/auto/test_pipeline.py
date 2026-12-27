@@ -104,7 +104,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     title_reply = '{"title": "Running from no face"}'
     blind_replies = []  # what the comparison of the blind viewer finds, before the normal "all is well"
     photo_reply = {}
-    film_reply = {"moments": []}
+    film_reply = {"moments": [{"n": 1, "there": "unknown"}]}
     small = []
     same = staticmethod(lambda text: "yes")
     wanted = "no"  # does the story ask for a difference between two pictures?
@@ -345,7 +345,7 @@ class Run(unittest.TestCase):
         Fake.critic_replies = []
         Fake.blind_replies = []
         Fake.vision_replies = []
-        Fake.film_reply = {"moments": []}
+        Fake.film_reply = {"moments": [{"n": 1, "there": "unknown"}]}
         Fake.small = []
         Fake.same, Fake.wanted = staticmethod(lambda text: "yes"), "no"
         self.root = tempfile.mkdtemp(dir=TMP)
@@ -424,13 +424,13 @@ class Run(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
     def test_one_finished_clip_is_made_again_when_the_owner_asks(self):
-        Fake.film_reply = {"moments": [], "against": [{"view": 4, "planned": "the forest", "quote": "a wide road"}]}
+        Fake.film_reply = {"moments": [{"n": 1, "there": "unknown"}], "against": [{"view": 4, "planned": "the forest", "quote": "a wide road"}]}
         st = pipeline.run(DREAM, "redo", self.root, 12, log=quiet)
         self.assertEqual([(p["clip"], p["kind"]) for p in st["film_check"]["problems"]], [("clip4", "against")])
         n = len(Fake.log)
         pipeline.run(DREAM, "redo", self.root, 12, log=quiet, retry_failed=True)  # not broken, so nothing is made again by itself
         self.assertEqual(Fake.log[n:], [])
-        Fake.film_reply = {"moments": []}
+        Fake.film_reply = {"moments": [{"n": 1, "there": "unknown"}]}
         st = pipeline.run(DREAM, "redo", self.root, 12, log=quiet, redo=["clip4"])
         self.assertEqual([k for k, _ in Fake.log[n:]], ["clip", "film-check"])
         self.assertIn("This must be right: It must be like this: the forest.", Fake.log[n][1]["input"]["prompt"])
@@ -773,7 +773,8 @@ class Run(unittest.TestCase):
         Fake.qwen_replies = [board] * 5
         wrong = {"named": "no", "reasons": [{"who": "the coach", "film": "we are losing the light", "dream": "he was angry"}]}
         Fake.blind_replies = [wrong]
-        plan = pipeline.run(DREAM, "blind", self.root, 12, log=quiet, steps=("director",))["plan"]
+        riddle = DREAM + " The coach got angry and I didn't understand why."
+        plan = pipeline.run(riddle, "blind", self.root, 12, log=quiet, steps=("director",))["plan"]
         self.assertEqual(self.kinds(), ["qwen", "qwen-critic", "blind-viewer", "blind-compare"] * 2)
         asked = [b["messages"] for k, b in Fake.log if k == "qwen"][1][-1]["content"]
         for words in ("a hill with sticks", "a building site", "I was running on a road", "we are losing the light", "rule F12", "rule 7a"):
@@ -786,6 +787,10 @@ class Run(unittest.TestCase):
         self.assertTrue(pipeline.run(DREAM, "blind2", self.root, 12, log=lines.append, steps=("director",))["plan"])
         self.assertEqual(self.kinds().count("qwen"), 1 + pipeline.BLIND_REJECTS)
         self.assertIn("goes on with a fault", " ".join(lines))
+        # a reason is only wrong when the dreamer never understood it
+        for text, asks in (("He was mad and I had no idea why.", True), ("I don't know why she cried.", True), ("他生气了，我不知道为什么。", True), ("She cried for no reason.", True), ("I know why he left.", False), ("I didn't run. Why should I?", False), ("I was not late.", False)):
+            self.assertEqual(bool(pipeline._NO_WHY.search(text)), asks, text)
+        self.assertNotIn('"reasons"', [b for k, b in Fake.log if k == "blind-compare"][-1]["messages"][0]["content"])
         # an answer that nobody can read, or a storyboard without a strongest sentence, stops nothing
         Fake.log, Fake.blind_replies = [], ["no idea"]
         pipeline.run(DREAM, "blind3", self.root, 12, log=quiet, steps=("director",))
