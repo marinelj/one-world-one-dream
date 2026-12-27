@@ -160,7 +160,7 @@ witness never read the dream. Tried twice on each film, it gives **3, 5 to 6, an
 [proxy for](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1157-proxy-for--serve-as-a-proxy-for) a viewer: use its list of faults, not its number.
 
 **The blind viewer** (`blind_view`). The director and the critic both know the dream, so both read it into the pictures: with the rule F12 in place, a hill of
-sticks and string still passed twice as "all the plots left to dig". It can [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong). So now somebody who
+sticks and string still passed twice as a hill of work that is not done yet. It can [look right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong). So now somebody who
 doesn't know the dream gets only what the film shows, and says what it is and what else it could be. A second question compares that with the dream. The storyboard goes back, at most twice, when
 
 - the viewer takes the strongest picture for something else, or sees only marks (sticks, string, flags) for things that are not made yet, or
@@ -174,7 +174,7 @@ Free test on 8 storyboards, 2 times each: the two storyboards with sticks and st
 
 1. **A question that looks for faults must also be tried on work that has none.** The first version blamed half of the good storyboards.
 2. **One viewer can be odd.** Alone, a blind viewer called 2 of 12 good pictures wrong. Now a fault counts only when a second, fresh viewer finds it too.
-3. **A writer's word is not in the picture.** "Grave-sized rectangles" was enough to pass. Such words are taken out before the blind viewer reads.
+3. **A writer's word is not in the picture.** "Bed-sized rectangles" was enough to pass. Such words are taken out before the blind viewer reads.
 4. **Two judges must know the same rules.** The blind viewer asked for the crosses, and the critic threw them out as "invented", round after round.
 
 **What is proven.** The faults are proven: the owner saw them in paid films. On 27 December 2026 film 1 was made again from the same dream with the same answers

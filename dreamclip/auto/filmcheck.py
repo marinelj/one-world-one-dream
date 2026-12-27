@@ -702,7 +702,7 @@ Reply with one JSON object only: {"picture":"one sentence to a friend: what is t
 
 def add_stranger(review, plan, out, ledger, room_for=0.0, log=print):
     """Somebody who does not know the dream looks at the finished picture of its strongest sentence (about 0.02 CNY). When they take it for
-    something else, the picture is repaired. The big critic knows the dream, so it sees graves where a stranger sees sticks and string."""
+    something else, the picture is repaired. The big critic knows the dream, so it sees the real thing where a stranger sees sticks."""
     strongest = plan.get("strongest") or {}
     x = next((x for x in review.get("stills") or [] if x["id"] == strongest.get("still")), None)
     if not x or not strongest.get("words") or ledger.counted + room_for + 4 * ASK_CNY > ledger.cap + 1e-9:

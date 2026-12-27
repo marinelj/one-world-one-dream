@@ -772,7 +772,7 @@ class Run(unittest.TestCase):
             self.assertTrue(60 < frame[0] < 200, frame[0])
 
     def test_a_viewer_who_does_not_know_the_dream_sends_a_storyboard_back(self):
-        """27 Dec 2026: the critic knew the dream, so it read graves into a hill of sticks and string, twice."""
+        """27 Dec 2026: the critic knew the dream, so it read the real thing into a hill of sticks and string, twice."""
         board = json.loads(json.dumps(GOOD_PLAN))
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "the road"}
         Fake.qwen_replies = [board] * 6
@@ -824,7 +824,7 @@ class Run(unittest.TestCase):
     def test_a_stranger_looks_at_the_strongest_picture(self):
         board = json.loads(json.dumps(GOOD_PLAN))
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "a running-shaped road"}
-        board["stills"][1]["prompt"] += " Grave-sized rectangles on the hill."
+        board["stills"][1]["prompt"] += " Bed-sized rectangles on the hill."
         Fake.qwen_replies = [board]
         Fake.stranger_replies = [{"named": "no", "add": "a plain wooden cross at the head of each"}] * 2
         st = pipeline.run(DREAM, "stranger", self.root, 12, log=quiet, steps=("director", "stills"))
@@ -836,7 +836,7 @@ class Run(unittest.TestCase):
         self.assertIn("a building site", review["issues"][0])
         saw = [b["messages"][1]["content"] for k, b in Fake.log if k == "blind-viewer"][0]
         self.assertIn("rectangles on the hill", saw)
-        self.assertNotIn("Grave-sized", saw)  # nobody can see this word in a picture
+        self.assertNotIn("Bed-sized", saw)  # nobody can see this word in a picture
         self.assertNotIn(DREAM[:40], [t for k, t in Fake.log if k == "stranger"][0])
 
     def test_a_craft_point_is_asked_for_once_and_never_keeps_the_critic_away(self):
@@ -1905,11 +1905,11 @@ class ViewerTest(unittest.TestCase):
         self.assertNotIn("same order from left to right", pipeline.still_text(plan, 0, guide))
 
     def test_the_roll_call_knows_people_by_their_looks(self):
-        """27 Dec 2026: "the woman with the tote bag pushes the door open" was no way out for the "library patrons", five rounds long."""
-        plan = self.plan(fixed=[{"name": "library patrons", "look": "a woman with a tote bag of books, a teenage boy in a hoodie"}])
+        """27 Dec 2026: "the woman with the tote bag pushes the door open" was no way out for the "museum visitors", five rounds long."""
+        plan = self.plan(fixed=[{"name": "museum visitors", "look": "a woman with a tote bag of books, a teenage boy in a hoodie"}])
         for s in plan["stills"]:
             s["shows"] = []
-        plan["stills"][2]["shows"] = ["library patrons"]
+        plan["stills"][2]["shows"] = ["museum visitors"]
         plan["clips"][1]["prompt"] = "0-4 s: the view turns round to the woman with the tote bag and the teenage boy."
         plan["clips"][2]["link"] = "the view goes on along the path"
         plan["clips"][2]["prompt"] = "0-4 s: the woman with the tote bag pushes the glass door open, the boy follows her in."

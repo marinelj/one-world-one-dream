@@ -790,8 +790,8 @@ Vercel, GitHub.
 
 
 #### 2026-12-27: Whoever knows the dream can't check the picture
-- **What happened:** we made film 1 (graves on a hill) again with the lessons from the owner's scores. The rule "the strongest sentence is read in one look"
-  was already there, and the storyboard still showed a hill of sticks and string, twice. The director and the critic both know the dream, so both saw graves in it.
+- **What happened:** we made film 1 again with the lessons from the owner's scores. The rule "the strongest sentence is read in one look"
+  was already there, and the storyboard still showed a hill of sticks and string, twice. The director and the critic both know the dream, so both saw the real thing in it.
 - **Lesson:**
   1. **Let somebody look who knows nothing.** A blind viewer gets only what the film shows and says what it is. "A building site" is a clear answer. It also names
      the one object that would help, and so the hill got a small wooden cross on every plot.
@@ -799,7 +799,7 @@ Vercel, GitHub.
      of a wide one, brought this to 0 of 12.
   3. **Two checks can fight.** One asked for the crosses, the other called them invented, and the director went back and forth for five rounds. A thing that one
      check allows needs its own field, so that the other check can see it.
-  4. **A check that only knows names raises false alarms.** "The woman with the tote bag goes in" was no exit for the "library patrons". Now people are also known by their looks.
+  4. **A check that only knows names raises false alarms.** "The woman with the tote bag goes in" was no exit for "the visitors". Now people are also known by their looks.
   5. **Look at neighbouring pictures side by side before the video.** Two people had changed places, and one picture was still sunny while the next one was dusk.
      Repairing a picture costs 0.50 CNY, and a nearer view can be cut out of the picture before it for nothing.
   6. **The video model needs to know what stays.** "The hand digs, look down" gave a new background for 2 seconds. "The hand digs, and the crew stays in the upper half" didn't.
