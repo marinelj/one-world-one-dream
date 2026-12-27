@@ -1629,20 +1629,21 @@ You are the visual continuity and fidelity inspector for OneDream films. You ins
 
 Look before you judge: for each still, first write in "seen" what the image really shows (people, objects and their visible parts, buildings, light, and where each of them is: left, right, near, far, behind whom), in 20-50 words, without copying the prompt. Then compare "seen" with the text and with the other images.
 
-Check every image strictly for these 13 visual defects:
+Check every image strictly for these 14 visual defects:
 1. Plot or physical-state mismatch: missing key person/object/twist, or leftover mess/debris/chairs when the dream says the room is spotless and clean, or missing half of a hybrid space (e.g. bedroom + cloakroom). A strange detail that the dream itself tells is right, not a defect.
 2. Zombie hands / profile-prop pollution: disembodied floating hands, grey hoodie sleeves, tangled earphone/headphone wires, or laptops/cables pinned to the lower edge of the frame when the dreamer is NOT actively gripping or pushing something in that exact beat.
 3. Costume or building hijacking: people dressed in wizard cloaks/robes, floating candles added to ordinary scenes, or explicit dream architecture (like beachfront mansions) replaced by shacks/stalls.
 4. Cross-scene bleed: characters, clothes, or room clutter from an earlier scene wrongly appearing in a different place/time.
 5. On-screen text, subtitles, watermarks, or severely broken anatomy: also two left hands or two right hands of the dreamer, or another hand than the text names (seen from the back, a left hand has its thumb on the right).
 6. A different place: when the text says that a still shows the same place as an earlier still, compare the two images. The room shape, windows, doors, stairs, ceiling, floor and big furniture must be recognisably the same; only what the prompt changes may differ. Answer in "same_place": true or false, or null when the still has no earlier picture.
-7. Wrong light: the light and colours do not match the still's intended light (for example a warm golden glow where cold, pale light was asked).
+7. Wrong light: the light and colours do not match the still's intended light (for example a warm golden glow where cold, pale light was asked, or a sunny afternoon where the text says dusk). Look at the hour of the day in all images one after the other: it only goes forward, and as far as the light lines say.
 8. An impossible object or view: something has a missing, doubled or wrong part (an armchair without a back, a table with three legs), or it is seen from a side that the viewer could not see in that moment (someone who pushes an armchair away from himself sees its back, not its seat).
 9. A thing that changes: the same person, building, piece of furniture, vehicle or outfit looks clearly different from an earlier still, also when the two stills show different places (a big white mansion from the beach that has become a small wooden cottage from its deck). The text says which things to compare in which images. Another side, distance or light is not a change; another shape, number of floors, material, colour, face or outfit is. Write the names of the changed things in "changed" of the LATER still, exactly as the text names them.
 10. A missing feeling: the text says what the dreamer felt in this still and what in the picture causes it, but that cause can't be seen, or something in the picture works against it (friendly golden light and a cosy mess in a moment that must feel cold). Without such a line in the text, never report this.
 11. Missing from the roll call: the text names who and what every still shows. Look for each of these names, one by one. A person, an animal or a vehicle that can't be found in the picture is a defect, also when it should only be small or far away: the film would later let it appear from nowhere. Write the names that can't be found in "missing", exactly as the text names them.
 12. The strongest sentence can't be read: the text gives the strongest sentence of the dream and its still. Look at this picture as a stranger who does not know the dream: could you say that sentence after two seconds? It is a defect when the thing is too small, too few, too dark, half hidden behind something else, or when only a sign for it is there that you must have explained to you (marks, sticks and string, flags): say then what you would take it for.
 13. Behind and in front at the same time: the view looks back at somebody who follows, but the dreamer's own hands or the thing that they carry are in front of it.
+14. Changed places: two or more people are in this image and in the one before it, seen from the same side, but their order from left to right is another one, and no text says that they walk past each other. The film would have to melt one into the other. Say in "prompt_fix" who stands left and who stands right.
 
 Score each still 1 (broken) to 5 (clean & faithful). A still passes ("pass": true) ONLY if score >= 4 and "issues" is empty. For any failing still:
 - list the numbers of the defects above in "defects";
@@ -1770,6 +1771,9 @@ def still_text(plan, i, guides=()):
         text += "\n\nWhere the camera is in this picture: " + still["view"]
     for x in felt_lines(plan, still["id"]):  # from the dreamer's own answers
         text += "\n\nWhat the dreamer feels in this picture, shown only by what is in it: " + x
+    together = [f["name"] for f in plan.get("fixed") or [] if i and all(f["name"] in (x.get("shows") or []) for x in (plan["stills"][i - 1], still)) and comes_and_goes(plan, f)]
+    if len(together) > 1 and any(g["for"] != "photo" for g in guides):
+        text += "\n\nSeen from the same side, these people stand in the same order from left to right as in the reference image that shows them: %s." % ", ".join(together)
     for n, g in enumerate(guides, 1):
         what = GUIDE_TEXT["new view" if g["for"] == "place" and new_view(plan, still, g["id"]) else g["for"]]
         text += "\n\nReference image %d %s" % (n, what % ", ".join(g["names"]) if g["for"] == "look" else what)

@@ -1892,6 +1892,18 @@ class ViewerTest(unittest.TestCase):
         plan["clips"][2]["link"] = "the view swings away from them to the track"
         self.assertEqual(self.issues(plan), [])
 
+    def test_people_keep_their_places_from_one_picture_to_the_next(self):
+        """27 Dec 2026: the cameraman stood left in one picture and right in the next one."""
+        plan = self.plan(fixed=[{"name": "cameraman", "look": "a man in a black cap"}, {"name": "crew woman", "look": "a woman in a green jacket"}, {"name": "bench", "look": "grey wood"}])
+        for s in plan["stills"]:
+            s["shows"] = ["cameraman", "bench"]
+        guide = [{"id": "still2", "for": "look", "names": ["cameraman"]}]
+        self.assertNotIn("same order from left to right", pipeline.still_text(plan, 2, guide))
+        plan["stills"][1]["shows"].append("crew woman"), plan["stills"][2]["shows"].append("crew woman")
+        self.assertIn("same order from left to right as in the reference image that shows them: cameraman, crew woman.", pipeline.still_text(plan, 2, guide))
+        self.assertNotIn("same order from left to right", pipeline.still_text(plan, 2))  # nothing to compare with
+        self.assertNotIn("same order from left to right", pipeline.still_text(plan, 0, guide))
+
     def test_the_roll_call_knows_people_by_their_looks(self):
         """27 Dec 2026: "the woman with the tote bag pushes the door open" was no way out for the "library patrons", five rounds long."""
         plan = self.plan(fixed=[{"name": "library patrons", "look": "a woman with a tote bag of books, a teenage boy in a hoodie"}])
