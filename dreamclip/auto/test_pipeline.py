@@ -1530,6 +1530,13 @@ class Run(unittest.TestCase):
         told["coverage"][0]["item"] = "the gate of Lycée Ernesto"
         self.assertEqual(issues(told), ["S11: coverage says the private name of the real place; take it out."])
 
+    def test_a_mark_is_a_part_of_the_place_and_not_an_event_of_the_dream(self):
+        issues = lambda mark: [i for i in pipeline.audit_storyboard(pipeline.normalize(self.in_the_real_place(marks=self.MARKS + [mark])), DREAM, spot={"name": "Lycée Ernesto", "look": ""}) if i.startswith("S11")]
+        for mark in ("In the dream, water runs down every step like a shallow river", "nobody on the platform except the small boy"):
+            self.assertEqual(len(issues(mark)), 1)
+            self.assertIn("take it out of the marks", issues(mark)[0])
+        self.assertEqual(issues("ground floors of solid brick without any door"), [])
+
     def test_without_a_place_nothing_changes(self):
         self.assertIsNone(pipeline.clean_spot({"name": " ", "look": None}))
         self.assertNotIn("real place", pipeline.director_message(DREAM))

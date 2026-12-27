@@ -989,6 +989,10 @@ def shows_mark(prompt, mark):
     return bool(words) and len(words & said) >= min(len(words), max(2, -(-2 * len(words) // 5)))
 
 
+# "In the dream, water runs down every step" went into all five pictures, also into the first one, where the steps are still dry (27 Dec 2026).
+_NO_MARK = re.compile(r"\bdream(?:s|er|ed|t)?\b|\bnobody\b|\bno[- ]?one\b|\bno people\b", re.I)
+
+
 def audit_place(plan, dream, spot):
     """Is the place that the dreamer pointed out really in the storyboard (rule 9f), and does its private name stay out of what others see?"""
     real, stills = plan.get("real_place") or {}, plan.get("stills") or []
@@ -998,6 +1002,8 @@ def audit_place(plan, dream, spot):
     out = []
     if not there:
         out.append("S11: 'real_place' names no stills; list every still that the dream sets there.")
+    out += ["S11: the mark %r of the real place tells what happens in the dream or who is there. When it is seen from the first of its stills to the last, say only the thing that is seen; "
+            "when it begins or ends on the way, take it out of the marks and out of 'world', and leave it in the prompts of its own stills." % m[:90] for m in marks if _NO_MARK.search(m)]
     for s in there:
         need, got = 1 if s.get("size") == "close" else 2, sum(shows_mark(s["prompt"], m) for m in marks)
         if got < need:
@@ -1218,12 +1224,12 @@ JSON shape:
 # It stands in the message, not in the system rules, so a film without a real place is asked exactly what it always was.
 REAL_PLACE_ASK = """This film must be recognisable as that place. So add one more field to the JSON, "real_place": {"name":"","marks":["",""],"stills":["still1"]}
 - "name": the place in English words that an image model can draw, always with its city and country when they are told ("the long stairs of Rue Foyatier in Montmartre, Paris, France"). When the dreamer's name for it is private (a family word, a home, a small school), write the kind of place instead, with the city or region that the dream or the dreamer tells ("a narrow street of old row houses in Porto, Portugal"). Never guess a city that nobody told.
-- "marks": 4 to 6 things that a person who knows the place would recognise it by, the strongest first, each in 6-18 words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at its far end. First what the dreamer tells, then what you are sure that this place has, then what is typical for such a place in that city. When the dream changed something ("under water", "nobody there"), one mark says so. No names, no signs, no text.
+- "marks": 4 to 6 things that a person who knows the place would recognise it by, the strongest first, each in 6-18 words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at its far end. First what the dreamer tells, then what you are sure that this place has, then what is typical for such a place in that city. Every one of these stills gets all marks, so a mark is only what is there from the first of them to the last. A change that the dream has from its start ("the whole street lies under water", "the houses have no doors") is one mark, told as a plain thing that is seen, without "in the dream". What begins or ends on the way (water that starts to run, a train that arrives) is never a mark: it stands only in the prompts of its own stills. No people, and never that nobody is there. No names, no signs, no text.
 - "stills": every still that the dream sets there. When the dream does not say where it happens, that is every still in the open air, or every still when it all happens inside that place.
-Each of these stills says in its first sentence where it is, and its prompt shows at least 2 of the marks from its own view (a close still at least 1), in the same words. One of them is wide and shows the strongest mark large and clear. "world" has the same marks.
+Each of these stills says in its first sentence where it is, and its prompt shows at least 2 of the marks from its own view (a close still at least 1), in the same words. One of them is wide and shows the strongest mark large and clear. "world" has the same marks, and nothing that begins on the way.
 """
 
-REAL_PLACE_CRITIC = """An extra score, "real_place": the dreamer pointed out a real place and wants to recognise it in the film. Does "real_place" name what an image model can draw, without a guessed city? Are its marks things that are seen, and true for that place as the dreamer tells it? Are all stills that the dream sets there in its list, does each of their prompts show its marks, and does one wide still show the strongest one large and clear? It is a defect when these stills could be anywhere. A scene that the dream sets somewhere else is right without them.
+REAL_PLACE_CRITIC = """An extra score, "real_place": the dreamer pointed out a real place and wants to recognise it in the film. Does "real_place" name what an image model can draw, without a guessed city? Are its marks things that are seen, and true for that place as the dreamer tells it, from the first of its stills to the last (water that only begins to run in still2 is no mark)? Are all stills that the dream sets there in its list, does each of their prompts show its marks, and does one wide still show the strongest one large and clear? It is a defect when these stills could be anywhere. A scene that the dream sets somewhere else is right without them.
 """
 
 
@@ -1756,7 +1762,7 @@ def still_text(plan, i, guides=()):
     if fixed_lines(plan, still):
         text += "\n\nThese always look exactly like this:\n" + "\n".join(fixed_lines(plan, still))
     if place_marks(plan, still["id"]):
-        text += "\n\nThis is a real place, and people who know it must recognise it%s. Show what can be seen of it from this view, exactly like this:\n%s" % (
+        text += "\n\nThis is a real place, and people who know it must recognise it%s. Show what can be seen of it from this view, exactly like this, but what the description above says about this moment comes first:\n%s" % (
             ": " + plan["real_place"]["name"] if plan["real_place"]["name"] else "", "\n".join(place_marks(plan, still["id"])))
     if plan.get("look"):  # keeps lens, colour grade and texture cohesive across scene jumps without pixel bleed
         text += "\n\nConsistent visual look across all scenes: " + plan["look"]
@@ -1847,7 +1853,7 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
         if (plan.get("strongest") or {}).get("still") == s["id"]:
             brief.append("The strongest sentence of the dream, in %s: \"%s\". What fills the picture: %s" % (s["id"], plan["strongest"]["words"], plan["strongest"]["seen"] or "the thing itself"))
         if place_marks(plan, s["id"]):
-            brief.append("%s is set in a real place%s. What it is recognised by:\n%s\nIt is defect 3 when this image shows another kind of place, or none of these things although its view should show them."
+            brief.append("%s is set in a real place%s. What it is recognised by:\n%s\nIt is defect 3 when this image shows another kind of place, or none of these things although its view should show them. Where the still's own text says something else about this moment, the text is right."
                          % (s["id"], ": " + plan["real_place"]["name"] if plan["real_place"]["name"] else "", "\n".join(place_marks(plan, s["id"]))))
         if s.get("same_place_as"):
             brief.append("%s shows the same place as %s: compare these two images." % (s["id"], s["same_place_as"]))
