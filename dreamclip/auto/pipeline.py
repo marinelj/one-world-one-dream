@@ -967,6 +967,7 @@ def audit_viewer(plan, dream, told=""):
                 out.append("S10: in %s the view looks back over the shoulder and sees the dreamer's own hand at the same time; the hands and what they carry are in front (rule 3a)." % c["id"])
                 break
     alive = [f["name"] for f in plan.get("fixed") or [] if comes_and_goes(plan, f)]
+    looks = {f["name"]: {w for w in re.findall(r"[^\W\d_]{3,}", str(f.get("look") or "").lower()) if w not in _STOPWORDS and not _LOOKS.match(w)} for f in plan.get("fixed") or []}
     stills = plan.get("stills") or []
     for a, b, c in zip(stills, stills[1:], plan.get("clips") or []):
         for name in alive:
@@ -974,7 +975,8 @@ def audit_viewer(plan, dream, told=""):
                 continue
             words = [w for w in re.findall(r"[^\W\d_]{3,}", name.lower()) if w not in _STOPWORDS and not _LOOKS.match(w)]
             scene = text(c).lower()
-            if words and not any(w in scene or w.rstrip("s") in scene for w in words) and not _TURNS_AWAY.search(scene):
+            said = set(re.findall(r"[^\W\d_]{3,}", scene))  # "the woman with the tote bag" is one of the "library patrons"
+            if words and not any(w in scene or w.rstrip("s") in scene for w in words) and len(looks.get(name, set()) & said) < 2 and not _TURNS_AWAY.search(scene):
                 gone = name in (a.get("shows") or [])
                 out.append("S10: %s is in %s and not in %s, but %s never says how they %s (rule 14d)." % (name, a["id"] if gone else b["id"], b["id"] if gone else a["id"], c["id"], "leave" if gone else "come"))
     return out
@@ -1472,7 +1474,7 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
     reviews = reviews_out if isinstance(reviews_out, list) else []
     best = None  # (rank_tuple, plan, issues)
     base = None  # the storyboard the director is asked to correct
-    last_err, sent_back = None, 0
+    last_err, sent_back, asked_craft = None, 0, 0
 
     def save_reviews():
         with open(os.path.join(out, "director-review.json"), "w", encoding="utf-8") as f:
@@ -1515,7 +1517,9 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
 
         base = plan
         det_issues = audit_storyboard(plan, dream, style=style, choices=choices, answers=answers, spot=spot)
-        if det_issues:
+        only_craft = bool(det_issues) and all(x.startswith(("S8", "S10")) for x in det_issues)  # not S9: the dreamer's own answers
+        asked_craft += only_craft
+        if det_issues and not (only_craft and asked_craft > 1):  # a craft point is asked for once; it must not keep the critic away
             last_err = "; ".join(det_issues)
             reviews.append({"round": attempt, "pass": False, "stage": "audit", "issues": det_issues})
             save_reviews()
@@ -1545,6 +1549,9 @@ def run_director(dream, out, ledger, log=print, place=None, style=None, people=N
                 crit["pass"] = attempt == rounds or sent_back >= BLIND_REJECTS
                 sent_back += 1
                 log("director: round %d/%d %s: %s" % (attempt, rounds, "goes on with a fault that the blind viewer found" if crit["pass"] else "sent back by the blind viewer", "; ".join(wrong)[:400]))
+        if det_issues:
+            log("director: round %d/%d still breaks film craft rules (%s)" % (attempt, rounds, "; ".join(det_issues)[:200]))
+            crit["issues"] = (crit.get("issues") or []) + det_issues
         rev_entry = dict(crit, round=attempt, stage="critic")
         reviews.append(rev_entry)
         save_reviews()

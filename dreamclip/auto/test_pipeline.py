@@ -799,6 +799,14 @@ class Run(unittest.TestCase):
         pipeline.run(DREAM, "blind4", self.root, 12, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen", "qwen-critic"])
 
+    def test_a_craft_point_is_asked_for_once_and_never_keeps_the_critic_away(self):
+        poor = json.loads(json.dumps(GOOD_PLAN))
+        poor["turn"] = {}  # S8
+        Fake.qwen_replies, lines = [poor] * 5, []
+        pipeline.run(DREAM, "craft", self.root, 12, log=lines.append, steps=("director",))
+        self.assertEqual(self.kinds(), ["qwen", "qwen", "qwen-critic"])
+        self.assertIn("still breaks film craft rules", " ".join(lines))
+
     def test_director_recovers_from_curl_52_via_sse_stream(self):
         raw = json.dumps(GOOD_PLAN)
         mid = len(raw) // 2
@@ -1843,6 +1851,19 @@ class ViewerTest(unittest.TestCase):
         plan["clips"][1]["prompt"] = "0-4 s: a van drives in from the left."
         plan["clips"][2]["link"] = "the view swings away from them to the track"
         self.assertEqual(self.issues(plan), [])
+
+    def test_the_roll_call_knows_people_by_their_looks(self):
+        """27 Dec 2026: "the woman with the tote bag pushes the door open" was no way out for the "library patrons", five rounds long."""
+        plan = self.plan(fixed=[{"name": "library patrons", "look": "a woman with a tote bag of books, a teenage boy in a hoodie"}])
+        for s in plan["stills"]:
+            s["shows"] = []
+        plan["stills"][2]["shows"] = ["library patrons"]
+        plan["clips"][1]["prompt"] = "0-4 s: the view turns round to the woman with the tote bag and the teenage boy."
+        plan["clips"][2]["link"] = "the view goes on along the path"
+        plan["clips"][2]["prompt"] = "0-4 s: the woman with the tote bag pushes the glass door open, the boy follows her in."
+        self.assertEqual(self.issues(plan), [])
+        plan["clips"][2]["prompt"] = "0-4 s: a woman in a red coat walks up the path."
+        self.assertEqual(len([x for x in self.issues(plan) if "rule 14d" in x]), 1)
 
     def test_the_list_survives_a_correction_of_one_entry(self):
         plan = self.plan()
