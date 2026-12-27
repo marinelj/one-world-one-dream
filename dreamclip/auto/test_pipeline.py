@@ -809,6 +809,18 @@ class Run(unittest.TestCase):
         pipeline.run(DREAM, "blind4", self.root, 12, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen", "qwen-critic"])
 
+    def test_the_critic_may_not_throw_out_the_allowed_object(self):
+        """27 Dec 2026: the blind viewer asked for crosses, the critic called them invented, five rounds long."""
+        board = json.loads(json.dumps(GOOD_PLAN))
+        board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "the road", "helper": "a small plain wooden cross at the head of every plot"}
+        blame = "Wooden crosses on every plot are invented: the dream names only sticks and string."
+        for issues, rounds in (([blame], 1), ([blame, "still3 is empty"], 2), (["The crosses stand on their heads"], 2), (["The stakes at the head of every plot are invented"], 2)):
+            Fake.log.clear()
+            Fake.qwen_replies, Fake.critic_replies = [board] * 2, [{"pass": False, "scores": {"plot_and_twist": 2}, "issues": issues, "rewrite_instructions": "take the crosses away"}]
+            plan = pipeline.run_director(DREAM, tempfile.mkdtemp(), pipeline.Ledger({}, 99), log=quiet)
+            self.assertEqual(self.kinds().count("qwen"), rounds, issues)
+            self.assertIn("cross", plan["strongest"]["helper"])
+
     def test_a_stranger_looks_at_the_strongest_picture(self):
         board = json.loads(json.dumps(GOOD_PLAN))
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "a running-shaped road"}
