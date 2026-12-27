@@ -102,6 +102,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     vision_replies = []
     refusals = []  # (code, body) answers for the next Alibaba POSTs, before any normal answer
     title_reply = '{"title": "Running from no face"}'
+    blind_replies = []  # what the comparison of the blind viewer finds, before the normal "all is well"
     photo_reply = {}
     film_reply = {"moments": []}
     small = []
@@ -132,6 +133,11 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if "[DREAM_TITLE]" in sys_msg:
                 Fake.log.append(("qwen-title", body))
                 return self._send(200, {"choices": [{"message": {"content": Fake.title_reply}}], "usage": {"prompt_tokens": 200, "completion_tokens": 12}})
+            if "[BLIND_" in sys_msg:
+                compares = "[BLIND_COMPARE]" in sys_msg
+                Fake.log.append(("blind-compare" if compares else "blind-viewer", body))
+                reply = (Fake.blind_replies.pop(0) if Fake.blind_replies else {"named": "yes", "reasons": []}) if compares else {"picture": "a hill with sticks", "or": "a building site", "why": []}
+                return self._send(200, {"choices": [{"message": {"content": reply if isinstance(reply, str) else json.dumps(reply)}}], "usage": {"prompt_tokens": 900, "completion_tokens": 120}})
             if Fake.qwen_needs_thinking and not body["enable_thinking"] and not is_critic:
                 Fake.log.append(("qwen-400", None))
                 return self._send(400, {"code": "InvalidParameter", "message": "enable_thinking must be true"})
@@ -337,6 +343,7 @@ class Run(unittest.TestCase):
         Fake.fail_tasks = set()
         Fake.qwen_replies = []
         Fake.critic_replies = []
+        Fake.blind_replies = []
         Fake.vision_replies = []
         Fake.film_reply = {"moments": []}
         Fake.small = []
@@ -758,6 +765,34 @@ class Run(unittest.TestCase):
             self.assertEqual(len(frame), 854 * 480)
             self.assertLess(max(frame) - min(frame), 12)
             self.assertTrue(60 < frame[0] < 200, frame[0])
+
+    def test_a_viewer_who_does_not_know_the_dream_sends_a_storyboard_back(self):
+        """27 Dec 2026: the critic knew the dream, so it read graves into a hill of sticks and string, twice."""
+        board = json.loads(json.dumps(GOOD_PLAN))
+        board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "the road"}
+        Fake.qwen_replies = [board] * 5
+        wrong = {"named": "no", "reasons": [{"who": "the coach", "film": "we are losing the light", "dream": "he was angry"}]}
+        Fake.blind_replies = [wrong]
+        plan = pipeline.run(DREAM, "blind", self.root, 12, log=quiet, steps=("director",))["plan"]
+        self.assertEqual(self.kinds(), ["qwen", "qwen-critic", "blind-viewer", "blind-compare"] * 2)
+        asked = [b["messages"] for k, b in Fake.log if k == "qwen"][1][-1]["content"]
+        for words in ("a hill with sticks", "a building site", "I was running on a road", "we are losing the light", "rule F12", "rule 7a"):
+            self.assertIn(words, asked)
+        saw = json.dumps([b["messages"] for k, b in Fake.log if k == "blind-viewer"], ensure_ascii=False)
+        self.assertNotIn(DREAM[:60], saw)
+        self.assertNotIn("I was running on a road", saw)  # the viewer never hears what the picture should be
+        # it sends a storyboard back twice, never more often, and the film is still made
+        Fake.log, Fake.blind_replies, lines = [], [wrong] * 9, []
+        self.assertTrue(pipeline.run(DREAM, "blind2", self.root, 12, log=lines.append, steps=("director",))["plan"])
+        self.assertEqual(self.kinds().count("qwen"), 1 + pipeline.BLIND_REJECTS)
+        self.assertIn("goes on with a fault", " ".join(lines))
+        # an answer that nobody can read, or a storyboard without a strongest sentence, stops nothing
+        Fake.log, Fake.blind_replies = [], ["no idea"]
+        pipeline.run(DREAM, "blind3", self.root, 12, log=quiet, steps=("director",))
+        self.assertEqual(self.kinds().count("qwen"), 1)
+        Fake.log, Fake.qwen_replies = [], [GOOD_PLAN]
+        pipeline.run(DREAM, "blind4", self.root, 12, log=quiet, steps=("director",))
+        self.assertEqual(self.kinds(), ["qwen", "qwen-critic"])
 
     def test_director_recovers_from_curl_52_via_sse_stream(self):
         raw = json.dumps(GOOD_PLAN)
