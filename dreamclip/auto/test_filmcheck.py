@@ -195,8 +195,24 @@ class Measure(unittest.TestCase):
         self.assertNotIn("THE STORYBOARD'S IDEA", asked)  # the judge looks for the dream, not for the plan
         self.assertEqual([m["there"] for m in res["look"]["moments"]], ["yes", "weak", "yes", "yes", "weak", "no"])
         self.assertEqual([p["kind"] for p in res["problems"]], ["missing_moment", "pop"])  # the horse is not in the witness's words
-        self.assertEqual((res["viewer_score"], len(res["viewer_faults"])), (4, 3))  # Everyone came, the shout, the sofa
-        self.assertTrue([x for x in logs if "about 4 of 10" in x], logs)
+        self.assertEqual((res["viewer_score"], len(res["viewer_faults"])), (5, 3))  # Everyone came (half), the shout (nothing), and the sofa from nowhere
+        self.assertTrue([x for x in logs if "about 5 of 10" in x], logs)
+
+    def test_the_judge_may_put_its_answer_into_a_list(self):
+        m = {"n": 1, "there": "yes", "view": 1, "quote": "a living room"}
+        for got in ({"moments": [m]}, [{"moments": [m], "popped": []}], [m]):
+            self.assertEqual(filmcheck.verdict_shape(got)["moments"], [m])
+        for nothing in (None, [], {}, {"moments": []}, [1, "x"], "yes"):
+            self.assertIsNone(filmcheck.verdict_shape(nothing))
+        self.assertIn("skipped", self.look(Gemini({"moments": []}))[0]["look"])  # no answer is not a bad film
+
+    def test_the_viewer_score_of_a_long_list(self):
+        look = lambda *there: {"look": {"moments": [{"moment": 'Viewer: (%s) "x"' % ("event" if i else "strongest"), "viewer": True, "there": t} for i, t in enumerate(there)]}}
+        self.assertEqual(filmcheck.viewer_score(look(*["yes"] * 9))[0], 10)
+        self.assertEqual(filmcheck.viewer_score(look(*["weak"] * 9))[0], 5)  # nine weak moments are half a film, not one point
+        self.assertEqual(filmcheck.viewer_score(look("no", "yes", "yes"))[0], 5)  # the strongest sentence counts twice
+        self.assertEqual(filmcheck.viewer_score(dict(look("yes"), problems=[{"kind": "jump", "clip": c, "what": "cut", "at": 1.0} for c in ("clip1", "clip2")]))[0], 9)
+        self.assertEqual(filmcheck.viewer_score(look(*["no"] * 5))[0], 1)
 
     def test_a_view_after_a_cut_is_compared_with_the_picture_that_showed_the_thing(self):
         plan = copy.deepcopy(PLAN)

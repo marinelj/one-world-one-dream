@@ -470,7 +470,7 @@ A moment that begins with "Viewer:" asks if a stranger who never read the dream 
 - (speech) the witness heard words that can be understood. Mumbling, a sigh, a shout without words or a moving mouth is "weak"; no voice at all is "no".
 - (feeling) the witness saw what the body did because of it. A look, a face, a stare, an open mouth or standing still is "weak".
 - (relation) the witness saw what the one did to the other one, and it was different with the others. A look is "weak"; seen only once is "weak".
-- (strongest) the thing itself fills the picture in good light. A few of them, a sign for it, small or in the dark is "weak".
+- (strongest) the witness, who does not know the dream, names the thing itself, and it fills the picture in good light. A few of them, small or in the dark is "weak". So is a sign for it that you only understand because you know the dream: when the witness saw flags on a field, that is not "all the houses they will build".
 Reply with one JSON object only, with one entry for every moment:
 {"moments":[{"n":1,"there":"yes","view":1,"quote":"","why":""}],"against":[{"view":1,"planned":"","quote":""}],"popped":[{"view":1,"what":"","quote":""}]}"""
 
@@ -801,7 +801,7 @@ def look(dream, plan, film, measured, out, ledger, log=print):
         seen = {n: " ".join("%s: %s." % (k, str(x[k]).strip().rstrip(".")) for k in ("place", "people", "things", "light", "change") if str(x.get(k) or "").strip())
                 for n, x in enumerate(told, 1) if x}
         verdict = asker.ask(judge_text(dream, plan, all_views, seen, heard), most=JUDGE_TOKENS) if len(seen) == len(all_views) else None
-    if not verdict:
+    if not verdict_shape(verdict):  # no answer is not a bad film
         return {"skipped": asker.refused or "unusable answers", "seen": seen, "heard": heard}
     res = read_verdict(plan, all_views, seen, heard, verdict)
     for (a, b, n, name, other), got in zip(pairs, compared):
@@ -836,9 +836,17 @@ def is_quote(quote, words):
     return bool(parts) and all(p.replace(" ", "") in joined or near(p) for p in parts)
 
 
+def verdict_shape(got):
+    """The judge's answer as one object with "moments", or None. Some models put it into a list, or send only the list of moments."""
+    if isinstance(got, list):
+        inside = [x for x in got if isinstance(x, dict) and isinstance(x.get("moments"), list)]
+        got = inside[0] if inside else {"moments": [x for x in got if isinstance(x, dict) and x.get("n")]}
+    return got if isinstance(got, dict) and isinstance(got.get("moments"), list) and got["moments"] else None
+
+
 def read_verdict(plan, all_views, seen, heard, verdict):
     """The judge's answer in our own shape. A moment only counts when its quote is really in the witness's words."""
-    everything = " ".join(seen.values()) + " " + heard
+    verdict, everything = verdict_shape(verdict) or {}, " ".join(seen.values()) + " " + heard
     clip_of = {c["first_still"]: c["id"] for c in plan["clips"]}
     first = {}
     for v in all_views:
@@ -923,16 +931,19 @@ def check_film(film, plan, out, dream="", ledger=None, log=print):
 
 
 def viewer_score(res):
-    """(points out of 10, the faults): about what a viewer would say. 10, and 2 points less for each thing that a viewer would ask about:
-    a moment of the dream that can't be understood, somebody from nowhere, a cut, a view that flees backwards. A guess: it fits the three
-    films that the owner scored (3, 8 and 6 points, 24 Dec 2026), and nothing else has been tried."""
-    faults = [m["moment"] for m in (res.get("look") or {}).get("moments") or [] if m.get("viewer") and m["there"] in ("no", "weak", "unknown")]
+    """(points out of 10, the faults): about what a viewer would say. The share of the dream that a stranger can tell afterwards (weak counts
+    half, the strongest sentence counts twice), and 1 point less for each kind of break: somebody from nowhere, a cut, a melt, a view that
+    flees backwards. A guess: it fits the three films that the owner scored (3, 8 and 6 points, 24 Dec 2026), and nothing else has been tried."""
+    asked = [m for m in (res.get("look") or {}).get("moments") or [] if m.get("viewer")]
+    faults = [m["moment"] for m in asked if m["there"] in ("no", "weak", "unknown")]
+    weight = lambda m: 2 if m["moment"].startswith("Viewer: (strongest)") else 1
+    share = sum(weight(m) * {"yes": 1.0, "weak": 0.5}.get(m["there"], 0.0) for m in asked) / sum(map(weight, asked)) if asked else 1.0
     once = {}
     for p in res.get("problems") or []:
         if p["kind"] in ("pop", "backwards", "jump", "melt"):
             once.setdefault((p["kind"], p["clip"]), "%s at %.1f s" % (p["what"], p["at"]))
     faults += list(once.values())
-    return max(1, 10 - 2 * len(faults)), faults
+    return max(1, int(10 * share - len({k for k, _ in once}) + 0.5)), faults
 
 
 def in_words(res, only_broken=False):
