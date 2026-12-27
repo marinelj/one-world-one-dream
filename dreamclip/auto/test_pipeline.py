@@ -102,6 +102,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     vision_replies = []
     refusals = []  # (code, body) answers for the next Alibaba POSTs, before any normal answer
     title_reply = '{"title": "Running from no face"}'
+    stranger_replies = []  # the same about the finished picture
     blind_replies = []  # what the comparison of the blind viewer finds, before the normal "all is well"
     photo_reply = {}
     film_reply = {"moments": [{"n": 1, "there": "unknown"}]}
@@ -161,6 +162,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
                     code = Fake.photo_reply if isinstance(Fake.photo_reply, int) else 200
                     return self._send(code, {"candidates": [{"content": {"parts": [{"text": json.dumps(Fake.photo_reply)}]}}],
                                              "usageMetadata": {"promptTokenCount": 1500, "candidatesTokenCount": 250}})
+                if text.startswith((filmcheck.STRANGER[:40], pipeline.BLIND_COMPARE_SYSTEM[:15])):
+                    Fake.log.append(("stranger", text))
+                    reply = {"picture": "a hill with sticks", "or": "a building site"} if text.startswith(filmcheck.STRANGER[:40]) else Fake.stranger_replies.pop(0) if Fake.stranger_replies else {"named": "yes"}
+                    return self._send(200, {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}], "usageMetadata": {"promptTokenCount": 1300, "candidatesTokenCount": 80}})
                 kind = next(k for k in ("COMPARE", "WANTED", "WITNESS", "LISTEN", "JUDGE") if text.startswith(getattr(filmcheck, k)[:40]))
                 Fake.small.append((kind, text))
                 if kind == "JUDGE":
@@ -343,7 +348,7 @@ class Run(unittest.TestCase):
         Fake.fail_tasks = set()
         Fake.qwen_replies = []
         Fake.critic_replies = []
-        Fake.blind_replies = []
+        Fake.blind_replies, Fake.stranger_replies = [], []
         Fake.vision_replies = []
         Fake.film_reply = {"moments": [{"n": 1, "there": "unknown"}]}
         Fake.small = []
@@ -772,12 +777,12 @@ class Run(unittest.TestCase):
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "the road"}
         Fake.qwen_replies = [board] * 5
         wrong = {"named": "no", "reasons": [{"who": "the coach", "film": "we are losing the light", "dream": "he was angry"}]}
-        Fake.blind_replies = [wrong]
+        Fake.blind_replies = [dict(wrong, add="a cross at the head of each")]
         riddle = DREAM + " The coach got angry and I didn't understand why."
         plan = pipeline.run(riddle, "blind", self.root, 12, log=quiet, steps=("director",))["plan"]
         self.assertEqual(self.kinds(), ["qwen", "qwen-critic", "blind-viewer", "blind-compare"] * 2)
         asked = [b["messages"] for k, b in Fake.log if k == "qwen"][1][-1]["content"]
-        for words in ("a hill with sticks", "a building site", "I was running on a road", "we are losing the light", "rule F12", "rule 7a"):
+        for words in ("a hill with sticks", "a building site", "I was running on a road", "we are losing the light", "rule F12", "rule 7a", "a cross at the head of each"):
             self.assertIn(words, asked)
         saw = json.dumps([b["messages"] for k, b in Fake.log if k == "blind-viewer"], ensure_ascii=False)
         self.assertNotIn(DREAM[:60], saw)
@@ -798,6 +803,24 @@ class Run(unittest.TestCase):
         Fake.log, Fake.qwen_replies = [], [GOOD_PLAN]
         pipeline.run(DREAM, "blind4", self.root, 12, log=quiet, steps=("director",))
         self.assertEqual(self.kinds(), ["qwen", "qwen-critic"])
+
+    def test_a_stranger_looks_at_the_strongest_picture(self):
+        board = json.loads(json.dumps(GOOD_PLAN))
+        board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "a running-shaped road"}
+        board["stills"][1]["prompt"] += " Grave-sized rectangles on the hill."
+        Fake.qwen_replies = [board]
+        Fake.stranger_replies = [{"named": "no", "add": "a plain wooden cross at the head of each"}]
+        st = pipeline.run(DREAM, "stranger", self.root, 12, log=quiet, steps=("director", "stills"))
+        self.assertEqual(self.kinds().count("banana"), 6)  # only this one picture is repaired, once
+        fix = st["plan"]["stills"][1]["prompt"].split("Visual quality fix")[1]
+        self.assertIn("a plain wooden cross at the head of each", fix)
+        review = st["stills_reviews"][0]["stills"][1]
+        self.assertEqual((review["pass"], review["repair"], review["defects"]), (False, "edit", [12]))
+        self.assertIn("a building site", review["issues"][0])
+        saw = [b["messages"][1]["content"] for k, b in Fake.log if k == "blind-viewer"][0]
+        self.assertIn("rectangles on the hill", saw)
+        self.assertNotIn("Grave-sized", saw)  # nobody can see this word in a picture
+        self.assertNotIn(DREAM[:40], [t for k, t in Fake.log if k == "stranger"][0])
 
     def test_a_craft_point_is_asked_for_once_and_never_keeps_the_critic_away(self):
         poor = json.loads(json.dumps(GOOD_PLAN))

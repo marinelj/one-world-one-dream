@@ -669,6 +669,34 @@ def add_pairs(review, wrong):
     return review
 
 
+STRANGER = """You see one picture from a film and know nothing about its story. Say what a normal viewer thinks in the first two seconds. Never guess at a hidden plan, and never be polite about it.
+Reply with one JSON object only: {"picture":"one sentence to a friend: what is this a picture of, and what are the things in it that stand out or repeat","or":"another kind of everyday thing that these things could just as well be; empty when their looks leave no doubt. Never that it is a dream, a trick, a costume or a film set"}"""
+
+
+def add_stranger(review, plan, out, ledger, room_for=0.0, log=print):
+    """Somebody who does not know the dream looks at the finished picture of its strongest sentence (about 0.02 CNY). When they take it for
+    something else, the picture is repaired. The big critic knows the dream, so it sees graves where a stranger sees sticks and string."""
+    strongest = plan.get("strongest") or {}
+    x = next((x for x in review.get("stills") or [] if x["id"] == strongest.get("still")), None)
+    if not x or not strongest.get("words") or ledger.counted + room_for + 2 * ASK_CNY > ledger.cap + 1e-9:
+        return review
+    with Asker(ledger, "still critic stranger", log) as asker, tempfile.TemporaryDirectory() as td:
+        src, small = os.path.join(out, "stills", x["id"] + ".jpg"), os.path.join(td, "x.jpg")
+        saw = asker.ask(STRANGER, [("The picture:", small if pipeline.to_jpeg(src, small, 1024) else src)])
+        got = asker.ask("%s\n\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s" % (
+            pipeline.BLIND_COMPARE_SYSTEM % ("", ""), strongest["words"], json.dumps(saw, ensure_ascii=False))) if saw else None
+    if not got or str(got.get("named") or "").strip().lower() != "no":
+        log("stills critic: a stranger %s" % ("reads %s right" % x["id"] if got else "could not be asked about %s" % x["id"]))
+        return review
+    said, add = pipeline.blind_words(x["id"], saw, got, strongest["words"])
+    log("stills critic: %s" % said)
+    x["repair"] = "edit" if x["repair"] == "edit" or not x["issues"] else "redraw"
+    x["pass"] = review["pass"] = False
+    x["score"], x["issues"], x["defects"] = min(x["score"], 3), x["issues"] + [said], sorted(set(x["defects"]) | {12})
+    x["prompt_fix"] = " ".join([x["prompt_fix"], add or "Show the thing itself, in its full size and shape, so that nobody can take it for anything else."]).strip()
+    return review
+
+
 # ---------- the finished film ----------
 def views(times, cuts, seconds):
     """[(clip id, start, end, after a cut)]: the film cut into its views. A view ends at a cut or where the next clip starts to show."""
