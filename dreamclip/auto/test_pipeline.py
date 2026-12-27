@@ -775,12 +775,12 @@ class Run(unittest.TestCase):
         """27 Dec 2026: the critic knew the dream, so it read graves into a hill of sticks and string, twice."""
         board = json.loads(json.dumps(GOOD_PLAN))
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "the road"}
-        Fake.qwen_replies = [board] * 5
+        Fake.qwen_replies = [board] * 6
         wrong = {"named": "no", "reasons": [{"who": "the coach", "film": "we are losing the light", "dream": "he was angry"}]}
-        Fake.blind_replies = [dict(wrong, add="a cross at the head of each")]
+        Fake.blind_replies = [dict(wrong, add="a cross at the head of each")] * 2
         riddle = DREAM + " The coach got angry and I didn't understand why."
         plan = pipeline.run(riddle, "blind", self.root, 12, log=quiet, steps=("director",))["plan"]
-        self.assertEqual(self.kinds(), ["qwen", "qwen-critic", "blind-viewer", "blind-compare"] * 2)
+        self.assertEqual(self.kinds(), ["qwen", "qwen-critic", "blind-viewer", "blind-compare", "blind-viewer", "blind-compare", "qwen", "qwen-critic", "blind-viewer", "blind-compare"])
         asked = [b["messages"] for k, b in Fake.log if k == "qwen"][1][-1]["content"]
         for words in ("a hill with sticks", "a building site", "I was running on a road", "we are losing the light", "rule F12", "rule 7a", "a cross at the head of each"):
             self.assertIn(words, asked)
@@ -792,6 +792,10 @@ class Run(unittest.TestCase):
         self.assertTrue(pipeline.run(DREAM, "blind2", self.root, 12, log=lines.append, steps=("director",))["plan"])
         self.assertEqual(self.kinds().count("qwen"), 1 + pipeline.BLIND_REJECTS)
         self.assertIn("goes on with a fault", " ".join(lines))
+        # one odd viewer is not enough
+        Fake.log, Fake.blind_replies = [], [wrong]
+        pipeline.run(DREAM, "blind5", self.root, 12, log=quiet, steps=("director",))
+        self.assertEqual(self.kinds().count("qwen"), 1)
         # a reason is only wrong when the dreamer never understood it
         for text, asks in (("He was mad and I had no idea why.", True), ("I don't know why she cried.", True), ("他生气了，我不知道为什么。", True), ("She cried for no reason.", True), ("I know why he left.", False), ("I didn't run. Why should I?", False), ("I was not late.", False)):
             self.assertEqual(bool(pipeline._NO_WHY.search(text)), asks, text)
@@ -809,7 +813,7 @@ class Run(unittest.TestCase):
         board["strongest"] = {"words": "I was running on a road", "still": "still2", "seen": "a running-shaped road"}
         board["stills"][1]["prompt"] += " Grave-sized rectangles on the hill."
         Fake.qwen_replies = [board]
-        Fake.stranger_replies = [{"named": "no", "add": "a plain wooden cross at the head of each"}]
+        Fake.stranger_replies = [{"named": "no", "add": "a plain wooden cross at the head of each"}] * 2
         st = pipeline.run(DREAM, "stranger", self.root, 12, log=quiet, steps=("director", "stills"))
         self.assertEqual(self.kinds().count("banana"), 6)  # only this one picture is repaired, once
         fix = st["plan"]["stills"][1]["prompt"].split("Visual quality fix")[1]

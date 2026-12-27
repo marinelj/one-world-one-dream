@@ -678,13 +678,16 @@ def add_stranger(review, plan, out, ledger, room_for=0.0, log=print):
     something else, the picture is repaired. The big critic knows the dream, so it sees graves where a stranger sees sticks and string."""
     strongest = plan.get("strongest") or {}
     x = next((x for x in review.get("stills") or [] if x["id"] == strongest.get("still")), None)
-    if not x or not strongest.get("words") or ledger.counted + room_for + 2 * ASK_CNY > ledger.cap + 1e-9:
+    if not x or not strongest.get("words") or ledger.counted + room_for + 4 * ASK_CNY > ledger.cap + 1e-9:
         return review
     with Asker(ledger, "still critic stranger", log) as asker, tempfile.TemporaryDirectory() as td:
         src, small = os.path.join(out, "stills", x["id"] + ".jpg"), os.path.join(td, "x.jpg")
-        saw = asker.ask(STRANGER, [("The picture:", small if pipeline.to_jpeg(src, small, 1024) else src)])
-        got = asker.ask("%s\n\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s" % (
-            pipeline.BLIND_COMPARE_SYSTEM % ("", ""), strongest["words"], json.dumps(saw, ensure_ascii=False))) if saw else None
+        for _ in (1, 2):  # one viewer can be odd: only what a second one finds too is a fault
+            saw = asker.ask(STRANGER, [("The picture:", small if pipeline.to_jpeg(src, small, 1024) else src)])
+            got = asker.ask("%s\n\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s" % (
+                pipeline.BLIND_COMPARE_SYSTEM % ("", ""), strongest["words"], json.dumps(saw, ensure_ascii=False))) if saw else None
+            if not got or str(got.get("named") or "").strip().lower() != "no":
+                break
     if not got or str(got.get("named") or "").strip().lower() != "no":
         log("stills critic: a stranger %s" % ("reads %s right" % x["id"] if got else "could not be asked about %s" % x["id"]))
         return review

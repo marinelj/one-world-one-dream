@@ -1421,22 +1421,30 @@ def blind_view(dream, plan, qwen_url, headers, ledger, later, round_i, log=print
     riddle = bool(_NO_WHY.search(dream))
     try:
         film = "\n".join("%d. %s" % (i + 1, c["prompt"]) for i, c in enumerate(plan["clips"]))
-        saw = ask(BLIND_VIEWER_SYSTEM, _HINT.sub("", "PICTURE:\n%s\n\nFILM:\n%s" % (still["prompt"], film)), "blind viewer")
-        got = ask(BLIND_COMPARE_SYSTEM % ((BLIND_REASON, ',"reasons":[{"who":"","film":"","dream":""}]') if riddle else ("", "")), "Dream:\n<<<\n%s\n>>>\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s"
-                  % (dream.strip(), strongest["words"], json.dumps(saw, ensure_ascii=False)), "blind compare")
+        reasons = lambda got: [x for x in (got.get("reasons") if riddle and isinstance(got.get("reasons"), list) else []) if isinstance(x, dict) and str(x.get("film") or "").strip()]
+        unnamed = lambda got: str(got.get("named") or "").strip().lower() == "no"
+
+        def look():
+            saw = ask(BLIND_VIEWER_SYSTEM, _HINT.sub("", "PICTURE:\n%s\n\nFILM:\n%s" % (still["prompt"], film)), "blind viewer")
+            return saw, ask(BLIND_COMPARE_SYSTEM % ((BLIND_REASON, ',"reasons":[{"who":"","film":"","dream":""}]') if riddle else ("", "")), "Dream:\n<<<\n%s\n>>>\nThe dreamer's strongest sentence: %s\n\nWhat the viewer understood:\n%s"
+                            % (dream.strip(), strongest["words"], json.dumps(saw, ensure_ascii=False)), "blind compare")
+
+        saw, got = look()
+        first = (unnamed(got), bool(reasons(got)))
+        if any(first):
+            saw, got = look()  # one viewer can be odd: only what a second one finds too is a fault (alone, 2 of 12 good pictures were called wrong)
     except AccountError:
         raise
     except PipelineError as e:
         log("blind viewer: %s; going on without it" % str(e)[:160])
         return []
     out = []
-    if str(got.get("named") or "").strip().lower() == "no":
+    if first[0] and unnamed(got):
         said, add = blind_words(still["id"], saw, got, strongest["words"])
         out.append("%s Change what stands in this picture so that it can't be taken for anything else (rule F12). %s The same goes for \"fixed\" and for the pictures before it that show these things." % (said, add))
-    for x in (got.get("reasons") if riddle and isinstance(got.get("reasons"), list) else [])[:2]:
-        if isinstance(x, dict) and str(x.get("film") or "").strip():
-            out.append("The film gives %s a reason: \"%s\". The dreamer never understood the reason: \"%s\". Keep the feeling, take the reason out of the line and of the scene (rule 7a)."
-                       % (str(x.get("who") or "somebody").strip()[:80], str(x["film"]).strip()[:200], str(x.get("dream") or "").strip()[:200]))
+    for x in reasons(got)[:2] if first[1] else []:
+        out.append("The film gives %s a reason: \"%s\". The dreamer never understood the reason: \"%s\". Keep the feeling, take the reason out of the line and of the scene (rule 7a)."
+                   % (str(x.get("who") or "somebody").strip()[:80], str(x["film"]).strip()[:200], str(x.get("dream") or "").strip()[:200]))
     return out
 
 
