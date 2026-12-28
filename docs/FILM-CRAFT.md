@@ -105,6 +105,7 @@ When the dreamer pointed out the real place of the dream (rule 9f), the storyboa
 - **marks:** 4 to 6 things that somebody who knows the place recognises it by, the strongest first: the slope, the houses, the shutters, the lamps.
   What the dreamer writes comes first, and how it looked in the dream wins over how it really looks.
   A mark is there from the first of these pictures to the last. Water that starts to run on the way is no mark, it stands only in its own pictures.
+  A mark is also true from every side, so it never says left or right.
 - **stills:** the pictures that the dream sets there. A scene that happens somewhere else stays there.
 
 The marks go word for word into each of these pictures and into the videos between them (`place_marks`), and the picture check knows them. A free check
@@ -113,6 +114,9 @@ The marks go word for word into each of these pictures and into the videos betwe
 **The dreamer's own photo** is better than any words. Gemini first says what it shows (`photo_marks`, about 0.01 CNY), so the director writes the marks
 from it and the storyboard fits it. Then the photo itself goes along with every picture that is set there, about 0.012 CNY each, and with the picture
 check. A photo that shows no place, or a screenshot of a map, is not used. The film computer deletes its copy after each step.
+
+The photo shows one view, but the film travels (rule F4a). So only the first picture of the place may look like the photo. For every other one the text says
+that the photo is from another spot, no second picture of the same view goes along, and the last line names the new camera spot (`beside_photo`).
 
 ## Five legs, one shot
 

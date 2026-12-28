@@ -827,3 +827,18 @@ Vercel, GitHub.
   and all 30 pictures of the three dreams with a city name it.
 - **Proof:** `REAL_PLACE_ASK`, `_NO_MARK` and `audit_place` in `dreamclip/auto/pipeline.py`, `test_a_mark_is_a_part_of_the_place_and_not_an_event_of_the_dream`.
   **Not proven yet:** a real picture. These are texts, no picture was paid for.
+
+#### 2026-12-28: A photo of the place gives the place, and also its camera
+- **What happened:** the first real pictures drawn after a photo of a place (one invented dream, 4 pictures, 2.36 CNY). With words only we got a nice old street that
+  could be in many towns. With the photo it is exactly that corner. But the last picture had to look back down from the top of the steps, and it showed
+  the view of the photo again. It [looked right while being subtly wrong](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#239-look-right-while-being-subtly-wrong): the right corner from the wrong side.
+- **Lesson:**
+  1. **A reference picture is stronger than a sentence.** "This prompt decides the camera position" stood in the middle of the text, and the model still
+     [leaned on](https://github.com/marinelj/lesMots/blob/main/lexicon/lexicon.md#1104-lean-on) the photo. Say what the photo is (from another spot), and name the camera spot in the very last line.
+  2. **Two pictures of one view count double.** The photo and picture 1 showed the same view, and both went along. Now only the photo does.
+  3. **"On the right" is a camera position.** The marks from the photo said "further right" and went into every picture. The code takes these words out now.
+  4. **Compare with the arm without the help.** The storyboard without the photo did turn its camera, so the fault was the photo and not the storyboard.
+  5. **The price of a picture grows with its guides.** One with two guides cost 0.089 USD, more than the 0.080 that the budget check allowed for. It is 0.092 now.
+- **Result, free:** 6 new storyboards, no mark with left or right, and all 25 pictures of the dreams with a city name it.
+- **Proof:** `one_mark`, `beside_photo`, `city_told` in `dreamclip/auto/pipeline.py`, `test_a_picture_from_another_spot_does_not_copy_the_view_of_the_photo`.
+  **Not proven yet:** that the picture itself now turns its camera. Only a paid picture can show that.

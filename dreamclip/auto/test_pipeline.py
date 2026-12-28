@@ -1537,6 +1537,40 @@ class Run(unittest.TestCase):
             self.assertIn("take it out of the marks", issues(mark)[0])
         self.assertEqual(issues("ground floors of solid brick without any door"), [])
 
+    def test_a_mark_says_nothing_that_is_true_from_one_side_only(self):
+        for said, kept in (("A wide roller shutter covers a storefront on the right side.", "A wide roller shutter covers a storefront"),
+                           ("tall door in the yellow wall further right", "tall door in the yellow wall"), ("steps on the left beside a corner", "steps beside a corner"),
+                           ("a clock right beside the door, at a right angle to the left-over wall", "a clock right beside the door, at a right angle to the left-over wall")):
+            self.assertEqual(pipeline.one_mark(said), kept)
+        plan = pipeline.normalize(self.in_the_real_place(marks=[self.MARKS[0] + " on the left"] + self.MARKS[1:]))
+        self.assertEqual(plan["real_place"]["marks"], self.MARKS)
+        name = lambda x: pipeline.normalize(self.in_the_real_place(name=x))["real_place"]["name"]
+        self.assertEqual(name("a covered spice market in the dreamer's town"), "a covered spice market")  # the image model knows no dreamer
+        self.assertEqual(name("a steep street in Lyon, France"), "a steep street in Lyon, France")
+
+    def test_a_picture_from_another_spot_does_not_copy_the_view_of_the_photo(self):
+        raw = self.in_the_real_place()
+        raw["stills"][1].update(place=raw["stills"][0]["place"], same_place_as=raw["stills"][0]["id"], view="at the top of the street, looking back down")
+        raw["clips"][0]["last_still"] = None
+        plan = pipeline.normalize(raw)
+        kinds = lambda i, photo: [g["for"] for g in pipeline.still_guides(plan, i, photo=photo)]
+        self.assertEqual(kinds(0, True), ["photo"])
+        self.assertIn("place", kinds(1, False))
+        self.assertNotIn("place", kinds(1, True))  # two pictures of one view would pull the camera back to it
+        first, second = (pipeline.still_text(plan, i, pipeline.still_guides(plan, i, photo=True)) for i in (0, 1))
+        self.assertIn("is a photo of the real place, taken by the dreamer. ", first)
+        self.assertNotIn("Most important", first)
+        self.assertIn("from ANOTHER spot than this picture", second)
+        self.assertTrue(second.endswith("The camera is here: at the top of the street, looking back down."))
+
+    def test_the_city_that_the_dreamer_names_is_in_the_storyboard(self):
+        issues = lambda place, name: [i for i in pipeline.audit_storyboard(pipeline.normalize(self.in_the_real_place(name=name)), DREAM, spot={"name": place, "look": ""}) if i.startswith("S11")]
+        self.assertIn("is in Lyon", issues("My grandmother's street in Lyon", "a steep old street")[0])
+        self.assertEqual(issues("My grandmother's street in Lyon", "a steep street in Lyon, France"), [])
+        self.assertEqual(issues("Nice little street", "a steep old street"), [])  # not the city of Nice
+        for told, city in (("The flat of my aunt Sofia", []), ("Lincoln Street", []), ("in Victoria Park, London", ["london"]), ("ma rue \u00e0 Paris", ["paris"])):
+            self.assertEqual(pipeline.city_told(told)[:1], city)  # a person or a street is not a city
+
     def test_without_a_place_nothing_changes(self):
         self.assertIsNone(pipeline.clean_spot({"name": " ", "look": None}))
         self.assertNotIn("real place", pipeline.director_message(DREAM))

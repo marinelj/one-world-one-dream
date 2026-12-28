@@ -47,7 +47,7 @@ MAX_DIRECTOR_ROUNDS = int(os.environ.get("DIRECTOR_MAX_ROUNDS", "5"))
 BANANA_MODEL = "gemini-nano-banana-3"
 BANANA_IMAGE_USD = 0.0504                 # one 2K image out
 BANANA_IN_USD_PER_M, BANANA_TEXT_OUT_USD_PER_M = 1.50, 7.50
-BANANA_PLAN_USD, BANANA_WORST_USD = 0.068, 0.080   # per still: typical (cliff test: $0.065) / worst case we allow for
+BANANA_PLAN_USD, BANANA_WORST_USD = 0.068, 0.092   # per still: typical (cliff test: $0.065) / worst case we allow for (28 Dec 2026: $0.089 with two guides)
 GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-3.5-flash-lite")
 GEMINI_VISION_FALLBACKS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
 VISION_IN_USD_PER_M, VISION_OUT_USD_PER_M = 0.30, 2.50
@@ -191,9 +191,18 @@ def clean_spot(spot):
 
 
 PHOTO_ASK = """[PLACE_PHOTO] A dreamer took this photo of the place where a dream happened. A film of the dream will be set there. Say what somebody who knows the place recognises it by, so that an artist can draw it again from another side.
-- "marks": 4 to 6 things, the most telling first, each in 6-18 plain English words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at the far end. Indoors: the shape of the room, walls, floor, windows, big furniture. Only what lasts: no people, no animals, no cars, no weather, no light, nothing that is written. Never guess the name of the place, the city or an address.
+- "marks": 4 to 6 things, the most telling first, each in 6-18 plain English words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at the far end. Indoors: the shape of the room, walls, floor, windows, big furniture. Only what lasts: no people, no animals, no cars, no weather, no light, nothing that is written. Name the bright colours and the small things that no other place has (painted pots, tiles, an awning). The artist looks from another side, so never say left, right, near, far or in front: say what stands next to what. Never guess the name of the place, the city or an address.
 - "usable": "no" when it shows no place at all, or when it is a screenshot of a map, of Google Street View or of a website. Otherwise "yes".
 Reply with one JSON object only, "why" in at most 12 words: {"marks":["",""],"usable":"yes|no","why":""}"""
+
+
+# "On the right" is true from one spot only. In every picture's text it keeps the camera there (28 Dec 2026).
+_SIDES = re.compile(r",?\s*\b(?:(?:on|to|at|along) (?:the|its|your|my) (?:far |immediate )?(?:left|right)(?:[- ]hand)?(?: side)?|(?:far|further|farther) (?:to the )?(?:left|right)|(?:left|right)[- ]hand side)(?: only)?(?![-\w])", re.I)
+
+
+def one_mark(text):
+    """A mark of a real place as one line, true from every side."""
+    return " ".join(_SIDES.sub("", " ".join(str(text).split())).split()).strip(" ,;").rstrip(".")
 
 
 def photo_marks(photo, ledger, log=print):
@@ -206,7 +215,7 @@ def photo_marks(photo, ledger, log=print):
     if got is None and asker.refused:  # Google is not there, or no budget: better no film yet than one without the photo
         raise PipelineError("the photo of the place could not be looked at: %s" % asker.refused)
     got = got or {"why": "no answer about it"}
-    marks = [" ".join(x.split()).rstrip(".") for x in got.get("marks") or [] if isinstance(x, str) and x.strip()][:6] if isinstance(got.get("marks"), list) else []
+    marks = [m for m in (one_mark(x) for x in got.get("marks") or [] if isinstance(x, str)) if m][:6] if isinstance(got.get("marks"), list) else []
     if got.get("usable") == "no" or not marks:
         log("photo of the place: not used (%s)" % str(got.get("why") or "it shows no place")[:100])
         return None
@@ -668,7 +677,7 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
     strongest = {k: text(strongest.get(k)) for k in ("words", "still", "seen", "helper")}
     strongest["still"] = strongest["still"] if strongest["still"] in ids else after
     real = d.get("real_place") if isinstance(d.get("real_place"), dict) else {}
-    real = {"name": text(real.get("name")), "marks": [text(x).rstrip(".") for x in real.get("marks") or [] if text(x)][:6] if isinstance(real.get("marks"), list) else [],
+    real = {"name": re.sub(r",? (?:in|of|near) (?:the dreamer['\u2019]s|the narrator['\u2019]s|my|their) [\w -]+$", "", text(real.get("name"))), "marks": [m for m in (one_mark(text(x)) for x in real.get("marks") or []) if m][:6] if isinstance(real.get("marks"), list) else [],
             "stills": [x for x in ids if x in [text(y) for y in real.get("stills") or []]] if isinstance(real.get("stills"), list) else []}
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"
     return dict(dict({"one_shot": True, "story": text(d.get("story"))}, **({"legs": True} if LEGS else {})) if ONE_SHOT else {}, **{
@@ -993,13 +1002,40 @@ def shows_mark(prompt, mark):
 _NO_MARK = re.compile(r"\bdream(?:s|er|ed|t)?\b|\bnobody\b|\bno[- ]?one\b|\bno people\b", re.I)
 
 
+PLACES_FILE = os.path.join(os.path.dirname(OPTIONS_FILE), "places.json")  # the website's list of cities, regions and countries
+_places = {}
+# Only "in Palermo" and ", Palermo": "Aunt Sofia" is a person, and "Lincoln Street" and "in Victoria Park" are not in those cities.
+_IN_CITY = re.compile(r"(?:[,(]\s*|\b(?:[Ii]n|[Nn]ear|[Aa]t|[\u00c0\u00e0]|a|en|em|bei) )([^\W\d_][\w\u2019'-]*(?: (?:(?:de|da|do|del|la|of|and) )*[^\W\d_][\w\u2019'-]*)*)")
+
+
+def city_told(text):
+    """The city, region or country that the dreamer says their place is in, as all its names, or an empty list."""
+    if not _places:
+        try:
+            with open(PLACES_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+            unsure = set(d.get("ambig") or [])
+            _places.update({n: [p[0].lower()] + p[4].split("|") for p in reversed(d["places"]) for n in p[4].split("|") if len(n) > 3 and n not in unsure})
+        except (OSError, ValueError, KeyError, IndexError):
+            _places[""] = []
+    for m in _IN_CITY.finditer(text):
+        words = m.group(1).split()
+        big = next((i for i, w in enumerate(words) if w[0].islower() and w not in ("de", "da", "do", "del", "la", "of", "and")), len(words))
+        name = " ".join(words[:big]).lower()
+        if words[0][0].isupper() and name in _places:
+            return _places[name]
+    return []
+
+
 def audit_place(plan, dream, spot):
     """Is the place that the dreamer pointed out really in the storyboard (rule 9f), and does its private name stay out of what others see?"""
     real, stills = plan.get("real_place") or {}, plan.get("stills") or []
     marks, there = real.get("marks") or [], [s for s in stills if s["id"] in (real.get("stills") or [])]
     if len(marks) < 4:
         return ["S11: 'real_place' has %d marks; the dreamer pointed out a real place, so write 4 to 6 things that it is recognised by, and the stills that are set there." % len(marks)]
-    out = []
+    out, city = [], city_told("%s. %s" % (spot.get("name") or "", spot.get("look") or ""))
+    if city and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(n), real.get("name") or "", re.I) for n in city):
+        out.append("S11: the dreamer says that the place is in %s, and the 'name' of 'real_place' leaves it out. Say it there and in the first sentence of its stills, because it decides what the houses look like." % city[0].title())
     if not there:
         out.append("S11: 'real_place' names no stills; list every still that the dream sets there.")
     out += ["S11: the mark %r of the real place tells what happens in the dream or who is there. When it is seen from the first of its stills to the last, say only the thing that is seen; "
@@ -1224,7 +1260,7 @@ JSON shape:
 # It stands in the message, not in the system rules, so a film without a real place is asked exactly what it always was.
 REAL_PLACE_ASK = """This film must be recognisable as that place. So add one more field to the JSON, "real_place": {"name":"","marks":["",""],"stills":["still1"]}
 - "name": the place in English words that an image model can draw, always with its city and country when they are told ("the long stairs of Rue Foyatier in Montmartre, Paris, France"). When the dreamer's name for it is private (a family word, a home, a small school), write the kind of place instead, with the city or region that the dream or the dreamer tells ("a narrow street of old row houses in Porto, Portugal"). Never guess a city that nobody told.
-- "marks": 4 to 6 things that a person who knows the place would recognise it by, the strongest first, each in 6-18 words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at its far end. First what the dreamer tells, then what you are sure that this place has, then what is typical for such a place in that city. Every one of these stills gets all marks, so a mark is only what is there from the first of them to the last. A change that the dream has from its start ("the whole street lies under water", "the houses have no doors") is one mark, told as a plain thing that is seen, without "in the dream". What begins or ends on the way (water that starts to run, a train that arrives) is never a mark: it stands only in the prompts of its own stills. No people, and never that nobody is there. No names, no signs, no text.
+- "marks": 4 to 6 things that a person who knows the place would recognise it by, the strongest first, each in 6-18 words of what is seen: the ground and its slope, how wide it is, the buildings (floors, material, colour, roofs), windows, doors and shutters, lamps and railings, trees, what stands at its far end. First what the dreamer tells, then what you are sure that this place has, then what is typical for such a place in that city. Every one of these stills gets all marks, so a mark is only what is there from the first of them to the last. A change that the dream has from its start ("the whole street lies under water", "the houses have no doors") is one mark, told as a plain thing that is seen, without "in the dream". What begins or ends on the way (water that starts to run, a train that arrives) is never a mark: it stands only in the prompts of its own stills. No people, and never that nobody is there. The view changes from still to still, so a mark never says left, right, near or far, only what stands next to what. No names, no signs, no text.
 - "stills": every still that the dream sets there. When the dream does not say where it happens, that is every still in the open air, or every still when it all happens inside that place.
 Each of these stills says in its first sentence where it is, and its prompt shows at least 2 of the marks from its own view (a close still at least 1), in the same words. One of them is wide and shows the strongest mark large and clear. "world" has the same marks, and nothing that begins on the way.
 """
@@ -1673,6 +1709,18 @@ def still_reference(plan, i, no_ref=()):
     return None, None
 
 
+def from_photo(plan, still_id, photo):
+    """True when this still is drawn after the dreamer's own photo of the place."""
+    return bool(photo and place_marks(plan, still_id))
+
+
+def beside_photo(plan, still):
+    """Where the camera of this still stands, when that is another spot than in the first still of the real place. The first
+    one may look like the photo; the others must not (rule F4a). None when the photo's own view is fine."""
+    there = (plan.get("real_place") or {}).get("stills") or []
+    return still["view"] if still["id"] in there[1:] and new_view(plan, still, there[0]) else None
+
+
 def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None, photo=False):
     """The pictures that go along with the prompt of still i, at most MAX_GUIDES and the photo, each with one job:
       {"for": "draft", "id": "still3-try1"}        a first draft with one mistake; everything else in it stays
@@ -1690,10 +1738,12 @@ def still_guides(plan, i, no_ref=(), no_look=(), drawn=None, edit=None, photo=Fa
         need = [n for n in need if n in (edit.get("names") or [])]
     else:
         ref, ref_id = still_reference(plan, i, no_ref)
+        if ref == "place" and from_photo(plan, still["id"], photo) and new_view(plan, still, ref_id):
+            ref = None  # the photo shows the place already; two pictures of one view pull the camera back to that view
         if ref and ref_id in ready:
             guides.append({"for": ref, "id": ref_id})
             need = [n for n in need if n not in _shows(plan, ref_id)]  # this picture already shows them
-    real = [{"for": "photo", "id": PHOTO}] if photo and not edit and place_marks(plan, still["id"]) else []
+    real = [{"for": "photo", "id": PHOTO}] if not edit and from_photo(plan, still["id"], photo) else []
     if still["id"] in no_look:
         return guides + real
     used = {g["id"] for g in guides}
@@ -1737,6 +1787,14 @@ GUIDE_TEXT = {
               "shape, material, colours and where they stand to each other. This prompt decides everything else: the camera position and the framing, "
               "the art style, the light, the weather, the time of day, and whatever the dream changed. Take no person, animal or car from the photo, "
               "and nothing that is written in it."),
+    # "This prompt decides the camera position" was not enough: a view back from the top of the steps came out as the photo again (28 Dec 2026).
+    "photo from elsewhere": ("is a photo of the real place, taken by the dreamer from ANOTHER spot than this picture. This picture is set in that very place, and "
+              "whoever knows it must recognise it: the same ground, buildings or walls, windows, doors, stairs, railings, lamps, trees and big things, with "
+              "the same shape, material and colours. But do NOT copy the camera position, the angle or the framing of the photo. Go into the place, to the "
+              "spot that this prompt names, turn to where it looks, and draw what is seen from there: what is near in the photo may be far away, seen "
+              "from its other side, at the other edge of the picture, or not in it at all. What the photo does not show is built like what it shows. This "
+              "prompt also decides the art style, the light, the weather, the time of day, and whatever the dream changed. Take no person, animal or car "
+              "from the photo, and nothing that is written in it."),
     "look": ("is another scene of the same film. Take only this from it: %s. Each of them is the very same one here: the same shape, parts, "
              "material, colours and size, and for a person the same face, hair and clothes, unless this prompt says that they have changed. "
              "Draw them from the side, at the distance and in "
@@ -1781,8 +1839,10 @@ def still_text(plan, i, guides=()):
     if len(together) > 1 and any(g["for"] != "photo" for g in guides):
         text += "\n\nSeen from the same side, these people stand in the same order from left to right as in the reference image that shows them: %s." % ", ".join(together)
     for n, g in enumerate(guides, 1):
-        what = GUIDE_TEXT["new view" if g["for"] == "place" and new_view(plan, still, g["id"]) else g["for"]]
+        what = GUIDE_TEXT["new view" if g["for"] == "place" and new_view(plan, still, g["id"]) else "photo from elsewhere" if g["for"] == "photo" and beside_photo(plan, still) else g["for"]]
         text += "\n\nReference image %d %s" % (n, what % ", ".join(g["names"]) if g["for"] == "look" else what)
+    if any(g["for"] == "photo" for g in guides) and beside_photo(plan, still):
+        text += "\n\nMost important: this is a new picture from a new spot, not the photo with changes. The camera is here: %s." % still["view"].rstrip(".")
     return text
 
 
@@ -1863,6 +1923,9 @@ def critique_stills(dream, plan, out, gemini_key, ledger, later, round_num, log=
     if there:
         brief.append("The dreamer's own photo of the real place comes first. %s must show that very place, seen from anywhere: it is defect 3 when somebody who knows "
                      "the place would not recognise it. Another view, style, light, weather or time of day, and what the dream changed, are right." % ", ".join(there))
+        moved = [(s["id"], beside_photo(plan, s)) for s in plan["stills"] if s["id"] in there and beside_photo(plan, s)]
+        if moved:
+            brief.append("The film walks through the place. It is defect 1, to be drawn again, when one of these images has the camera position and framing of the photo, although it must be seen from here: %s." % "; ".join("%s: %s" % x for x in moved))
     user_parts = [{"text": "\n\n".join(brief)}]
     if there:
         user_parts += [{"text": "Photo of the real place:"}, {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(read_bytes(photo)).decode()}}]
