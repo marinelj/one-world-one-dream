@@ -1544,6 +1544,9 @@ class Run(unittest.TestCase):
             self.assertEqual(pipeline.one_mark(said), kept)
         plan = pipeline.normalize(self.in_the_real_place(marks=[self.MARKS[0] + " on the left"] + self.MARKS[1:]))
         self.assertEqual(plan["real_place"]["marks"], self.MARKS)
+        name = lambda x: pipeline.normalize(self.in_the_real_place(name=x))["real_place"]["name"]
+        self.assertEqual(name("a covered spice market in the dreamer's town"), "a covered spice market")  # the image model knows no dreamer
+        self.assertEqual(name("a steep street in Lyon, France"), "a steep street in Lyon, France")
 
     def test_a_picture_from_another_spot_does_not_copy_the_view_of_the_photo(self):
         raw = self.in_the_real_place()
@@ -1565,6 +1568,8 @@ class Run(unittest.TestCase):
         self.assertIn("is in Lyon", issues("My grandmother's street in Lyon", "a steep old street")[0])
         self.assertEqual(issues("My grandmother's street in Lyon", "a steep street in Lyon, France"), [])
         self.assertEqual(issues("Nice little street", "a steep old street"), [])  # not the city of Nice
+        for told, city in (("The flat of my aunt Sofia", []), ("Lincoln Street", []), ("in Victoria Park, London", ["london"]), ("ma rue \u00e0 Paris", ["paris"])):
+            self.assertEqual(pipeline.city_told(told)[:1], city)  # a person or a street is not a city
 
     def test_without_a_place_nothing_changes(self):
         self.assertIsNone(pipeline.clean_spot({"name": " ", "look": None}))

@@ -677,7 +677,7 @@ def normalize(d, seconds=SECONDS, n=N_STILLS):
     strongest = {k: text(strongest.get(k)) for k in ("words", "still", "seen", "helper")}
     strongest["still"] = strongest["still"] if strongest["still"] in ids else after
     real = d.get("real_place") if isinstance(d.get("real_place"), dict) else {}
-    real = {"name": text(real.get("name")), "marks": [m for m in (one_mark(text(x)) for x in real.get("marks") or []) if m][:6] if isinstance(real.get("marks"), list) else [],
+    real = {"name": re.sub(r",? (?:in|of|near) (?:the dreamer['\u2019]s|the narrator['\u2019]s|my|their) [\w -]+$", "", text(real.get("name"))), "marks": [m for m in (one_mark(text(x)) for x in real.get("marks") or []) if m][:6] if isinstance(real.get("marks"), list) else [],
             "stills": [x for x in ids if x in [text(y) for y in real.get("stills") or []]] if isinstance(real.get("stills"), list) else []}
     tone = d.get("tone") if d.get("tone") in TONES else "dusk"
     return dict(dict({"one_shot": True, "story": text(d.get("story"))}, **({"legs": True} if LEGS else {})) if ONE_SHOT else {}, **{
@@ -1004,10 +1004,12 @@ _NO_MARK = re.compile(r"\bdream(?:s|er|ed|t)?\b|\bnobody\b|\bno[- ]?one\b|\bno p
 
 PLACES_FILE = os.path.join(os.path.dirname(OPTIONS_FILE), "places.json")  # the website's list of cities, regions and countries
 _places = {}
+# Only "in Palermo" and ", Palermo": "Aunt Sofia" is a person, and "Lincoln Street" and "in Victoria Park" are not in those cities.
+_IN_CITY = re.compile(r"(?:[,(]\s*|\b(?:[Ii]n|[Nn]ear|[Aa]t|[\u00c0\u00e0]|a|en|em|bei) )([^\W\d_][\w\u2019'-]*(?: (?:(?:de|da|do|del|la|of|and) )*[^\W\d_][\w\u2019'-]*)*)")
 
 
 def city_told(text):
-    """The city, region or country that the dreamer names in the words about their place, as all its names, or an empty list."""
+    """The city, region or country that the dreamer says their place is in, as all its names, or an empty list."""
     if not _places:
         try:
             with open(PLACES_FILE, encoding="utf-8") as f:
@@ -1016,11 +1018,12 @@ def city_told(text):
             _places.update({n: [p[0].lower()] + p[4].split("|") for p in reversed(d["places"]) for n in p[4].split("|") if len(n) > 3 and n not in unsure})
         except (OSError, ValueError, KeyError, IndexError):
             _places[""] = []
-    words = re.findall(r"[^\W\d_][\w'\u2019-]*", text)
-    for size in (3, 2, 1):
-        for i in range(len(words) - size + 1):
-            if words[i][0].isupper() and " ".join(words[i:i + size]).lower() in _places:
-                return _places[" ".join(words[i:i + size]).lower()]
+    for m in _IN_CITY.finditer(text):
+        words = m.group(1).split()
+        big = next((i for i, w in enumerate(words) if w[0].islower() and w not in ("de", "da", "do", "del", "la", "of", "and")), len(words))
+        name = " ".join(words[:big]).lower()
+        if words[0][0].isupper() and name in _places:
+            return _places[name]
     return []
 
 
