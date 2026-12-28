@@ -104,6 +104,7 @@ When the dreamer pointed out the real place of the dream (rule 9f), the storyboa
 - **name:** the place as an image model can draw it, with its city. A private name ("grandma's street") becomes the kind of place.
 - **marks:** 4 to 6 things that somebody who knows the place recognises it by, the strongest first: the slope, the houses, the shutters, the lamps.
   What the dreamer writes comes first, and how it looked in the dream wins over how it really looks.
+  A mark is there from the first of these pictures to the last. Water that starts to run on the way is no mark, it stands only in its own pictures.
 - **stills:** the pictures that the dream sets there. A scene that happens somewhere else stays there.
 
 The marks go word for word into each of these pictures and into the videos between them (`place_marks`), and the picture check knows them. A free check
