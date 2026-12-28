@@ -823,5 +823,7 @@ Vercel, GitHub.
   3. **Say which text wins.** The picture's own description now comes before the list of marks, so a wrong mark does less harm.
   4. **The words of the dreamer are not enough on their own.** Two of the four dreams kept their place without marks. The canal street and the small station
      faded from picture to picture, and only 3 of 15 pictures named their city. With marks, all 15 did.
+- **Result:** the same 4 dreams twice with the repaired rule: 8 of 8 storyboards have only lasting things as marks, picture 1 of the stairs is dry both times,
+  and all 30 pictures of the three dreams with a city name it.
 - **Proof:** `REAL_PLACE_ASK`, `_NO_MARK` and `audit_place` in `dreamclip/auto/pipeline.py`, `test_a_mark_is_a_part_of_the_place_and_not_an_event_of_the_dream`.
   **Not proven yet:** a real picture. These are texts, no picture was paid for.
